@@ -8,13 +8,14 @@
     "extension"
   ],
   "type": "module",
+  "packageManager": "bun@1.4.4",
   "scripts": {
     "ink": "vite --config henry-ink/vite.config.ts",
     "ext": "bun --filter atproto-extension dev",
     "api": "bun api/server.ts",
     "build:ink": "vite build --config henry-ink/vite.config.ts",
     "build:ext": "bun --filter atproto-extension build",
-    "compile": "tsc --noEmit && tsc --noEmit -p api && bun run --cwd extension types && tsc --noEmit -p extension && tsc --noEmit -p tsconfig.worker.json",
+    "compile": "bun check --no-script && bun check --no-script -p api && bun run --cwd extension types && bun check --no-script -p extension && bun check --no-script -p tsconfig.worker.json",
     "test": "bun test --isolate api src/lib",
     "test:browser": "ARCHIVE_BROWSER_TESTS=1 bun test --isolate --timeout 20000 api src/lib",
     "test:smoke": "NODE_ENV=production bun tests/reader-smoke.ts",
@@ -48,7 +49,6 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/bun": "^1.4.4",
     "@types/jsdom": "^30.0.0",
-    "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vite-plugin-svgr": "^5.2.0",
     "wrangler": "^4.156.2"
