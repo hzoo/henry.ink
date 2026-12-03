@@ -2,13 +2,12 @@ import { request as httpRequest, type IncomingMessage, type RequestOptions } fro
 import { request as httpsRequest } from "node:https";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { LookupFunction } from "node:net";
-import { devices } from "playwright";
 import {
   resolveAddresses, resolvePublicAddress, validateArchiveUrl, validateUrl, type ResolveAddresses,
 } from "@/api/archive/url-validation";
 
 // Font providers negotiate variable fonts from the browser UA, not just Accept.
-export const ARCHIVE_USER_AGENT = `${devices["Desktop Chrome"].userAgent} HenryInk/1.0 (+https://henry.ink)`;
+export const ARCHIVE_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 HenryInk/1.0 (+https://henry.ink)";
 
 export class ArchiveFetchError extends Error {
   constructor(message: string, public readonly status = 502) { super(message); }

@@ -7,7 +7,6 @@ import { arenaLookupRoute } from "./arena/routes";
 import { youtubeTranscriptRoute } from "./youtube/routes";
 import { getCorsHeaders, optionsResponse } from "./cors";
 import { marginAnnotationsRoute } from "@/api/annotations/routes";
-import { closeArchiveBrowser } from "@/api/archive/browser-capture";
 
 /**
  * Unified API server combining Arena, Archive, YouTube, and annotation services
@@ -111,7 +110,7 @@ console.log('    GET  /api/health           - Unified API health check');
 async function shutdown() {
   console.log('\nShutting down unified API server...');
   server.stop(true);
-  try { await closeArchiveBrowser(); } finally { process.exit(0); }
+  process.exit(0);
 }
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);

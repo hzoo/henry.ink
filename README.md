@@ -35,8 +35,7 @@ through public v2 search, then filters saved source URLs and reads their channel
 connections. It needs no channel database, keyword index, or background sync.
 See `.env.example` for optional port and storage overrides.
 
-Run `bun install --frozen-lockfile` and install the browser once with
-`bunx playwright install --with-deps chrome` (Linux) or `bunx playwright install chrome` (macOS).
+Run `bun install --frozen-lockfile`. For browser rendering and smoke tests (`bun run verify`, `bun run test:smoke`), install Chrome once with `bunx playwright install chrome`.
 
 - `bun test`: fast unit/component tests; real-browser tests are skipped.
 - `bun run verify`: web and API type checks, the full browser-enabled suite, production web build, and desktop/mobile smoke checks of that build.

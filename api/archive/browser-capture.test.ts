@@ -1,76 +1,18 @@
-import { afterAll, expect, spyOn, test } from "bun:test";
-import { capturePage, closeArchiveBrowser, createCaptureDownloader } from "@/api/archive/browser-capture";
+import { expect, test } from "bun:test";
+import { capturePage, createCaptureDownloader } from "@/api/archive/browser-capture";
 import { flattenCapturedStylesheets } from "@/api/archive/captured-css";
 import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, type PublicFetcher, type PublicFetchOptions, type PublicResource } from "@/api/archive/public-fetch";
-import { chromium, type Browser } from "playwright";
+import { chromium } from "playwright";
 import { Readable } from "node:stream";
 import type { IncomingMessage } from "node:http";
 import { createAssetProxyHandler } from "@/api/archive/routes";
 import { assetProxyUrl } from "@/api/archive/asset-signature";
-import { createArchiveService } from "@/api/archive/processor";
+import { createArchiveService, rewriteAssetUrlsInCSS } from "@/api/archive/processor";
 
 const browserTest = test.skipIf(!process.env.ARCHIVE_BROWSER_TESTS);
-afterAll(async () => { if (process.env.ARCHIVE_BROWSER_TESTS) await closeArchiveBrowser(); });
 
 const resource = (url: string, bytes = 10): PublicResource => ({
   url, status: 200, headers: new Headers({ "content-type": "text/css" }), body: Buffer.alloc(bytes),
-});
-
-test("cold browser startup overlaps document fetching without creating a context before validation", async () => {
-  await closeArchiveBrowser();
-  const launched = Promise.withResolvers<Browser>();
-  const downloaded = Promise.withResolvers<PublicResource>();
-  const fetching = Promise.withResolvers<void>();
-  let contexts = 0;
-  const browser = {
-    on() {},
-    async close() {},
-    async newContext(options: { userAgent: string; javaScriptEnabled: boolean; serviceWorkers: string }) {
-      expect(options.userAgent).toBe(ARCHIVE_USER_AGENT);
-      expect(options.javaScriptEnabled).toBe(false);
-      expect(options.serviceWorkers).toBe("block");
-      contexts++;
-      throw new Error("Reached browser context");
-    },
-  } as unknown as Browser;
-  const launch = spyOn(chromium, "launch").mockReturnValue(launched.promise);
-  const url = "https://source.example/overlap";
-  const document = { ...resource(url), headers: new Headers({ "content-type": "text/html" }) };
-  const result = capturePage(url, async () => {
-    fetching.resolve();
-    return downloaded.promise;
-  }).catch(error => error);
-  try {
-    await fetching.promise;
-    expect(launch).toHaveBeenCalledTimes(1);
-    launched.resolve(browser);
-    await Promise.resolve();
-    expect(contexts).toBe(0);
-    downloaded.resolve(document);
-    expect(await result).toMatchObject({ message: "Reached browser context" });
-    expect(contexts).toBe(1);
-  } finally {
-    launched.resolve(browser);
-    downloaded.resolve(document);
-    await result;
-    await closeArchiveBrowser();
-    launch.mockRestore();
-  }
-});
-
-test("document rejection still wins over an overlapping browser launch failure", async () => {
-  await closeArchiveBrowser();
-  const launch = spyOn(chromium, "launch").mockRejectedValue(new Error("Chrome unavailable"));
-  try {
-    await expect(capturePage("https://source.example/file", async url => {
-      await Bun.sleep(0);
-      return { ...resource(url), headers: new Headers({ "content-type": "application/pdf" }) };
-    })).rejects.toMatchObject({ status: 415 });
-    expect(launch).toHaveBeenCalledTimes(1);
-  } finally {
-    await closeArchiveBrowser();
-    launch.mockRestore();
-  }
 });
 
 test("capture admits at most four network downloads from a 39-stylesheet burst", async () => {
@@ -178,7 +120,7 @@ test("capture cancellation rejects queued work without waiting for active fetche
   expect(calls).toBe(4);
 });
 
-browserTest("browser downloads only HTML/CSS, never executes source scripts, and reuses redirected CSS", async () => {
+test("capture downloads only HTML/CSS, never executes source scripts, and reuses redirected CSS", async () => {
   const calls: string[] = [];
   const fetcher: PublicFetcher = async url => {
     calls.push(url);
@@ -202,7 +144,7 @@ browserTest("browser downloads only HTML/CSS, never executes source scripts, and
   expect(calls).toEqual(["https://source.example/start", "https://styles.example/old.css"]);
 });
 
-browserTest("browser forwards document validation failures", async () => {
+test("capture forwards document validation failures", async () => {
   const fetcher: PublicFetcher = async url => ({ url, status: 200, headers: new Headers({ "content-type": "application/pdf" }), body: Buffer.from("%PDF") });
   await expect(capturePage("https://source.example/file", fetcher)).rejects.toMatchObject({ status: 415 });
 });
@@ -226,7 +168,7 @@ function stylesheetFixture(sizes: number[]) {
   return { fetcher, cssLimits };
 }
 
-browserTest("browser accepts a 542655-byte stylesheet within the 2 MiB CSS budget", async () => {
+test("capture accepts a 542655-byte stylesheet within the 2 MiB CSS budget", async () => {
   const { fetcher, cssLimits } = stylesheetFixture([542_655]);
   const result = await capturePage("https://source.example/large-stylesheet", fetcher);
   expect(cssLimits).toEqual([2 * 1024 * 1024]);
@@ -234,7 +176,7 @@ browserTest("browser accepts a 542655-byte stylesheet within the 2 MiB CSS budge
   expect(result.cssSources[0].content).toMatch(/color:\s*blue/);
 });
 
-browserTest("browser rejects individually allowed stylesheets exceeding the aggregate 2 MiB CSS budget", async () => {
+test("capture rejects individually allowed stylesheets exceeding the aggregate 2 MiB CSS budget", async () => {
   const { fetcher, cssLimits } = stylesheetFixture([1024 * 1024, 1024 * 1024 + 1]);
   await expect(capturePage("https://source.example/oversized-css-total", fetcher)).rejects.toMatchObject({
     status: 413, message: "Page stylesheets too large",
@@ -242,7 +184,7 @@ browserTest("browser rejects individually allowed stylesheets exceeding the aggr
   expect(cssLimits).toEqual([2 * 1024 * 1024, 2 * 1024 * 1024]);
 });
 
-browserTest("capture propagates the modern UA through nested CSS imports without fetching fonts or executing scripts", async () => {
+test("capture propagates the modern UA through nested CSS imports without fetching fonts or executing scripts", async () => {
   const calls: string[] = [];
   const resources: Record<string, string> = {
     "https://source.example/article": '<!doctype html><title>Static</title><link rel="stylesheet" href="/main.css"><script>document.title="Executed"</script><p>Article</p>',
@@ -268,6 +210,98 @@ browserTest("capture propagates the modern UA through nested CSS imports without
   expect(calls).toEqual(Object.keys(resources));
 });
 
+test("capture decodes windows-1252 quotes, keeps head noscript styles, skips body noscript styles, and enforces preferred title sets", async () => {
+  const htmlBytes = Buffer.from(
+    '<!doctype html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">' +
+    '<noscript><link rel="stylesheet" href="/async.css"></noscript>' +
+    '<link rel="stylesheet" title="Day" href="/day.css">' +
+    '<link rel="stylesheet" title="Night" href="/night.css">' +
+    '<link rel="alternate stylesheet" title="Day" href="/alt.css">' +
+    '<link rel="stylesheet" disabled href="/disabled.css">' +
+    '</head><body><noscript><style>body{display:none}</style></noscript><p>\x93Smart quotes\x94 \x97 intact</p></body>',
+    "latin1",
+  );
+  const fetched: string[] = [];
+  const fetcher: PublicFetcher = async url => {
+    fetched.push(url);
+    if (url.endsWith(".css")) {
+      return { url, status: 200, headers: new Headers({ "content-type": "text/css" }), body: Buffer.from(`\uFEFF.${url.split("/").pop()?.replace(".css", "")}{color:black}`) };
+    }
+    return { url, status: 200, headers: new Headers({ "content-type": "text/html" }), body: htmlBytes };
+  };
+  const service = createArchiveService(target => capturePage(target, fetcher), { assetOrigin: "https://api.henry.ink" });
+  const archive = await service("https://source.example/essay");
+  expect(fetched).toEqual(["https://source.example/essay", "https://source.example/async.css", "https://source.example/day.css"]);
+  expect(archive.textContent).toContain("“Smart quotes” — intact");
+  expect(archive.css).toContain(".async");
+  expect(archive.css).toContain(".day");
+  expect(archive.css).not.toContain(".night");
+  expect(archive.css).not.toContain("display:none");
+  expect(archive.css).not.toContain("\uFEFF");
+});
+
+test("capture preserves modern light-dark() colors, rewrites image-set URLs, handles XHTML self-closing script tags, and rejects deep tag bombs", async () => {
+  const rewritten = rewriteAssetUrlsInCSS(
+    'p { color: light-dark(#111, #eee); background-image: image-set(url("/hero.png") 1x, url("javascript:evil()") 2x); }',
+    "https://source.example/post/",
+    "https://api.henry.ink",
+  );
+  expect(rewritten).toContain("light-dark(");
+  expect(rewritten).not.toContain("--lightningcss-light");
+  expect(rewritten).toContain(encodeURIComponent("https://source.example/hero.png"));
+  expect(rewritten).toContain("about:blank");
+  expect(rewritten).not.toContain("javascript:");
+
+  const xhtml = '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><script>outside()</script><head><script src="/app.js"/><title>XHTML</title></head><body><pre><![CDATA[const ok = 1 < 2;]]></pre><img data-src="/lazy.png"/></body></html>';
+  const service = createArchiveService(target => capturePage(target, async url => ({
+    url, status: 200, headers: new Headers({ "content-type": "application/xhtml+xml" }), body: Buffer.from(xhtml),
+  })));
+  const archive = await service("https://source.example/xhtml");
+  expect(archive.textContent).toContain("const ok = 1 < 2;");
+  expect(archive.html).not.toContain("outside()");
+  expect(archive.html).not.toContain("xmlns=");
+  expect(archive.html).toContain(encodeURIComponent("https://source.example/lazy.png"));
+  expect(archive.html).toStartWith("<!doctype html>");
+
+  const entityBomb = '<!DOCTYPE html [ <!ENTITY a "boom"> ]><html xmlns="http://www.w3.org/1999/xhtml"><body>&a;</body></html>';
+  await expect(capturePage("https://source.example/entity", async url => ({
+    url, status: 200, headers: new Headers({ "content-type": "application/xhtml+xml" }), body: Buffer.from(entityBomb),
+  }))).rejects.toMatchObject({ status: 415 });
+
+  const frameset = '<!doctype html><html><head></head><frameset></frameset><noframes><img src="https://evil.example/ping" onerror="evil()"></noframes></html>';
+  const framesetArchive = await createArchiveService(target => capturePage(target, async url => ({
+    url, status: 200, headers: new Headers({ "content-type": "text/html" }), body: Buffer.from(frameset),
+  })))("https://source.example/frameset");
+  expect(framesetArchive.html).not.toContain("evil.example");
+  expect(framesetArchive.html).not.toContain("noframes");
+
+  const noscriptBomb = "<!doctype html><head><noscript><p>" + "<b>".repeat(600) + "</noscript></head><body>ok</body>";
+  await expect(capturePage("https://source.example/noscript-bomb", async url => ({
+    url, status: 200, headers: new Headers({ "content-type": "text/html" }), body: Buffer.from(noscriptBomb),
+  }))).rejects.toMatchObject({ status: 413 });
+
+  const svgAndMetaHtml = Buffer.from(
+    '<!doctype html><head><meta name="description" content="Fixing charset=iso-8859-1 bugs"><meta charset="utf-8"><style>@import "/latin1.css";</style></head>' +
+    '<body><p>Curly “UTF-8” dash — ok</p><svg viewBox="0 0 10 10"><style>.diagram{fill:#123456}</style><rect class="diagram" width="10" height="10"/></svg></body>',
+    "utf8",
+  );
+  const latin1ChildCss = Buffer.from('.quote::before { content: "\xa9 2026"; }', "latin1");
+  const edgeArchive = await createArchiveService(target => capturePage(target, async url => {
+    if (url.endsWith("/latin1.css")) {
+      return { url, status: 200, headers: new Headers({ "content-type": "text/css; charset=iso-8859-1" }), body: latin1ChildCss };
+    }
+    return { url, status: 200, headers: new Headers({ "content-type": "text/html" }), body: svgAndMetaHtml };
+  }))("https://source.example/svg-meta");
+  expect(edgeArchive.textContent).toContain("Curly “UTF-8” dash — ok");
+  expect(edgeArchive.css).toContain(".diagram");
+  expect(edgeArchive.css).toContain("© 2026");
+
+  const bomb = "<!doctype html><body>" + "<b>".repeat(600) + "deep";
+  await expect(capturePage("https://source.example/bomb", async url => ({
+    url, status: 200, headers: new Headers({ "content-type": "text/html" }), body: Buffer.from(bomb),
+  }))).rejects.toMatchObject({ status: 413 });
+});
+
 browserTest("flattened conditional imports preserve the browser's named layer ordering", async () => {
   const baseUrl = "https://source.example/main.css";
   const childUrl = "https://source.example/child.css";
@@ -286,7 +320,7 @@ browserTest("flattened conditional imports preserve the browser's named layer or
   } finally { await browser.close(); }
 }, 20_000);
 
-browserTest("five concurrent archives use one real browser capture and one HTML download", async () => {
+test("five concurrent archives use one capture and one HTML download", async () => {
   let downloads = 0;
   let captures = 0;
   const fetcher: PublicFetcher = async url => {
@@ -301,7 +335,7 @@ browserTest("five concurrent archives use one real browser capture and one HTML 
   expect(results[0].textContent).toContain("Original text");
 });
 
-browserTest("browser aborts a page exceeding the resource count budget", async () => {
+test("capture aborts a page exceeding the resource count budget", async () => {
   const { fetcher, cssLimits } = stylesheetFixture(Array.from({ length: 40 }, () => 100));
   await expect(capturePage("https://source.example/many-stylesheets", fetcher)).rejects.toMatchObject({
     status: 413, message: "Too many page resources",

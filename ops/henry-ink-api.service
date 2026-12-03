@@ -14,13 +14,13 @@ ExecStart=%h/.bun/bin/bun run api
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes
-# Chrome and jsdom can spike; keep a runaway capture from starving the host.
+# Bound memory and task usage so large captures cannot starve the host.
 # MemoryMax and TasksMax apply only where the user manager has those controllers.
-MemoryMax=1500M
-TasksMax=512
+MemoryMax=768M
+TasksMax=128
 LimitNOFILE=4096
 
-# Capture loads arbitrary pages in Chrome. If one escapes, it finds a read-only
+# Capture parses arbitrary public pages. The service sees only a read-only
 # checkout, an empty home and one writable directory,
 # ~/.local/state/henry-ink, which holds the article snapshot cache and the
 # asset signing key the API makes for itself on first start. The path is

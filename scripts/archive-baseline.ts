@@ -1,4 +1,4 @@
-import { capturePage, closeArchiveBrowser } from '@/api/archive/browser-capture';
+import { capturePage } from '@/api/archive/browser-capture';
 import { createArchiveService } from '@/api/archive/processor';
 
 // Save fixed inputs before a pipeline change; replay them without fetching sites again.
@@ -18,7 +18,6 @@ if (!Array.isArray(examples) || examples.some(entry => !Array.isArray(entry) || 
   throw new Error('Expected a JSON array of [safe-name, http(s)-URL] pairs');
 }
 let failures = 0;
-try {
   for (const [name, url] of examples) {
     try {
       const start = performance.now();
@@ -32,5 +31,4 @@ try {
       console.log(JSON.stringify({ name, captureMs, processMs, bytes: JSON.stringify(archive).length }));
     } catch (error) { failures++; console.error(name, String(error)); }
   }
-} finally { await closeArchiveBrowser(); }
 if (failures) process.exitCode = 1;

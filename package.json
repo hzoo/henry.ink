@@ -49,6 +49,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/bun": "^1.4.4",
     "@types/jsdom": "^30.0.0",
+    "playwright": "^1.65.0",
     "vite": "^7.3.7",
     "vite-plugin-svgr": "^5.2.0",
     "wrangler": "^4.156.2"

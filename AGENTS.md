@@ -44,7 +44,7 @@ bun run api            # Local API on port 3000
 
 bun run build:ink      # Also build:ext
 bun run compile        # Type-checks web, API, extension and Worker
-bun run test           # Unit tests; test:browser adds Chrome capture tests
+bun run test           # Unit tests; test:browser adds Chrome rendering tests
 bun run verify         # Everything deploys require
 
 bun run deploy:ink     # henry.ink to Cloudflare Pages (also done by .github/workflows/deploy-web.yml on push to main)

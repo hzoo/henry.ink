@@ -1,4 +1,5 @@
-import { bundleAsync, transform } from "lightningcss";
+import { bundleAsync, transform, type Image, type Url } from "lightningcss";
+import { decodeCssBytes } from "@/api/archive/html-dom";
 import type { PublicResource } from "@/api/archive/public-fetch";
 
 export interface CapturedCssSource {
@@ -7,7 +8,7 @@ export interface CapturedCssSource {
   media: string;
 }
 
-const MAX_DEPTH = 8;
+export const MAX_CSS_IMPORT_DEPTH = 8;
 const MAX_EXPANSIONS = 128;
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -17,6 +18,44 @@ function httpUrl(value: string, baseUrl: string): string | undefined {
     if (!/^https?:$/.test(url.protocol) || url.username || url.password) return;
     return url.href;
   } catch { return; }
+}
+
+export function rewriteCssImageUrls(image: Image, onUrl: (value: Url) => Url): Image {
+  if (image.type === "url") return { ...image, value: onUrl(image.value) };
+  if (image.type === "image-set") {
+    return {
+      ...image,
+      value: {
+        ...image.value,
+        options: image.value.options.map(option => ({ ...option, image: rewriteCssImageUrls(option.image, onUrl) })),
+      },
+    };
+  }
+  return image;
+}
+
+export function collectCssImports(css: string, baseUrl: string): string[] {
+  if ((!css.includes("@") && !css.includes("\\")) || Buffer.byteLength(css) > MAX_BYTES) return [];
+  const urls: string[] = [];
+  let namespace = false;
+  try {
+    transform({
+      filename: "imports.css",
+      code: Buffer.from(css),
+      errorRecovery: true,
+      visitor: {
+        StyleSheet(sheet) { namespace = sheet.rules.some(rule => rule.type === "namespace"); },
+        Rule: {
+          import(rule) {
+            if (namespace) return;
+            const resolved = httpUrl(rule.value.url, baseUrl);
+            if (resolved) urls.push(resolved);
+          },
+        },
+      },
+    });
+  } catch { return []; }
+  return namespace ? [] : urls;
 }
 
 // This is a closed, in-memory bundle: neither resolver callback can fetch or
@@ -47,6 +86,10 @@ export async function flattenCapturedStylesheets(
         inputBytes += bytes;
         let namespace = false;
         let hasImports = false;
+        const rebaseUrl = (value: Url): Url => {
+          if (value.url.startsWith("#") || value.url.startsWith("data:")) return value;
+          return { ...value, url: httpUrl(value.url, node.baseUrl) || "about:blank" };
+        };
         let prepared;
         try { prepared = transform({
           filename,
@@ -61,9 +104,9 @@ export async function flattenCapturedStylesheets(
                 if (namespace) return [];
               },
             },
-            Url(value) {
-              if (value.url.startsWith("#") || value.url.startsWith("data:")) return value;
-              return { ...value, url: httpUrl(value.url, node.baseUrl) || "about:blank" };
+            Url: rebaseUrl,
+            ImageExit(image) {
+              if (image.type === "image-set") return rewriteCssImageUrls(image, rebaseUrl);
             },
           },
         }); } catch { return ""; }
@@ -82,14 +125,16 @@ export async function flattenCapturedStylesheets(
           read: filename => filename === root ? preparedRoot : read(filename),
           resolve(specifier, filename) {
             const parent = nodes.get(filename);
-            if (!parent || parent.depth >= MAX_DEPTH || expansions >= MAX_EXPANSIONS) return omit();
+            if (!parent || parent.depth >= MAX_CSS_IMPORT_DEPTH || expansions >= MAX_EXPANSIONS) return omit();
             const url = httpUrl(specifier, parent.baseUrl);
             const resource = url ? sheets.get(url) : undefined;
             if (!resource || !httpUrl(resource.url, resource.url) || parent.ancestors.has(resource.url)) return omit();
             if (resource.status !== 200 || resource.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "text/css") return omit();
             const child = `captured-${++expansions}.css`;
             nodes.set(child, {
-              content: resource.body.toString(), baseUrl: resource.url, depth: parent.depth + 1,
+              content: decodeCssBytes(resource.body, resource.headers.get("content-type")),
+              baseUrl: resource.url,
+              depth: parent.depth + 1,
               ancestors: new Set([...parent.ancestors, resource.url]),
             });
             return child;

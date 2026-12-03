@@ -6,7 +6,7 @@ Unified API server providing Archive, Arena, YouTube, and Margin annotation serv
 ## Services
 
 ### Archive Service
-Captures page HTML and CSS without executing source JavaScript, sanitizes the document, and processes CSS with Lightning CSS. Public destination validation, bounded downloads, and asset validation protect archive retrieval.
+Captures page HTML and CSS directly over bounded HTTP without a browser or executing source JavaScript, sanitizes the document, and processes CSS with Lightning CSS. Public destination validation, bounded downloads, and asset validation protect archive retrieval.
 
 ### Arena Service  
 Finds public Are.na saves of a page URL and the channels containing them. The lookup is independent of article capture and needs no credentials or local channel database.
@@ -48,7 +48,7 @@ Creates a secure archive of a web page.
 
 `css`, `title`, `htmlAttrs`, and `bodyAttrs` are optional. The body is the same for every reader: link destinations are the source's own and assets are named at `API_PUBLIC_ORIGIN`. Only the CORS headers are chosen per request, from the origin allowlist. It is sent with `X-Robots-Tag: noindex` and a canonical `Link` to the original.
 
-Snapshots are fresh for 15 minutes and can be served stale while one background capture refreshes them, up to a hard 24-hour expiry. Failed refreshes back off for one minute without extending expiry. Memory is bounded to 50 entries / 32 MiB, SQLite to 200 entries / 128 MiB of keys and JSON payloads. SQLite overhead is additional. Capture, sanitization, or rewriting changes must bump the `archive-v6` key in `snapshot-cache.ts`. Corrupt or unavailable persistence falls back to capture, and loaded values must pass the current result schema.
+Snapshots are fresh for 15 minutes and can be served stale while one background capture refreshes them, up to a hard 24-hour expiry. Failed refreshes back off for one minute without extending expiry. Memory is bounded to 50 entries / 32 MiB, SQLite to 200 entries / 128 MiB of keys and JSON payloads. SQLite overhead is additional. Capture, sanitization, or rewriting changes must bump the `archive-v7` key in `snapshot-cache.ts`. Corrupt or unavailable persistence falls back to capture, and loaded values must pass the current result schema.
 
 Cached reads have a separate, cheaper rate-limit budget from captures. Capture concurrency remains two, with at most eight pending distinct URLs. HTTP responses remain `no-store`.
 
@@ -149,7 +149,7 @@ API_PUBLIC_ORIGIN=https://api.henry.ink  # Set in the systemd unit; defaults to 
 
 ## Reader Regression Checks
 
-Run `ARCHIVE_BROWSER_TESTS=1 bun test api/annotations api/archive api/api.test.ts` for capture isolation, asset validation, persistence, extraction, and reader tests.
+Run `bun test api/annotations api/archive api/api.test.ts` for capture isolation, asset validation, persistence, and extraction tests; add `ARCHIVE_BROWSER_TESTS=1` for browser rendering and CSP checks.
 
 Before a processing change, run `bun scripts/archive-baseline.ts /tmp/henry-archive-baseline` to capture the seven reference sites. Afterward run `bun scripts/archive-compare.ts /tmp/henry-archive-baseline` to compare the saved inputs at 1440 and 390 pixels. The comparison checks layout metrics and viewport screenshots, masking native video/audio controls because their spinners are nondeterministic. Assets are shared between before/after renders. These are regression checks against the previous reader, not a claim of parity with source-site JavaScript.
 

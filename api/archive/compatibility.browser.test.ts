@@ -1,14 +1,13 @@
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { chromium } from 'playwright';
-import { capturePage, closeArchiveBrowser } from '@/api/archive/browser-capture';
+import { capturePage } from '@/api/archive/browser-capture';
 import { createArchiveService } from '@/api/archive/processor';
 import { createAssetProxyHandler } from '@/api/archive/routes';
 import { createReaderDocument } from '@/henry-ink/reader/document';
 import type { PublicFetcher } from '@/api/archive/public-fetch';
 
 const browserTest = test.skipIf(!process.env.ARCHIVE_BROWSER_TESTS);
-afterAll(async () => { if (process.env.ARCHIVE_BROWSER_TESTS) await closeArchiveBrowser(); });
 const css = `@layer base, theme;
 @layer base { body { margin:0; background:#faf0dc } article-shell { display:block; max-width:880px; margin:auto; padding:20px; } }
 @layer theme { .paper > body { color:#342918; font:18px/1.6 Georgia,serif } h1 { font-size:42px } }

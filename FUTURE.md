@@ -33,8 +33,6 @@ none is approved:
   the Bluesky session, so login would have to move to a separate origin. Before
   any design work, test that login from a second origin works in Chrome and
   Safari (storage partitioning, popups, redirects).
-- **Capture without Chrome.** A plain fetch would be faster and lighter for
-  static pages but changes what is captured.
 - **Dropping the browser's cleaning pass.** The API now applies the same
   allowlist, but under jsdom's parser. Remove the browser pass only with
   evidence from real browsers that a cleaned page renders to the same DOM.
