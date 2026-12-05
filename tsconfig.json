@@ -26,5 +26,5 @@
       "react-dom/*": ["./node_modules/preact/compat/*"]
     }
   },
-  "exclude": ["node_modules", "extension/**/*", "api/**/*", "src/lib/worker.ts", "worker-configuration.d.ts"]
+  "exclude": ["node_modules", "extension/**/*", "api/**/*", "src/lib/worker.ts", "src/lib/worker.test.ts", "worker-configuration.d.ts"]
 }

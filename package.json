@@ -20,9 +20,8 @@
     "test:browser": "ARCHIVE_BROWSER_TESTS=1 bun test --isolate --timeout 20000 api src/lib",
     "test:smoke": "NODE_ENV=production bun tests/reader-smoke.ts",
     "verify": "bash scripts/verify.sh",
-    "deploy:ink": "bun run verify && wrangler pages deploy henry-ink/dist --project-name=henry-note-reader --branch=main",
-    "deploy:api": "bash scripts/deploy-api.sh",
-    "deploy:search": "wrangler deploy"
+    "deploy:ink": "bun run verify && wrangler deploy",
+    "deploy:api": "bash scripts/deploy-api.sh"
   },
   "dependencies": {
     "@atcute/atproto": "^4.0.0",

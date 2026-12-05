@@ -6,9 +6,9 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ESNext"],
-    "types": ["@atcute/atproto", "@atcute/bluesky"],
+    "types": ["@atcute/atproto", "@atcute/bluesky", "bun"],
     "skipLibCheck": true,
     "noEmit": true
   },
-  "files": ["src/lib/worker.ts", "worker-configuration.d.ts"]
+  "files": ["src/lib/worker.ts", "src/lib/worker.test.ts", "worker-configuration.d.ts"]
 }
