@@ -1,60 +1,109 @@
-/* Main Tailwind CSS import and configuration */
 @import "tailwindcss";
 @source "../src";
 @source "./";
 @plugin "@tailwindcss/typography";
 
-/* Define dark mode variant for Tailwind v4 */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Reader controls stay outside the isolated source document. */
-::highlight(henry-notes) { background: #efd49588; color: inherit; }
+:root {
+  --ink-paper: #faf8f4;
+  --ink-surface: #f2eee6;
+  --ink-text: #1c1917;
+  --ink-muted: #6c675f;
+  --ink-rule: rgb(28 25 23 / 0.10);
+  --ink-accent: #9a5b13;
+  --ink-highlight: #efd49588;
+  --font-reading: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+}
+
+.dark {
+  --ink-paper: #161615;
+  --ink-surface: #1f1e1c;
+  --ink-text: #ece8df;
+  --ink-muted: #9c968c;
+  --ink-rule: rgb(236 232 223 / 0.11);
+  --ink-accent: #e3b25e;
+  --ink-highlight: #e3b25e40;
+}
+
+html, body {
+  background-color: var(--ink-paper);
+  color: var(--ink-text);
+}
+
+::highlight(henry-notes) { background: var(--ink-highlight); color: inherit; }
+
+.reader-prose {
+  font-family: var(--font-reading);
+  color: var(--ink-text);
+  --tw-prose-body: var(--ink-text);
+  --tw-prose-headings: var(--ink-text);
+  --tw-prose-lead: var(--ink-muted);
+  --tw-prose-links: var(--ink-text);
+  --tw-prose-bold: var(--ink-text);
+  --tw-prose-counters: var(--ink-muted);
+  --tw-prose-bullets: var(--ink-muted);
+  --tw-prose-hr: var(--ink-rule);
+  --tw-prose-quotes: var(--ink-text);
+  --tw-prose-quote-borders: var(--ink-accent);
+  --tw-prose-captions: var(--ink-muted);
+  --tw-prose-code: var(--ink-text);
+  --tw-prose-pre-code: var(--ink-text);
+  --tw-prose-pre-bg: var(--ink-surface);
+  --tw-prose-th-borders: var(--ink-rule);
+  --tw-prose-td-borders: var(--ink-rule);
+}
+
+.reader-prose a {
+  text-decoration-color: var(--ink-rule);
+  text-underline-offset: 3px;
+}
+
+.reader-prose a:hover {
+  text-decoration-color: var(--ink-accent);
+}
+
 .reader-icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 40px;
   min-height: 40px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: inherit;
   cursor: pointer;
 }
 .reader-icon-button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
 .reader-icon-button:focus-visible, .note-record:focus-visible, .note-disclosure > summary:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--ink-accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
-.note-attribution { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 11px; color: #737783; }
+
+.note-attribution { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 11px; color: var(--ink-muted); }
 .note-attribution time { flex-shrink: 0; }
-.note-record { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; width: 40px; min-height: 40px; flex-shrink: 0; }
-.note-record:hover { color: var(--color-gray-900); }
-.dark .note-attribution, .dark .reader-notes .text-gray-500 { color: #9ca3af; }
-.dark .note-record:hover { color: white; }
+.note-record { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; width: 40px; min-height: 40px; flex-shrink: 0; color: var(--ink-muted); }
+.note-record:hover { color: var(--ink-text); }
 .note-disclosure > summary { list-style: none; }
 .note-disclosure > summary::-webkit-details-marker { display: none; }
 .note-disclosure[open] > summary .note-chevron { transform: rotate(90deg); }
 .saved-people { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0; padding: 0 12px 8px; list-style: none; }
-.saved-person { display: flex; flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; color: #737783; }
+.saved-person { display: flex; flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; color: var(--ink-muted); }
 .saved-person .note-record { margin-left: 0; }
 .saved-person .note-record-person { width: auto; min-width: 40px; gap: 6px; padding: 0 4px; font-size: 11px; }
 .note-record-person span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dark .saved-person { color: #9ca3af; }
 .note-comment > summary { list-style: none; cursor: pointer; }
 .note-comment > summary::-webkit-details-marker { display: none; }
-.note-comment > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.note-comment > summary:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: 2px; border-radius: 4px; }
 .note-comment-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.note-comment-more, .note-comment-less { min-height: 40px; align-items: center; font-size: 11px; color: #737783; }
+.note-comment-more, .note-comment-less { min-height: 40px; align-items: center; font-size: 11px; color: var(--ink-muted); }
 .note-comment-more { display: flex; }
 .note-comment-less { display: none; }
 .note-comment[open] .note-comment-preview, .note-comment[open] .note-comment-more { display: none; }
 .note-comment[open] .note-comment-less { display: flex; }
-.dark .note-comment-more, .dark .note-comment-less { color: #9ca3af; }
-.note-curation { display: flex; flex-wrap: wrap; gap: 0 8px; color: #737783; }
+.note-curation { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--ink-muted); }
 .note-curation .note-record-person { margin-left: 0; width: auto; min-width: 40px; gap: 6px; padding: 0 4px; font-size: 11px; }
-.dark .note-curation { color: #9ca3af; }
 
-/* Reader shell: widen the pointer target without spending article width. */
 .reader-resize-handle::before {
   content: "";
   position: absolute;

@@ -8,8 +8,8 @@ import { SnapshotCache } from "@/api/archive/snapshot-cache";
 import { assetKey, isSignedAsset } from "@/api/archive/asset-signature";
 
 const archiveReadLimiter = new RateLimiter(30, 5);
-const archiveCaptureLimiter = new RateLimiter(3, 0.2);
-const assetLimiter = new RateLimiter(30, 5);
+const archiveCaptureLimiter = new RateLimiter(6, 0.5);
+const assetLimiter = new RateLimiter(120, 25);
 
 export interface ArchiveResponse {
   resolvedUrl?: string;
@@ -17,6 +17,8 @@ export interface ArchiveResponse {
   css?: string;
   textContent: string;
   title?: string;
+  frameable?: boolean;
+  hasCanvas?: boolean;
   htmlAttrs?: Record<string, string>;
   bodyAttrs?: Record<string, string>;
 }
@@ -46,18 +48,19 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
       const archive = await service(url, () => {
         if (!archiveCaptureLimiter.consume(ip)) throw new ArchiveFetchError('Too many captures', 429);
       });
+      const parsedTarget = new URL(url);
       const headers: Record<string, string> = {
         ...cors,
-        "Cache-Control": "no-store",
+        "Cache-Control": parsedTarget.search ? "no-store" : "private, max-age=120, stale-while-revalidate=300",
         "Cloudflare-CDN-Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         // This is someone else's page: search engines should index the original.
         "X-Robots-Tag": "noindex",
+        // URL.href is ASCII with <, > and whitespace percent-encoded, so it is header-safe.
+        Link: `<${parsedTarget.href}>; rel="canonical"`,
       };
-      // URL.href is ASCII with <, > and whitespace percent-encoded, so it is header-safe.
-      try { headers.Link = `<${new URL(url).href}>; rel="canonical"`; } catch { /* Validated above. */ }
       return Response.json(archive, { headers });
-    } catch (error) { return errorResponse(error, cors, 5); }
+    } catch (error) { return errorResponse(error, cors, 2); }
   };
 }
 
@@ -101,10 +104,13 @@ interface DeliveredAsset {
   cacheable: boolean;
 }
 
-export function createAssetProxyHandler(fetcher: PublicFetcher = fetchPublicResource, { now = Date.now }: { now?: () => number } = {}) {
+export function createAssetProxyHandler(
+  fetcher: PublicFetcher = fetchPublicResource,
+  { now = Date.now, concurrency = 16, maxPending = 64 }: { now?: () => number; concurrency?: number; maxPending?: number } = {},
+) {
   const cache = new SnapshotCache<DeliveredAsset>({
     maxEntries: 128, maxBytes: 32 * 1024 * 1024, ttlMs: ASSET_CACHE_TTL,
-    concurrency: 8, maxPending: 16, now,
+    concurrency, maxPending, now,
     size: value => value.body.length + Buffer.byteLength(value.contentType),
     shouldCache: value => value.cacheable,
   });

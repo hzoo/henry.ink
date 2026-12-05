@@ -3,13 +3,11 @@ import type { ArenaChannel, ArenaPerson, ArenaUrlBlock } from '@/src/lib/arena-t
 
 export const arenaBlockUrl = (id: number) => `https://www.are.na/block/${id}`;
 const external = { target: '_blank', rel: 'noopener noreferrer' };
-const sectionLabel = 'px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400';
-// Each row is one link; the stretched ::after makes the whole row its target,
-// and secondary links sit above it.
-const rowClass = 'relative px-4 py-2.5 hover:bg-gray-50 has-[a:focus-visible]:bg-gray-50 dark:hover:bg-gray-800/60 dark:has-[a:focus-visible]:bg-gray-800/60';
+const sectionLabel = 'px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]';
+const rowClass = 'relative px-4 py-2.5 transition-colors hover:bg-[var(--ink-surface)]/60 has-[a:focus-visible]:bg-[var(--ink-surface)]/60';
 const rowLink = 'after:absolute after:inset-0 focus-visible:outline-none';
-const innerLink = 'relative z-10 hover:text-gray-950 hover:underline focus-visible:underline focus-visible:outline-none dark:hover:text-white';
-const dot = <span aria-hidden="true" class="px-1.5 text-gray-300 dark:text-gray-600">·</span>;
+const innerLink = 'relative z-10 hover:text-[var(--ink-text)] hover:underline focus-visible:underline focus-visible:outline-none';
+const dot = <span aria-hidden="true" class="px-1.5 text-[var(--ink-rule)]">·</span>;
 
 function PersonLink({ person, label }: { person: ArenaPerson; label: string }) {
   return <a {...external} href={`https://www.are.na/${encodeURIComponent(person.slug)}`}

@@ -15,46 +15,47 @@ export default function Bookmarklet() {
 	};
 
 	return (
-		<div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-			<div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-				<div className="max-w-4xl mx-auto px-4 py-6">
-					<a href="/" className="text-blue-600 dark:text-blue-400 hover:underline">
-						henry.ink
-					</a>
-					<h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-4">
-						Reader Bookmarklet
-					</h1>
-					<p className="text-gray-600 dark:text-gray-400 mt-1">
-						Open the current page in henry.ink.
-					</p>
-				</div>
-			</div>
-			<div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
-				<section className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-					<p className="text-gray-600 dark:text-gray-400 mb-4">
-						Drag this button to your bookmark bar, then click it on a page you want to read:
+		<div className="min-h-screen bg-[var(--ink-paper)] text-[var(--ink-text)]">
+			<div className="mx-auto max-w-[38rem] px-5 py-12">
+				<a
+					href="/"
+					className="font-serif text-sm text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4"
+				>
+					← henry.ink
+				</a>
+				<h1 className="mt-6 font-serif text-3xl font-normal tracking-tight">
+					Bookmarklet
+				</h1>
+				<p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+					Open the current page in henry.ink with one click.
+				</p>
+
+				<section className="mt-8 border-t border-[var(--ink-rule)] pt-6">
+					<p className="mb-4 text-sm text-[var(--ink-muted)]">
+						Drag this link to your bookmarks bar:
 					</p>
 					<a
 						href={bookmarkletCode}
-						className="inline-flex px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium cursor-move"
+						className="inline-flex cursor-move items-center rounded-md bg-[var(--ink-text)] px-4 py-2.5 font-mono text-xs font-medium text-[var(--ink-paper)] transition-opacity hover:opacity-90"
 						title="Drag to bookmark bar"
 					>
-						Read in henry.ink
+						→ henry.ink
 					</a>
 				</section>
-				<section className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-					<h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-4">
-						Manual Installation
+
+				<section className="mt-8 border-t border-[var(--ink-rule)] pt-6">
+					<h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--ink-muted)]">
+						Manual installation
 					</h2>
-					<p className="text-gray-600 dark:text-gray-400 mb-4">
-						If dragging doesn't work, create a bookmark named "Read in henry.ink" and use this code as its URL:
+					<p className="mb-3 text-sm text-[var(--ink-muted)]">
+						Or create a bookmark and paste this as its URL:
 					</p>
-					<pre className="bg-gray-50 dark:bg-gray-900 p-4 rounded border text-xs overflow-x-auto">
-						<code className="text-gray-800 dark:text-gray-200">{bookmarkletCode}</code>
+					<pre className="overflow-x-auto rounded-md border border-[var(--ink-rule)] bg-[var(--ink-surface)] p-3.5 text-xs">
+						<code>{bookmarkletCode}</code>
 					</pre>
 					<button
 						onClick={copyBookmarklet}
-						className="mt-3 px-3 py-1 text-sm rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600"
+						className="mt-3 min-h-10 rounded-md border border-[var(--ink-rule)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-text)] transition-colors hover:bg-[var(--ink-surface)]"
 					>
 						{copied.value ? "Copied" : "Copy"}
 					</button>

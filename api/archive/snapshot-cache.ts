@@ -177,7 +177,7 @@ export class SnapshotCache<T> {
 }
 
 /** Bump version whenever capture, sanitization, or rewriting semantics change. */
-export function archiveCacheKey(url: string, version = "archive-v7"): string {
+export function archiveCacheKey(url: string, version = "archive-v8"): string {
   const parsed = new URL(url);
   parsed.hash = "";
   return JSON.stringify([version, parsed.href]);

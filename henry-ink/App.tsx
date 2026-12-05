@@ -14,17 +14,17 @@ effect(() => {
 	const contentState = contentStateSignal.value;
 
 	if (contentState.type === "success" && contentState.title) {
-		document.title = `${contentState.title} | Henry's Note`;
+		document.title = `${contentState.title} · henry.ink`;
 	} else if (currentUrl.value) {
 		try {
 			const url = new URL(currentUrl.value);
 			const pathname = url.pathname === "/" ? "" : url.pathname;
-			document.title = `${url.hostname}${pathname} | Henry's Note`;
+			document.title = `${url.hostname}${pathname} · henry.ink`;
 		} catch {
-			document.title = `${currentUrl.value} | Henry's Note`;
+			document.title = `${currentUrl.value} · henry.ink`;
 		}
 	} else {
-		document.title = "Henry's Note";
+		document.title = "henry.ink";
 	}
 });
 
@@ -41,7 +41,8 @@ export function App() {
 	const location = useLocation();
 	const completedJump = useRef<{ url: string; mode: ContentMode; post: string } | null>(null);
 	useEffect(() => {
-		const reader = new URL(location.url, window.location.origin);
+		const safePath = location.url.startsWith('//') ? '/' : location.url;
+		const reader = new URL(safePath, window.location.origin);
 		const post = reader.searchParams.get('post');
 		targetPostRkey.value = post;
 		if (post) activeTabSignal.value = 'bluesky';
@@ -66,7 +67,7 @@ export function App() {
 		}
 		// Wait for this document's completed placement, then show the discussion
 		// if a passage was removed or cannot be matched. Embeds have no text root.
-		if (postQuotes.length && article.mode !== 'embed' && !currentPlacement) return;
+		if (postQuotes.length && article.mode !== 'embed' && article.mode !== 'live' && !currentPlacement) return;
 		activeTabSignal.value = 'bluesky';
 		window.dispatchEvent(new Event('henry:show-notes'));
 		const frame = window.requestAnimationFrame(() => {
@@ -84,6 +85,8 @@ export function App() {
 
 	return (
 		<AppLayout
+			hideEmptySidebar
+			onNavigate={path => location.route(path)}
 			sidebar={
 				<SidebarContent>
 					<TabbedSidebar

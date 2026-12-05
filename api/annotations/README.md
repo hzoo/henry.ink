@@ -34,6 +34,10 @@ Anchors keep their source names, including ones that are also DOM property names
 
 Keep the reader HUD outside that document. Article appearance and annotation interoperability are independent: reading Margin records does not require adopting Margin's UI or standardizing article styling. Bluesky link discussions belong at page level unless a quote is confidently matched. Ambiguous or stale anchors remain visible as unanchored discussion, never attached to an arbitrary passage.
 
+### Opt-in Live interactive mode
+
+When a site uses interactive JavaScript (such as `<canvas>` explainers) and its response headers permit framing by `https://henry.ink` (checked via `X-Frame-Options` and CSP `frame-ancestors`), the reader may offer an opt-in **Live** view alongside Original and Text. Live mode is never persisted across pages and never proxies or executes third-party JavaScript on `henry.ink`. It loads the source URL directly in a strictly cross-origin `https:` iframe (`henry.ink`, `*.henry.ink`, `http:`, IP literals, credentials, and same-origin URLs are rejected) with `sandbox="allow-scripts allow-same-origin"` (no top-navigation, popups, modals, forms, or downloads), `referrerPolicy="no-referrer"`, and `allow=""`. Original mode's same-origin blob frame always remains `sandbox="allow-same-origin"` with `script-src 'none'`.
+
 ## Evidence as of October 12 2026
 
 - [Margin source](https://github.com/paddinglabs/margin/tree/06a393eab71adfe96aba3c51aee397bc0bd3908b): current `at.margin.note` revision 4 uses W3C-style selectors; the hydrated targets API is distinct from raw repository records. Anonymous live lookup succeeded through this adapter. The repository license is AGPLv3; implementation here uses the public data contract, not copied server code.

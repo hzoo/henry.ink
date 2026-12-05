@@ -24,14 +24,37 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+declare global {
+  interface Window {
+    __henryArchivePreload?: { url: string; promise: Promise<Response> };
+  }
+}
+
+async function loadArchive(url: string, signal: AbortSignal, onRetry: () => void): Promise<ArchiveResponse> {
+  if (typeof window !== 'undefined' && window.__henryArchivePreload?.url === url) {
+    const preload = window.__henryArchivePreload;
+    window.__henryArchivePreload = undefined;
+    try {
+      const response = await preload.promise;
+      signal.throwIfAborted();
+      if (response.ok) {
+        const data = await response.json() as Partial<ArchiveResponse> | null;
+        if (data && typeof data === 'object' && typeof data.html === 'string' && typeof data.textContent === 'string') {
+          return data as ArchiveResponse;
+        }
+      }
+    } catch {
+      signal.throwIfAborted();
+    }
+  }
+  return requestArchive(`${apiBase}/api/archive?${new URLSearchParams({ url })}`, signal, onRetry);
+}
+
 export function createArchiveCache({
   limit = 30,
   ttl = 15 * 60 * 1000,
   now = Date.now,
-  load = (url: string, signal: AbortSignal, onRetry: () => void) => {
-    const apiUrl = apiBase;
-    return requestArchive(`${apiUrl}/api/archive?${new URLSearchParams({ url })}`, signal, onRetry);
-  },
+  load = loadArchive,
   extract = extractReadableArticle,
 } = {}) {
   const entries = new Map<string, Entry>();
@@ -87,10 +110,10 @@ export function createArchiveCache({
   }
 
   return {
-    async read(url: string, mode: 'archive' | 'md', signal: AbortSignal, onRetry = () => {}): Promise<ArchiveResponse> {
+    async read(url: string, mode: 'archive' | 'md' | 'live', signal: AbortSignal, onRetry = () => {}): Promise<ArchiveResponse> {
       const entry = await get(url, signal, onRetry);
       signal.throwIfAborted();
-      if (mode === 'archive') return entry.archive;
+      if (mode === 'archive' || mode === 'live') return entry.archive;
       if (!entry.readable) {
         entry.readable = extract(entry.archive, url).catch(error => {
           entry.readable = undefined;
@@ -99,7 +122,12 @@ export function createArchiveCache({
       }
       const readable = await abortable(entry.readable, signal);
       signal.throwIfAborted();
-      return { ...readable, resolvedUrl: entry.archive.resolvedUrl };
+      return {
+        ...readable,
+        resolvedUrl: entry.archive.resolvedUrl,
+        frameable: entry.archive.frameable,
+        hasCanvas: entry.archive.hasCanvas,
+      };
     },
   };
 }

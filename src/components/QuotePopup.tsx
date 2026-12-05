@@ -254,22 +254,21 @@ function QuoteComposer() {
 			}}
 		>
 			<div
-				className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto"
+				className="w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-lg border border-[var(--ink-rule)] bg-[var(--ink-paper)] text-[var(--ink-text)] shadow-xl"
 				onClick={(e) => e.stopPropagation()}
 			>
-				{/* Header */}
-				<div className="flex justify-between items-center p-3 border-b border-gray-200 dark:border-gray-700">
+				<div className="flex items-center justify-between border-b border-[var(--ink-rule)] p-3">
 					<button
 						onClick={handleClose}
 						disabled={isPosting.value}
-						className="min-h-10 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium px-2 py-1 rounded disabled:opacity-50"
+						className="min-h-10 rounded px-2 py-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-50"
 					>
 						Cancel
 					</button>
 					<button
 						onClick={handlePostClick}
 						disabled={isPostDisabled.value}
-						className="min-h-10 px-4 py-1 rounded-full bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center min-w-[70px]"
+						className="flex min-h-10 min-w-[70px] items-center justify-center rounded-md bg-[var(--ink-text)] px-4 py-1 text-xs font-medium text-[var(--ink-paper)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{isPosting.value ? (
 							<svg
@@ -386,8 +385,7 @@ function QuoteComposer() {
 						)}
 					</div>
 				)}
-				{/* Footer with metadata */}
-				<div className="border-t bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-600 px-3 py-2">
+				<div className="border-t border-[var(--ink-rule)] bg-[var(--ink-surface)]/60 px-3 py-2">
 					<div className="flex justify-between items-start">
 						<div className="space-y-1 flex-1">
 							{/* Quote truncation info */}

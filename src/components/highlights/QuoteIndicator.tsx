@@ -20,12 +20,12 @@ export function QuoteIndicator({ postUri }: QuoteIndicatorProps) {
 	return (
 		<button
 			onClick={() => showReaderAnchor(postQuote.id)}
-			className="flex min-h-10 items-center gap-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors ml-1"
+			className="ml-1 flex min-h-10 items-center gap-1 text-[var(--ink-accent)] transition-opacity hover:opacity-80"
 			aria-label="Show quote in article"
 			title="Show quote in article"
 		>
-			<Icon name="comment" className="w-3 h-3" />
-			<span className="text-[9px] font-bold">QUOTE</span>
+			<Icon name="comment" className="h-3 w-3" />
+			<span className="text-[10px] font-medium uppercase tracking-wide">Quote</span>
 		</button>
 	);
 }

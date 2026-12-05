@@ -41,16 +41,18 @@ Creates a secure archive of a web page.
   "css": "processed and validated CSS",
   "textContent": "page text",
   "title": "Page Title",
+  "frameable": true,
+  "hasCanvas": false,
   "htmlAttrs": { "lang": "en" },
   "bodyAttrs": { "class": "article" }
 }
 ```
 
-`css`, `title`, `htmlAttrs`, and `bodyAttrs` are optional. The body is the same for every reader: link destinations are the source's own and assets are named at `API_PUBLIC_ORIGIN`. Only the CORS headers are chosen per request, from the origin allowlist. It is sent with `X-Robots-Tag: noindex` and a canonical `Link` to the original.
+`css`, `title`, `frameable`, `hasCanvas`, `htmlAttrs`, and `bodyAttrs` are optional. `frameable` is derived from the upstream document's `X-Frame-Options` and CSP `frame-ancestors` headers (for `https://henry.ink`), and `hasCanvas` reports whether the captured DOM contains `<canvas>`. The body is the same for every reader: link destinations are the source's own and assets are named at `API_PUBLIC_ORIGIN`. Only the CORS headers are chosen per request, from the origin allowlist. It is sent with `X-Robots-Tag: noindex` and a canonical `Link` to the original.
 
-Snapshots are fresh for 15 minutes and can be served stale while one background capture refreshes them, up to a hard 24-hour expiry. Failed refreshes back off for one minute without extending expiry. Memory is bounded to 50 entries / 32 MiB, SQLite to 200 entries / 128 MiB of keys and JSON payloads. SQLite overhead is additional. Capture, sanitization, or rewriting changes must bump the `archive-v7` key in `snapshot-cache.ts`. Corrupt or unavailable persistence falls back to capture, and loaded values must pass the current result schema.
+Snapshots are fresh for 15 minutes and can be served stale while one background capture refreshes them, up to a hard 24-hour expiry. Failed refreshes back off for one minute without extending expiry. Memory is bounded to 50 entries / 32 MiB, SQLite (WAL mode) to 200 entries / 128 MiB of keys and JSON payloads. SQLite overhead is additional. Capture, sanitization, or rewriting changes must bump the `archive-v8` key in `snapshot-cache.ts`. Corrupt or unavailable persistence falls back to capture, and loaded values must pass the current result schema.
 
-Cached reads have a separate, cheaper rate-limit budget from captures. Capture concurrency remains two, with at most eight pending distinct URLs. HTTP responses remain `no-store`.
+Cached reads have a separate, cheaper rate-limit budget from captures. Capture concurrency remains two, with at most eight pending distinct URLs. Shared/CDN caching stays disabled (`Cloudflare-CDN-Cache-Control: no-store`) because CORS varies by `Origin`; clean queryless URLs allow brief private browser caching (`Cache-Control: private, max-age=120, stale-while-revalidate=300`), while any URL with a query string stays `Cache-Control: no-store`.
 
 Each capture permits four concurrent resource downloads. Decoded chunks consume a shared 4 MiB page budget and 2 MiB stylesheet budget before retention; exceeding either cancels active and queued downloads. Already-aborted readers cannot enqueue captures. Once admitted, captures finish within their deadline to populate the shared snapshot, even if a reader disconnects.
 

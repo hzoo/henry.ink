@@ -5,10 +5,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/favicon.ico?v=1" />
-  <title>Henry's Note</title>
+  <link rel="preconnect" href="https://api.henry.ink" crossorigin />
+  <title>henry.ink</title>
+  <script>
+    (function () {
+      if (location.hostname !== 'henry.ink') return;
+      var raw = location.pathname.slice(1);
+      if (!raw || /^(profile|tools|extension)(\/|$)/i.test(raw)) return;
+      var rawSearch = location.search.slice(1);
+      var kept = rawSearch ? rawSearch.split('&').filter(function (part) {
+        return new URLSearchParams(part).keys().next().value !== 'post';
+      }).join('&') : '';
+      var m = /^(https?)(?::|%3a)\/+(.+)$/i.exec(raw);
+      var candidate = m ? (m[1].toLowerCase() + '://' + m[2]) : ('https://' + raw);
+      if (kept) candidate += '?' + kept;
+      try {
+        var u = new URL(candidate);
+        if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.port || !u.hostname.includes('.')) return;
+        if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(u.hostname)) return;
+        u.hash = '';
+        var url = u.href;
+        window.__henryArchivePreload = {
+          url: url,
+          promise: fetch('https://api.henry.ink/api/archive?url=' + encodeURIComponent(url), { credentials: 'omit' }),
+        };
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
-<body class="dark:bg-gray-900">
+<body class="bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
   <div id="app"></div>
   <script type="module" src="main.tsx"></script>
 </body>

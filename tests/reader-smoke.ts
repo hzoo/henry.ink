@@ -355,7 +355,7 @@ async function websiteFlows(width: number) {
     await page.screenshot({ path: `test-results/website-flows-${width}.png` });
     const beforeHome = archiveRequests.length;
     if (width < 1024) await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: "Henry's Note", exact: true }).click();
+    await page.getByRole('link', { name: 'henry.ink', exact: true }).click();
     await page.getByLabel('Web address', { exact: true }).waitFor();
     assert.equal(page.url(), `${origin}/`, 'Home must stay on the current site');
     await page.goBack();

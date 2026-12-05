@@ -46,36 +46,13 @@ export function ProfilePage() {
 	const isLoading = profileQuery.isLoading || feedQuery.isLoading;
 	const error = profileQuery.error || feedQuery.error;
 
-	// Regular profile view - centered layout like GitHub
 	return (
-		<div className="min-h-screen bg-white dark:bg-gray-900">
-			<div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-				<a href="/" className="mb-4 inline-flex min-h-10 items-center rounded text-sm text-gray-600 hover:text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-gray-400 dark:hover:text-white">Home</a>
+		<div className="min-h-screen bg-[var(--ink-paper)] text-[var(--ink-text)]">
+			<div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+				<a href="/" className="mb-6 inline-flex min-h-10 items-center font-serif text-sm text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]">← henry.ink</a>
 			{isLoading && (
-				<div class="text-center p-8 flex flex-col items-center justify-center space-y-2">
-					<div class="inline-flex items-center px-4 py-2 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
-						<svg
-							class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-500"
-							xmlns="http://www.w3.org/2000/svg"
-							fill="none"
-							viewBox="0 0 24 24"
-						>
-							<circle
-								class="opacity-25"
-								cx="12"
-								cy="12"
-								r="10"
-								stroke="currentColor"
-								strokeWidth="4"
-							/>
-							<path
-								class="opacity-75"
-								fill="currentColor"
-								d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-							/>
-						</svg>
-						Loading profile...
-					</div>
+				<div class="flex items-center gap-2 py-8 text-xs text-[var(--ink-muted)]" role="status">
+					Loading profile…
 				</div>
 			)}
 
@@ -123,9 +100,9 @@ export function ProfilePage() {
 						</div>
 
 						{filteredPosts.length > 0 ? (
-							<div className="space-y-2 sm:space-y-1">
+							<div className="divide-y divide-[var(--ink-rule)] border-t border-[var(--ink-rule)]">
 								{filteredPosts.map((post) => (
-									<div key={post.uri} className="border border-gray-200 dark:border-gray-700 rounded-lg">
+									<div key={post.uri}>
 										<ProfilePost 
 											post={post}
 											displayItems={["avatar", "displayName", "handle"]}
@@ -134,8 +111,8 @@ export function ProfilePage() {
 								))}
 							</div>
 						) : feedQuery.data && (
-							<div className="text-center p-8 text-gray-500 dark:text-gray-400">
-								<p className="text-lg">No annotations found in recent activity.</p>
+							<div className="py-8 text-sm text-[var(--ink-muted)]">
+								<p>No annotations found in recent activity.</p>
 							</div>
 						)}
 

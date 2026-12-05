@@ -132,7 +132,7 @@ test("signature and rate-limit checks run before cache hits", async () => {
   expect((await route(request(url))).status).toBe(200);
   expect((await route(request(url + "?unsigned=1", { signedFor: url }))).status).toBe(403);
   const ip = `delivery-budget-${++sequence}`;
-  for (let i = 0; i < 30; i++) expect((await route(request(url, { ip }))).status).toBe(200);
+  for (let i = 0; i < 120; i++) expect((await route(request(url, { ip }))).status).toBe(200);
   expect((await route(request(url, { ip }))).status).toBe(429);
   expect(calls).toBe(1);
 });
@@ -167,7 +167,7 @@ test("eight active and eight waiting downloads bound distinct work, coalesce, an
     peak = Math.max(peak, ++active);
     try { return await new Promise<PublicResource>((resolve, reject) => gates.push({ resolve, reject, url })); }
     finally { active--; }
-  });
+  }, { concurrency: 8, maxPending: 16 });
   const jobs = urls.slice(0, 16).map(url => route(request(url)));
   const duplicate = route(request(urls[8]));
   expect(calls).toBe(8);
@@ -195,7 +195,7 @@ test("cancelled readers detach, orphaned queued work never fetches, and shared d
   const route = createAssetProxyHandler(async url => {
     calls.push(url);
     return new Promise<PublicResource>(resolve => gates.push({ resolve, url }));
-  });
+  }, { concurrency: 8, maxPending: 16 });
   const already = new AbortController(); already.abort();
   expect((await route(request(urls[9], { signal: already.signal }))).status).toBe(499);
   expect(calls).toHaveLength(0);

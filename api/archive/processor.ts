@@ -142,6 +142,8 @@ interface ArchiveResult {
   domain: string;
   url: string;
   resolvedUrl: string;
+  frameable?: boolean;
+  hasCanvas?: boolean;
   extractionTime: number;
   contentSize: number;
   htmlAttrs: Record<string, string>;
@@ -154,6 +156,8 @@ function isArchiveResult(value: unknown): value is ArchiveResult {
   return ["html", "css", "textContent", "title", "author", "publishedTime", "domain", "url", "resolvedUrl"]
     .every(key => typeof result[key] === "string")
     && ["extractionTime", "contentSize"].every(key => typeof result[key] === "number" && Number.isFinite(result[key]))
+    && (result.frameable === undefined || typeof result.frameable === "boolean")
+    && (result.hasCanvas === undefined || typeof result.hasCanvas === "boolean")
     && ["htmlAttrs", "bodyAttrs"].every(key => {
       const attrs = result[key];
       return attrs !== null && typeof attrs === "object" && !Array.isArray(attrs)
@@ -161,8 +165,18 @@ function isArchiveResult(value: unknown): value is ArchiveResult {
     });
 }
 
+type CapturedPage = Awaited<ReturnType<typeof capturePage>>;
+type ArchiveCapture = (url: string) => Promise<
+  Omit<CapturedPage, "pageData"> & {
+    pageData: Omit<CapturedPage["pageData"], "frameable" | "hasCanvas"> & {
+      frameable?: boolean;
+      hasCanvas?: boolean;
+    };
+  }
+>;
+
 /** One cleaned copy per page: nothing in it depends on who asked. */
-export function createArchiveService(capture: typeof capturePage = capturePage, { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {}) {
+export function createArchiveService(capture: ArchiveCapture = capturePage, { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {}) {
   const cache = new SnapshotCache<ArchiveResult>({
     maxEntries: 50, maxBytes: 32 * 1024 * 1024, ttlMs: 15 * 60 * 1000,
     concurrency: 2, maxPending: 8,
@@ -185,7 +199,7 @@ export const createArchive = createArchiveService(capturePage, {
   },
 });
 
-async function processArchive(url: string, assetProxyBaseUrl: string, capture: typeof capturePage): Promise<ArchiveResult> {
+async function processArchive(url: string, assetProxyBaseUrl: string, capture: ArchiveCapture): Promise<ArchiveResult> {
   const startTime = Date.now();
   const captured = await capture(url);
   const { fullHTMLContent, pageData, cssSources } = captured;
@@ -248,7 +262,7 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: t
         element.removeAttribute("style");
         return;
       }
-      if (!/[\\(]/.test(style)) return;
+      if (!/url\s*\(|image-set\s*\(|\\/i.test(style)) return;
       const rewritten = rewriteInlineStyleAttribute(style, baseUrl, assetProxyBaseUrl);
       if (rewritten === null) element.removeAttribute("style");
       else element.setAttribute("style", rewritten);
@@ -286,6 +300,8 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: t
       domain: pageMetadata.domain,
       url,
       resolvedUrl: pageMetadata.url,
+      frameable: Boolean((pageData as { frameable?: boolean }).frameable),
+      hasCanvas: Boolean((pageData as { hasCanvas?: boolean }).hasCanvas),
       extractionTime,
       contentSize: cleanHTML.length,
       htmlAttrs: extractRootAttributes(document.documentElement),

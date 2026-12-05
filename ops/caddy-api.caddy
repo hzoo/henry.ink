@@ -18,6 +18,7 @@
 }
 
 https://api.henry.ink {
+    encode zstd gzip
     tls {
         issuer acme {
             disable_tlsalpn_challenge

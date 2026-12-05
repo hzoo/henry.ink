@@ -30,18 +30,19 @@ test('strict capture budget does not throttle cached archive reads', async () =>
     };
   });
   const route = createArchiveHandler(service);
-  for (let i = 0; i < 3; i++) expect((await route(request('capture-budget', `https://example.com/${i}`))).status).toBe(200);
+  for (let i = 0; i < 6; i++) expect((await route(request('capture-budget', `https://example.com/${i}`))).status).toBe(200);
   const limited = await route(request('capture-budget', 'https://example.com/new'));
   expect(limited.status).toBe(429);
-  expect(limited.headers.get('Retry-After')).toBe('5');
+  expect(limited.headers.get('Retry-After')).toBe('2');
   expect(limited.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
-  expect(captures).toBe(3);
+  expect(captures).toBe(6);
   for (let i = 0; i < 5; i++) {
     const cached = await route(request('capture-budget', 'https://example.com/0'));
     expect(cached.status).toBe(200);
-    expect(cached.headers.get('Cache-Control')).toBe('no-store');
+    expect(cached.headers.get('Cache-Control')).toBe('private, max-age=120, stale-while-revalidate=300');
+    expect(cached.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
   }
-  expect(captures).toBe(3);
+  expect(captures).toBe(6);
 });
 
 test('readers on allowed origins receive the same copy; other sites cannot read it', async () => {
@@ -107,4 +108,10 @@ test('a cleaned page is served unindexed and linked to its original', async () =
   expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
   expect(response.headers.get('Link')).toBe('<https://example.com/headers>; rel="canonical"');
   expect(response.headers.get('Content-Type')).toContain('application/json');
+  expect(response.headers.get('Cache-Control')).toBe('private, max-age=120, stale-while-revalidate=300');
+  expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+
+  const queryResponse = await route(request('header-reader', 'https://example.com/headers?token=secret'));
+  expect(queryResponse.headers.get('Cache-Control')).toBe('no-store');
+  expect(queryResponse.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
 });

@@ -10,9 +10,9 @@ test('reader controls do not become part of the requested source URL', () => {
 
 test('discussion links append their control before a fragment and preserve source query bytes', () => {
   expect(discussionShareUrl('https://example.com/article?signature=a%2Fb%20c&tag=a+b#ending', '3abc'))
-    .toBe('https://henry.ink/https://example.com/article?signature=a%2Fb%20c&tag=a+b&post=3abc#ending');
+    .toBe('https://henry.ink/example.com/article?signature=a%2Fb%20c&tag=a+b&post=3abc#ending');
   expect(discussionShareUrl('https://example.com/article', '3abc'))
-    .toBe('https://henry.ink/https://example.com/article?post=3abc');
+    .toBe('https://henry.ink/example.com/article?post=3abc');
 });
 
 test('changing discussions replaces duplicate controls while preserving source channel and block parameters', () => {

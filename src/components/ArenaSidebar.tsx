@@ -5,8 +5,8 @@ import type { ArenaUrlBlock } from '@/src/lib/arena-types';
 import { LoadingItemList } from '@/src/components/LoadingItem';
 import { ArenaResults, arenaBlockUrl } from '@/src/components/ArenaResults';
 
-const linkClass = 'block py-1 text-xs text-gray-500 hover:text-gray-950 hover:underline dark:text-gray-400 dark:hover:text-white';
-const buttonClass = 'min-h-10 rounded-md px-3 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-gray-500 dark:text-gray-300 dark:hover:bg-gray-800';
+const linkClass = 'block py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline';
+const buttonClass = 'min-h-10 rounded-md px-3 text-xs text-[var(--ink-text)] hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]';
 
 export function ArenaSidebar() {
   const url = currentUrl.value;

@@ -9,7 +9,7 @@ preview_urls = false
 directory = "./henry-ink/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/", "/extension/oauth/callback", "/extension/ff/oauth/callback"]
+run_worker_first = ["/", "/extension/oauth/callback", "/extension/ff/oauth/callback", "/https:*", "/http:*", "/HTTPS:*", "/HTTP:*"]
 
 [[routes]]
 pattern = "henry.ink"

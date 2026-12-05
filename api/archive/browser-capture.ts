@@ -21,7 +21,42 @@ const MAX_CSS_BYTES = 2 * 1024 * 1024;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const MAX_REQUESTS = 40;
 const TIMEOUT_MS = 12_000;
+const STYLESHEET_TIMEOUT_MS = 2_500;
 const MAX_NETWORK_CONCURRENCY = 4;
+
+function frameAncestorsAllows(directiveSources: string[], parentOrigin: string): boolean {
+  const parent = new URL(parentOrigin);
+  for (const raw of directiveSources) {
+    const token = raw.trim().toLowerCase();
+    if (!token || token === "'none'" || token === "'self'") continue;
+    if (token === "*" || token === "https:" || token === parent.origin) return true;
+    if (token.startsWith("https://*.")) {
+      const suffix = token.slice("https://*".length);
+      if (parent.protocol === "https:" && parent.hostname.endsWith(suffix) && parent.hostname.length > suffix.length) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isFrameableBy(headers: Headers, parentOrigin = "https://henry.ink"): boolean {
+  const cspHeader = headers.get("content-security-policy");
+  let sawFrameAncestors = false;
+  if (cspHeader) {
+    for (const policy of cspHeader.split(",")) {
+      for (const directive of policy.split(";")) {
+        const parts = directive.trim().split(/\s+/).filter(Boolean);
+        if (parts[0]?.toLowerCase() !== "frame-ancestors") continue;
+        sawFrameAncestors = true;
+        if (!frameAncestorsAllows(parts.slice(1), parentOrigin)) return false;
+      }
+    }
+  }
+  if (sawFrameAncestors) return true;
+  const xfo = (headers.get("x-frame-options") || "").trim();
+  return xfo === "";
+}
 
 export function createCaptureDownloader(fetcher: PublicFetcher, controller: AbortController) {
   const signal = controller.signal;
@@ -72,7 +107,9 @@ export function createCaptureDownloader(fetcher: PublicFetcher, controller: Abor
     try {
       signal.throwIfAborted();
       const resource = await fetcher(url, {
-        allowHttp: true, maxBytes, timeoutMs: TIMEOUT_MS, signal, onBytes,
+        allowHttp: true, maxBytes,
+        timeoutMs: kind === "stylesheet" ? STYLESHEET_TIMEOUT_MS : TIMEOUT_MS,
+        signal, onBytes,
         accept: kind === "document" ? "text/html,application/xhtml+xml" : "text/css",
       });
       signal.throwIfAborted();
@@ -228,7 +265,9 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
           preferredTitle ??= title;
           if (title !== preferredTitle) continue;
         }
-        rawSources.push({ url: resolvedHref, content: "", media: element.getAttribute("media") || "" });
+        const media = element.getAttribute("media") || "";
+        if (/^\s*print\s*$/i.test(media)) continue;
+        rawSources.push({ url: resolvedHref, content: "", media });
       } else if (element.localName === "style") {
         if (rawType && rawType !== "text/css") continue;
         const title = element.getAttribute("title");
@@ -236,7 +275,9 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
           preferredTitle ??= title;
           if (title !== preferredTitle) continue;
         }
-        rawSources.push({ url: null, content: element.textContent || "", media: element.getAttribute("media") || "" });
+        const media = element.getAttribute("media") || "";
+        if (/^\s*print\s*$/i.test(media)) continue;
+        rawSources.push({ url: null, content: element.textContent || "", media });
       }
     }
 
@@ -256,6 +297,8 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
     const pageData = {
       baseUrl,
       cssSources: rawSources,
+      frameable: isFrameableBy(initial.headers),
+      hasCanvas: Boolean(document.querySelector("canvas")),
       metadata: {
         title: meta("og:title") || document.title,
         author: meta("author") || meta("article:author"),

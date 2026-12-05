@@ -7,16 +7,17 @@ import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messag
 import { showQuotePopupOnSelection } from "@/src/lib/settings";
 import SelectionPopupManagerV2 from "@/extension/entrypoints/popup.content/SelectionPopupManagerV2";
 import { contentStateSignal, contentModeSignal } from "@/henry-ink/signals";
+import { parseReaderTarget } from "@/henry-ink/reader/url";
 
-// UI state signals
 const sidebarWidth = signal(384);
 const isResizing = signal(false);
 const isMobileSidebarOpen = signal(false);
 
-
 interface AppLayoutProps {
 	children: ComponentChildren;
 	sidebar: ComponentChildren;
+	hideEmptySidebar?: boolean;
+	onNavigate?: (path: string) => void;
 }
 
 const clampSidebarWidth = (width: number) =>
@@ -30,7 +31,94 @@ const saveSidebarWidth = () => {
 	}
 };
 
-export function AppLayout({ children, sidebar }: AppLayoutProps) {
+function displayUrl(url: string): string {
+	try {
+		const parsed = new URL(url);
+		const path = parsed.pathname === "/" && !parsed.search ? "" : `${parsed.pathname}${parsed.search}`;
+		return `${parsed.hostname}${path}`;
+	} catch {
+		return url;
+	}
+}
+
+function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path: string) => void }) {
+	const editing = useSignal(false);
+	const draft = useSignal("");
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		editing.value = false;
+	}, [url]);
+
+	useEffect(() => {
+		if (!editing.value) return;
+		const input = inputRef.current;
+		if (!input) return;
+		input.focus();
+		input.select();
+	}, [editing.value]);
+
+	if (!editing.value) {
+		return (
+			<button
+				type="button"
+				onClick={() => {
+					draft.value = url;
+					editing.value = true;
+				}}
+				title={`Edit URL: ${url}`}
+				class="hidden min-w-0 max-w-md flex-1 items-center truncate rounded px-2 py-1 text-left font-mono text-xs text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] sm:inline-flex"
+			>
+				<span class="truncate">{displayUrl(url)}</span>
+			</button>
+		);
+	}
+
+	return (
+		<form
+			class="hidden min-w-0 max-w-md flex-1 items-center sm:flex"
+			onSubmit={event => {
+				event.preventDefault();
+				const parsed = parseReaderTarget(draft.value);
+				if (!parsed) {
+					inputRef.current?.setCustomValidity("Enter a web address, such as example.com/article.");
+					inputRef.current?.reportValidity();
+					return;
+				}
+				editing.value = false;
+				const next = `${parsed.canonicalPath}${parsed.hash}`;
+				if (onNavigate) onNavigate(next);
+				else window.location.assign(next);
+			}}
+		>
+			<input
+				ref={inputRef}
+				type="text"
+				inputMode="url"
+				autoCapitalize="none"
+				spellcheck={false}
+				aria-label="Current page URL"
+				value={draft.value}
+				onInput={event => {
+					event.currentTarget.setCustomValidity("");
+					draft.value = event.currentTarget.value;
+				}}
+				onKeyDown={event => {
+					if (event.key === "Escape") {
+						event.preventDefault();
+						editing.value = false;
+					}
+				}}
+				onBlur={() => {
+					editing.value = false;
+				}}
+				class="h-8 w-full min-w-0 rounded border border-[var(--ink-rule)] bg-[var(--ink-surface)] px-2 font-mono text-xs text-[var(--ink-text)] focus:border-[var(--ink-accent)] focus:outline-none"
+			/>
+		</form>
+	);
+}
+
+export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavigate }: AppLayoutProps) {
 	const mockContainerRef = useRef<HTMLDivElement>(null);
 	const sidebarRef = useRef<HTMLElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
@@ -46,10 +134,13 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 			window.matchMedia("(min-width: 1024px)").matches,
 	);
 	const showHeader = Boolean(currentUrl.value?.trim());
-	const mobileOpen = !isDesktop.value && isMobileSidebarOpen.value;
-	const sidebarClosed = isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen;
 	const quote = quotedSelection.value;
 	const comment = showCommentDialog.value;
+	const hideEmpty = Boolean(hideEmptySidebar && !showHeader && !quote && !comment);
+	const mobileOpen = !hideEmpty && !isDesktop.value && isMobileSidebarOpen.value;
+	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
+	const article = contentStateSignal.value;
+	const canShowLive = article.type === "success" && Boolean(article.frameable);
 
 	useEffect(() => {
 		try {
@@ -62,11 +153,11 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 		}
 
 		const controller = new AbortController();
-		window.addEventListener('henry:show-notes', () => {
+		window.addEventListener("henry:show-notes", () => {
 			if (isDesktop.peek()) desktopSidebarOpen.value = true;
 			else isMobileSidebarOpen.value = true;
 		}, { signal: controller.signal });
-		window.addEventListener('henry:show-article', () => {
+		window.addEventListener("henry:show-article", () => {
 			if (!isDesktop.peek() && isMobileSidebarOpen.peek()) {
 				articleJumpRef.current = true;
 				isMobileSidebarOpen.value = false;
@@ -109,14 +200,12 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 		target?.focus({ preventScroll: true });
 	}, [isDesktop.value, showHeader]);
 
-	// Observe composition requests, not panel visibility: closing Notes must stay closed.
 	useEffect(() => {
 		if (!quote && !comment) return;
 		if (isDesktop.peek()) desktopSidebarOpen.value = true;
 		else isMobileSidebarOpen.value = true;
 	}, [quote, comment, isDesktop, desktopSidebarOpen]);
 
-	// Focus before paint so a later passive effect cannot steal tab focus.
 	useLayoutEffect(() => {
 		if (!mobileOpen) return;
 		const controller = new AbortController();
@@ -126,7 +215,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 		document.addEventListener(
 			"keydown",
 			(event) => {
-				if (event.isComposing || event.defaultPrevented || document.querySelector('dialog:modal')) return;
+				if (event.isComposing || event.defaultPrevented || document.querySelector("dialog:modal")) return;
 				if (event.key === "Escape") {
 					event.preventDefault();
 					isMobileSidebarOpen.value = false;
@@ -226,15 +315,17 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 	};
 
 	const modeButtonClass = (active: boolean) =>
-		`inline-flex items-center justify-center gap-2 min-h-10 px-3 text-xs font-medium rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-gray-500 disabled:opacity-50 ${
+		`relative inline-flex h-11 items-center justify-center px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-accent)] disabled:opacity-40 ${
 			active
-				? "bg-white shadow-sm text-gray-950 dark:bg-gray-700 dark:text-white"
-				: "text-gray-600 dark:text-gray-400 hover:text-gray-950 dark:hover:text-white"
+				? "font-medium text-[var(--ink-text)] after:absolute after:inset-x-1.5 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink-accent)]"
+				: "text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 		}`;
 
+	const fullBleed = contentModeSignal.value === "archive" || contentModeSignal.value === "live";
+
 	return (
-		<div class="flex h-dvh flex-col overflow-hidden text-gray-900 dark:text-gray-100 antialiased">
-			{!showHeader && (
+		<div class="flex h-dvh flex-col overflow-hidden bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
+			{!showHeader && !hideEmpty && (
 				<button
 					ref={toggleRef}
 					type="button"
@@ -244,7 +335,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 					onClick={() =>
 						(isMobileSidebarOpen.value = !isMobileSidebarOpen.value)
 					}
-					class="fixed right-4 top-4 z-20 inline-flex items-center gap-2 min-h-10 rounded-lg bg-white px-3 text-xs font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-gray-500 dark:bg-gray-900 dark:text-gray-300 lg:hidden"
+					class="fixed right-4 top-4 z-20 inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] px-3 text-xs font-medium text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] lg:hidden"
 				>
 					<ReaderIcon name="panel" /> Notes
 				</button>
@@ -252,83 +343,100 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 			{showHeader && (
 				<header
 					inert={mobileOpen}
-					class="relative z-20 shrink-0 border-b border-gray-200 bg-white px-4 dark:border-gray-700 dark:bg-gray-900 sm:px-6"
+					class="relative z-20 shrink-0 border-b border-[var(--ink-rule)] bg-[var(--ink-paper)] px-3 sm:px-4"
 				>
-					<div class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0 py-1">
+					<div class="flex h-11 items-center gap-1.5 sm:gap-2">
 						<a
 							href="/"
-							class="shrink-0 font-serif text-lg font-semibold hover:text-blue-600 dark:hover:text-blue-400"
+							class="shrink-0 font-serif text-[15px] font-medium tracking-tight text-[var(--ink-text)] transition-colors hover:text-[var(--ink-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 						>
-							Henry's Note
+							henry.ink
 						</a>
-						<div class="ml-auto flex shrink-0 items-center gap-2 sm:order-3">
+						<span aria-hidden="true" class="hidden text-xs text-[var(--ink-rule)] sm:inline">/</span>
+						<InlineAddressBar url={currentUrl.value} onNavigate={onNavigate} />
+						<a
+							href={currentUrl.value}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label="Open original source (new tab)"
+							title="Open original source"
+							class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+						>
+							<span class="hidden md:inline">Source</span>
+							<svg
+								aria-hidden="true"
+								class="h-3 w-3"
+								fill="none"
+								stroke="currentColor"
+								viewBox="0 0 24 24"
+							>
+								<path
+									strokeWidth={1.75}
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-5"
+								/>
+							</svg>
+						</a>
+						<nav
+							aria-label="Reader view"
+							class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1"
+						>
+							{contentModeSignal.value !== "embed" && (
+								<div class="flex items-center" role="group" aria-label="Article appearance">
+									<button
+										type="button"
+										aria-pressed={contentModeSignal.value === "archive"}
+										disabled={article.type !== "success"}
+										onClick={() => (contentModeSignal.value = "archive")}
+										class={modeButtonClass(contentModeSignal.value === "archive")}
+									>
+										Original
+									</button>
+									<button
+										type="button"
+										aria-pressed={contentModeSignal.value === "md"}
+										disabled={article.type !== "success"}
+										onClick={() => (contentModeSignal.value = "md")}
+										class={modeButtonClass(contentModeSignal.value === "md")}
+									>
+										Text
+									</button>
+									{canShowLive && (
+										<button
+											type="button"
+											aria-pressed={contentModeSignal.value === "live"}
+											onClick={() => (contentModeSignal.value = "live")}
+											class={modeButtonClass(contentModeSignal.value === "live")}
+										>
+											Live
+										</button>
+									)}
+								</div>
+							)}
+							<span aria-hidden="true" class="mx-0.5 hidden h-4 w-px bg-[var(--ink-rule)] sm:inline-block" />
 							<LoginButton />
 							<button
 								ref={toggleRef}
 								type="button"
 								aria-controls={sidebarId}
 								aria-expanded={!sidebarClosed}
-								aria-label={sidebarClosed ? 'Open notes' : 'Close notes'}
-								title={sidebarClosed ? 'Open notes' : 'Close notes'}
+								aria-label={sidebarClosed ? "Open notes" : "Close notes"}
+								title={sidebarClosed ? "Open notes" : "Close notes"}
 								onClick={() =>
-									isDesktop.value ? (desktopSidebarOpen.value = !desktopSidebarOpen.value) : (isMobileSidebarOpen.value = !isMobileSidebarOpen.value)
+									isDesktop.value
+										? (desktopSidebarOpen.value = !desktopSidebarOpen.value)
+										: (isMobileSidebarOpen.value = !isMobileSidebarOpen.value)
 								}
-								class={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-gray-500 ${sidebarClosed ? 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800' : 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-white'}`}
+								class={`inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] ${
+									sidebarClosed
+										? "text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)]"
+										: "text-[var(--ink-text)] hover:bg-[var(--ink-surface)]"
+								}`}
 							>
 								<ReaderIcon name="panel" />
-								Notes
+								<span class="hidden sm:inline">Notes</span>
 							</button>
-						</div>
-						<nav
-							aria-label="Reader view"
-							class="flex w-full items-center gap-1 sm:w-auto"
-						>
-							{contentModeSignal.value !== "embed" && (
-								<div class="flex items-center rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800" role="group" aria-label="Article appearance">
-									<button
-										type="button"
-										aria-pressed={contentModeSignal.value === "archive"}
-										disabled={contentStateSignal.value.type !== "success"}
-										onClick={() => (contentModeSignal.value = "archive")}
-										class={modeButtonClass(
-											contentModeSignal.value === "archive",
-										)}
-									>
-										<ReaderIcon name="layout" /> Original
-									</button>
-									<button
-										type="button"
-										aria-pressed={contentModeSignal.value === "md"}
-										disabled={contentStateSignal.value.type !== "success"}
-										onClick={() => (contentModeSignal.value = "md")}
-										class={modeButtonClass(contentModeSignal.value === "md")}
-									>
-										<ReaderIcon name="text" /> Text
-									</button>
-								</div>
-							)}
-							<a
-								href={currentUrl.value}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="inline-flex min-h-10 items-center gap-1 rounded-md px-3 text-xs text-gray-500 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-gray-400 dark:hover:text-blue-400"
-							>
-								Source
-								<svg
-									aria-hidden="true"
-									class="h-3 w-3"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										strokeWidth={2}
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-5"
-									/>
-								</svg>
-							</a>
 						</nav>
 					</div>
 				</header>
@@ -344,9 +452,9 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 					>
 						<div
 							class={
-								contentModeSignal.value === "archive"
+								fullBleed
 									? "flex min-h-0 w-full flex-1 flex-col"
-									: "flex w-full min-w-0 flex-1 flex-col px-4 py-4 sm:px-6 lg:px-8 lg:py-6"
+									: "flex w-full min-w-0 flex-1 flex-col px-4 py-6 sm:px-8 lg:px-10 lg:py-10"
 							}
 						>
 							{children}
@@ -354,7 +462,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 					</div>
 				</main>
 				<div
-						ref={resizeHandleRef}
+					ref={resizeHandleRef}
 					role="separator"
 					tabIndex={0}
 					aria-label="Resize notes panel"
@@ -363,7 +471,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 					aria-valuemin={384}
 					aria-valuemax={600}
 					aria-valuenow={sidebarWidth.value}
-					class={`reader-resize-handle relative z-50 hidden w-1 shrink-0 touch-none cursor-col-resize bg-gray-100 hover:bg-gray-300 focus-visible:bg-gray-300 focus-visible:outline-2 focus-visible:outline-gray-500 dark:bg-gray-800 ${sidebarClosed ? '' : 'lg:block'} ${isResizing.value ? "!bg-gray-400" : ""}`}
+					class={`reader-resize-handle relative z-50 hidden w-px shrink-0 touch-none cursor-col-resize bg-[var(--ink-rule)] transition-colors hover:bg-[var(--ink-accent)]/60 focus-visible:bg-[var(--ink-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] ${sidebarClosed ? "" : "lg:block"} ${isResizing.value ? "!bg-[var(--ink-accent)]" : ""}`}
 					onPointerDown={handlePointerDown}
 					onKeyDown={(event) => {
 						const offsets: Record<string, number> = {
@@ -393,7 +501,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 						type="button"
 						tabIndex={-1}
 						aria-label="Close notes"
-						class="fixed inset-0 z-30 cursor-default bg-gray-900/40 lg:hidden"
+						class="fixed inset-0 z-30 cursor-default bg-black/30 lg:hidden"
 						onClick={() => (isMobileSidebarOpen.value = false)}
 					/>
 				)}
@@ -406,16 +514,16 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 					aria-label="Notes and discussions"
 					aria-hidden={sidebarClosed ? true : undefined}
 					inert={sidebarClosed}
-					class={`fixed inset-y-0 right-0 z-40 w-full max-w-[min(28rem,100vw)] flex-col overflow-hidden border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 lg:static lg:max-w-none lg:shrink-0 ${sidebarClosed ? "hidden" : "flex"}`}
+					class={`fixed inset-y-0 right-0 z-40 w-full max-w-[min(28rem,100vw)] flex-col overflow-hidden border-l border-[var(--ink-rule)] bg-[var(--ink-paper)] lg:static lg:max-w-none lg:shrink-0 lg:border-l-0 ${sidebarClosed ? "hidden" : "flex"}`}
 					style={
 						isDesktop.value ? { width: `${sidebarWidth.value}px` } : undefined
 					}
 				>
-						<div ref={mobileSidebarHeaderRef} class="flex min-h-10 shrink-0 items-center justify-between border-b border-gray-200 px-4 dark:border-gray-700 lg:hidden">
-						<span class="text-sm font-semibold">Notes</span>
+					<div ref={mobileSidebarHeaderRef} class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-4 lg:hidden">
+						<span class="font-serif text-sm font-medium text-[var(--ink-text)]">Notes</span>
 						<button
 							type="button"
-							class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-gray-500 dark:hover:bg-gray-800"
+							class="inline-flex min-h-10 min-w-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 							aria-label="Close notes"
 							title="Close notes"
 							onClick={() => (isMobileSidebarOpen.value = false)}
@@ -433,7 +541,6 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 				)}
 			</div>
 
-			{/* Single SelectionPopupManagerV2 for the entire app */}
 			<SelectionPopupManagerV2
 				canShowPopup={() => showQuotePopupOnSelection.peek()}
 				actions={[
@@ -446,7 +553,7 @@ export function AppLayout({ children, sidebar }: AppLayoutProps) {
 							quotedSelection.value = selection;
 						},
 					},
-					]}
+				]}
 				targetContainerRef={mockContainerRef}
 			/>
 		</div>

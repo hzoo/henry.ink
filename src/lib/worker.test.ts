@@ -91,4 +91,57 @@ describe("henry.ink unified worker routing", () => {
 			"chrome-extension://lbbbgodnfjcndohnhdjkomcckekjpjni",
 		);
 	});
+
+	test("canonicalizes pasted https:// and collapsed https:/ URLs via 308 without open redirects", async () => {
+		const res = await worker.fetch(
+			new Request("https://henry.ink/https:/ciechanow.ski/mechanical-watch/?a=1&post=rkey1"),
+			makeEnv(),
+			ctx,
+		);
+		expect(res.status).toBe(308);
+		expect(res.headers.get("Location")).toBe("/ciechanow.ski/mechanical-watch/?a=1&post=rkey1");
+		expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
+
+		const encoded = await worker.fetch(
+			new Request("https://henry.ink/https%3A/ciechanow.ski/mechanical-watch/"),
+			makeEnv(),
+			ctx,
+		);
+		expect(encoded.status).toBe(308);
+		expect(encoded.headers.get("Location")).toBe("/ciechanow.ski/mechanical-watch/");
+
+		// Never turns https:///evil into protocol-relative //evil
+		const triple = await worker.fetch(
+			new Request("https://henry.ink/https:///evil.com/path"),
+			makeEnv(),
+			ctx,
+		);
+		expect(triple.status).toBe(308);
+		expect(triple.headers.get("Location")).toBe("/evil.com/path");
+
+		// Preserves raw query bytes verbatim and rejects IP literals
+		const rawQuery = await worker.fetch(
+			new Request("https://henry.ink/https:/example.com/a?token=a%2fb&tag=one+two"),
+			makeEnv(),
+			ctx,
+		);
+		expect(rawQuery.status).toBe(308);
+		expect(rawQuery.headers.get("Location")).toBe("/example.com/a?token=a%2fb&tag=one+two");
+
+		const ipLiteral = await worker.fetch(
+			new Request("https://henry.ink/https:/127.0.0.1/admin"),
+			makeEnv(() => new Response("spa-shell", { status: 200 })),
+			ctx,
+		);
+		expect(ipLiteral.status).toBe(200);
+
+		// Serves SPA shell directly for explicit http:// paths so Cloudflare slash-merging never loops
+		const httpRes = await worker.fetch(
+			new Request("https://henry.ink/http:/johnsalvatier.org/writing"),
+			makeEnv(() => new Response("spa-shell", { status: 200 })),
+			ctx,
+		);
+		expect(httpRes.status).toBe(200);
+		expect(httpRes.headers.get("X-Robots-Tag")).toBe("noindex");
+	});
 });

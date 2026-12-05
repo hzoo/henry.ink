@@ -3,34 +3,22 @@ import { useLocation } from "preact-iso";
 import { contentStateSignal, contentModeSignal, contentRevision, type ContentMode } from "@/henry-ink/signals";
 import { archiveCache } from "@/henry-ink/reader/archive-cache";
 import { currentUrl } from "@/src/lib/messaging";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
-import { sourceFromReaderPath } from '@/henry-ink/reader/url';
+import { isSafeLiveEmbedUrl, parseReaderTarget, withReaderParams } from '@/henry-ink/reader/url';
 
-// URL detection and normalization utilities
-function isUrl(input: string): boolean {
-	// Already has protocol
-	if (input.startsWith('http://') || input.startsWith('https://')) {
-		return true;
+// Synchronously seed currentUrl on initial page load so Render 1 skips the landing page flash.
+if (typeof window !== 'undefined' && window.location.pathname.length > 1) {
+	const initial = parseReaderTarget(window.location.pathname + window.location.search);
+	if (initial && !currentUrl.value) {
+		currentUrl.value = initial.targetUrl;
 	}
-
-	// Contains a dot and looks domain-like
-	// Basic check: has dot, no spaces, reasonable domain pattern
-	return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(\/.*)?$/.test(input.trim());
-}
-
-function normalizeUrl(input: string): string | null {
-	if (isUrl(input)) {
-		return input.startsWith('http') ? input : `https://${input}`;
-	}
-	// Not a URL - could be search query for future /h/ functionality
-	return null;
 }
 
 async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signal: AbortSignal) {
-	const normalizedUrl = normalizeUrl(inputUrl);
+	const parsed = parseReaderTarget(inputUrl);
 
-	if (!normalizedUrl) {
+	if (!parsed) {
 		contentStateSignal.value = {
 			type: "error",
 			message: "Invalid URL provided for fetching. Please enter a valid domain (e.g., example.com).",
@@ -39,13 +27,13 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 		return;
 	}
 
-	const targetUrl = normalizedUrl;
+	const targetUrl = parsed.targetUrl;
 
 	const videoId = extractYouTubeVideoId(targetUrl);
 	if (videoId) {
 		if (mode !== 'embed') {
 			contentModeSignal.value = 'embed';
-			return; // Render the embed after its mode transition.
+			return;
 		}
 
 		if (signal.aborted) return;
@@ -59,30 +47,42 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 		return;
 	}
 
-	// Regular content fetching for non-embed URLs
-	// Reset mode to archive if currently in embed mode (user switched from YouTube to regular page)
 	if (mode === 'embed') {
 		contentModeSignal.value = 'archive';
-		return; // Will re-trigger with correct mode
+		return;
 	}
 
-	contentStateSignal.value = { type: "loading", mode };
+	const existing = contentStateSignal.peek();
+	const samePageSwitch = existing.type === 'success' && existing.url === targetUrl;
+	if (!samePageSwitch) {
+		contentStateSignal.value = { type: "loading", mode };
+	}
+
 	try {
 		const archive = await archiveCache.read(targetUrl, mode, signal, () => {
 			if (!signal.aborted) contentStateSignal.value = { type: 'loading', mode, message: 'Article service is busy. Waiting to retry...' };
 		});
 		if (signal.aborted) return;
+		const liveTarget = archive.resolvedUrl || targetUrl;
+		const canLive = Boolean(archive.frameable) && isSafeLiveEmbedUrl(liveTarget);
+		const effectiveMode: ContentMode = mode === 'live' && !canLive ? 'archive' : mode;
+		if (effectiveMode !== mode) {
+			contentModeSignal.value = effectiveMode;
+			return;
+		}
 		contentStateSignal.value = {
 			type: "success",
 			url: targetUrl,
 			content: archive.textContent,
 			resolvedUrl: archive.resolvedUrl,
 			title: archive.title,
-			mode,
+			mode: effectiveMode,
 			html: archive.html,
 			css: archive.css,
+			frameable: canLive,
+			hasCanvas: archive.hasCanvas,
 			htmlAttrs: archive.htmlAttrs,
-			bodyAttrs: archive.bodyAttrs
+			bodyAttrs: archive.bodyAttrs,
 		};
 	} catch (e: unknown) {
 		if (signal.aborted) return;
@@ -95,52 +95,53 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 	}
 }
 
-// Custom hook to sync URL path from address bar with currentUrl
 export function useUrlPathSyncer() {
 	const location = useLocation();
+	const lastUrl = useRef<string>('');
 
 	useEffect(() => {
-		const currentPath = location.url; // Use full URL with query parameters
+		const currentPath = location.url;
 		if (currentPath.length > 1 && currentPath.startsWith("/")) {
-			const potentialUrl = sourceFromReaderPath(currentPath);
-			const normalizedUrl = normalizeUrl(potentialUrl);
-			
-			if (normalizedUrl) {
-				// It's a valid URL, normalize and set it
-				if (currentUrl.value !== normalizedUrl) {
-					currentUrl.value = normalizedUrl;
+			const parsed = parseReaderTarget(currentPath);
+			if (parsed) {
+				if (lastUrl.current && lastUrl.current !== parsed.targetUrl && contentModeSignal.value === 'live') {
+					contentModeSignal.value = 'archive';
 				}
-			} else {
-				// Not a URL - could be search query, clear currentUrl for now
-				// In the future, this could handle /h/ search paths
-				if (currentUrl.value) {
-					currentUrl.value = "";
+				lastUrl.current = parsed.targetUrl;
+				if (currentUrl.value !== parsed.targetUrl) {
+					currentUrl.value = parsed.targetUrl;
 				}
-			}
-		} else if (currentPath === "/") {
-			// Clear everything when at root
-			if (currentUrl.value) {
+				const safeReaderUrl = new URL(
+					currentPath.startsWith('//') ? '/' : currentPath,
+					window.location.origin,
+				);
+				const post = safeReaderUrl.searchParams.get('post');
+				const canonical = withReaderParams(parsed.canonicalPath, { post });
+				const hash = parsed.hash || window.location.hash;
+				const currentWithoutHash = currentPath.split('#')[0];
+				if (currentWithoutHash !== canonical) {
+					location.route(canonical + hash, true);
+				}
+			} else if (currentUrl.value) {
 				currentUrl.value = "";
 			}
+		} else if (currentPath === "/" && currentUrl.value) {
+			currentUrl.value = "";
 		}
 	}, [location.url]);
 }
 
-// Effect to fetch content when currentUrl or mode changes
 export function useContentFetcher() {
 	useSignalEffect(() => {
 		const url = currentUrl.value;
 		const mode = contentModeSignal.value;
 		contentRevision.value;
 		const controller = new AbortController();
-		
-		if (url && isUrl(url)) {
+
+		if (url && parseReaderTarget(url)) {
 			fetchSimplifiedContent(url, mode, controller.signal);
-		} else {
-			// If targetUrl is cleared or invalid, reset to idle
-			if (!url) {
-				contentStateSignal.value = { type: "idle" };
-			}
+		} else if (!url) {
+			contentStateSignal.value = { type: "idle" };
 		}
 		return () => controller.abort();
 	});

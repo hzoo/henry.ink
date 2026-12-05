@@ -153,29 +153,29 @@ export function FullPost({
 
 	return (
 		<article 
-			className="border-b border-gray-300 dark:border-gray-600"
+			className="border-b border-[var(--ink-rule)]"
 			data-post-uri={post.uri}
 			data-post-rkey={getPostId(post.uri)}
 		>
-			<div className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors rounded-md p-2">
+			<div className="px-4 py-3 transition-colors hover:bg-[var(--ink-surface)]/50">
 				<div className="flex flex-col">
-					<div className="flex items-center pb-1">
+					<div className="flex items-center pb-1.5">
 						{displayItems.includes("avatar") && post.author.avatar && (
 							<img
 								loading="lazy"
 								src={post.author.avatar}
 								alt={authorName}
-								className="w-[42px] h-[42px] rounded-full mr-2.5 flex-shrink-0"
+								className="mr-2 h-6 w-6 flex-shrink-0 rounded-full object-cover"
 							/>
 						)}
-						<div className="min-w-0 flex-1 flex flex-col text-sm">
+						<div className="min-w-0 flex-1 flex flex-col text-xs">
 							<div className="flex items-center flex-wrap gap-x-1 min-w-0">
 								{displayItems.includes("displayName") && (
 									<a
 										href={postAuthorUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="max-w-full font-semibold truncate hover:underline"
+										className="max-w-full truncate font-medium text-[var(--ink-text)] hover:underline"
 									>
 										{authorName}
 									</a>
@@ -185,26 +185,26 @@ export function FullPost({
 										href={postAuthorUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="max-w-full break-all text-gray-500"
+										className="max-w-full break-all text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 									>
 										{post.author.handle}
 									</a>
 								)}
 								{(displayItems.includes("displayName") ||
 									displayItems.includes("handle")) && (
-									<span className="text-gray-500">·</span>
+									<span className="text-[var(--ink-muted)]">·</span>
 								)}
 								<a
-									href={getPost(post.uri)} // Use post.uri from the fetched post
+									href={getPost(post.uri)}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-gray-500 hover:underline"
+									className="text-[var(--ink-muted)] hover:underline"
 								>
 									{timeAgo}
 								</a>
 								<QuoteIndicator postUri={post.uri} />
 							</div>
-							<div className="flex items-center gap-x-1 text-gray-500">
+							<div className="flex items-center gap-x-1 text-[var(--ink-muted)]">
 								{rootPost && (
 									<a
 										href={getPost(rootPost.uri)}
@@ -214,7 +214,7 @@ export function FullPost({
 									>
 										<Icon
 											name="arrowUturnLeft"
-											className="h-3 w-3 inline-block"
+											className="inline-block h-3 w-3"
 										/>{" "}
 										Reply
 									</a>

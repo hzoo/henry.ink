@@ -104,7 +104,7 @@ export function LoginButton() {
 						onClick={() => {
 							isDropdownOpen.value = !isDropdownOpen.value;
 						}}
-						className="flex min-h-10 min-w-10 items-center justify-center gap-2 p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+						className="flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full p-1 transition-colors hover:bg-[var(--ink-surface)]"
 						aria-label="Account menu"
 						aria-expanded={isDropdownOpen.value}
 						aria-controls={dropdownId}
@@ -113,22 +113,22 @@ export function LoginButton() {
 							<img
 								src={userAvatar.value}
 								alt={displayName}
-								className="w-8 h-8 rounded-full"
+								className="h-6 w-6 rounded-full object-cover"
 							/>
 						) : (
-							<div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-sm font-medium">
+							<div className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--ink-text)] text-xs font-medium text-[var(--ink-paper)]">
 								{displayName ? displayName[0]?.toUpperCase() : "?"}
 							</div>
 						)}
 					</button>
 					{isDropdownOpen.value && (
-						<div id={dropdownId} className="absolute right-0 top-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg py-1 z-50 min-w-[120px] w-max max-w-[min(16rem,calc(100vw-9rem))]">
-							<div className="break-all px-3 py-2 text-sm text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
+						<div id={dropdownId} className="absolute right-0 top-full z-50 mt-1 w-max min-w-[140px] max-w-[min(16rem,calc(100vw-9rem))] rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] py-1 shadow-md">
+							<div className="break-all border-b border-[var(--ink-rule)] px-3 py-2 text-xs text-[var(--ink-muted)]">
 								{displayName}
 							</div>
 							<button
 								onClick={() => { void logout(); }}
-								className="min-h-10 w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 transition-colors"
+								className="min-h-10 w-full px-3 py-2 text-left text-xs text-red-700 transition-colors hover:bg-[var(--ink-surface)] dark:text-red-400"
 							>
 								Logout
 							</button>
@@ -138,12 +138,12 @@ export function LoginButton() {
 			) : (
 				<button
 					onClick={handleSignIn}
-					className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-950 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500 disabled:opacity-50 transition-colors"
+					className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50"
 					disabled={isLoadingSession.value}
 					aria-label="Sign in with Bluesky"
 				>
 					<ProviderLogo provider="Bluesky" />
-					<span className="hidden min-[360px]:inline">Sign in</span>
+					<span className="hidden sm:inline">Sign in</span>
 				</button>
 			)}
 		</>

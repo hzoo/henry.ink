@@ -1,13 +1,32 @@
 @import "tailwindcss";
 @source "../";
 
-/* Hide scrollbar for Chrome, Safari and Opera */
+:root {
+  --ink-paper: #faf8f4;
+  --ink-surface: #f2eee6;
+  --ink-text: #1c1917;
+  --ink-muted: #6c675f;
+  --ink-rule: rgb(28 25 23 / 0.10);
+  --ink-accent: #9a5b13;
+  --ink-highlight: #efd49588;
+  --font-reading: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+}
+
+.dark {
+  --ink-paper: #161615;
+  --ink-surface: #1f1e1c;
+  --ink-text: #ece8df;
+  --ink-muted: #9c968c;
+  --ink-rule: rgb(236 232 223 / 0.11);
+  --ink-accent: #e3b25e;
+  --ink-highlight: #e3b25e40;
+}
+
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
 
-/* Hide scrollbar for IE, Edge and Firefox */
 .scrollbar-hide {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

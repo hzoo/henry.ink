@@ -34,8 +34,10 @@ export function rewriteCssImageUrls(image: Image, onUrl: (value: Url) => Url): I
   return image;
 }
 
+const MAYBE_IMPORT = /@(?:\s|\\)*i|@\\|\\40/i;
+
 export function collectCssImports(css: string, baseUrl: string): string[] {
-  if ((!css.includes("@") && !css.includes("\\")) || Buffer.byteLength(css) > MAX_BYTES) return [];
+  if (!MAYBE_IMPORT.test(css) || Buffer.byteLength(css) > MAX_BYTES) return [];
   const urls: string[] = [];
   let namespace = false;
   try {
@@ -69,6 +71,16 @@ export async function flattenCapturedStylesheets(
   let expansions = 0;
   const result: CapturedCssSource[] = [];
   for (const source of sources) {
+    if (!MAYBE_IMPORT.test(source.content)) {
+      const bytes = Buffer.byteLength(source.content);
+      if (inputBytes + bytes > MAX_BYTES || outputBytes + bytes > MAX_BYTES) result.push({ ...source, content: "" });
+      else {
+        inputBytes += bytes;
+        outputBytes += bytes;
+        result.push(source);
+      }
+      continue;
+    }
     type Node = { content: string; baseUrl: string; depth: number; ancestors: ReadonlySet<string> };
     const nodes = new Map<string, Node>();
     const root = "captured-root.css";

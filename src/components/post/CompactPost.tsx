@@ -94,7 +94,7 @@ export function CompactPost({
 							href={postAuthorUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							className={`max-w-full break-all hover:underline ${op === post.author.handle ? "text-blue-800 bg-blue-100 dark:bg-blue-900 dark:text-blue-300 rounded-full px-1" : "text-gray-600 dark:text-gray-400"}`}
+							className={`max-w-full break-all hover:underline ${op === post.author.handle ? "rounded bg-[var(--ink-highlight)] px-1 text-[var(--ink-text)]" : "text-[var(--ink-muted)]"}`}
 							title={post.author.displayName ?? post.author.handle}
 						>
 							{post.author.handle}

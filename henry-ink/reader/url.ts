@@ -1,5 +1,8 @@
 type ReaderParam = 'post';
 
+const HOST_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+const RESERVED_PREFIXES = new Set(['profile', 'tools', 'extension']);
+
 /** Change reader controls without re-encoding a source page's query string. */
 export function withReaderParams(url: string, changes: Partial<Record<ReaderParam, string | null>>): string {
   const hashAt = url.indexOf('#');
@@ -21,6 +24,106 @@ export function sourceFromReaderPath(path: string): string {
   return path.startsWith('/') ? withReaderParams(path, { post: null }).slice(1) : '';
 }
 
+export interface ParsedReaderTarget {
+  /** Normalized source URL without fragment, suitable for API/search/cache keys. */
+  targetUrl: string;
+  /** Canonical reader path (leading single slash, elides https://, preserves http://, no fragment). */
+  canonicalPath: string;
+  /** Preserved fragment (including leading #), or empty string. */
+  hash: string;
+}
+
+export function readerPathForUrl(targetUrl: string): string {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol === 'https:') {
+      const path = parsed.pathname === '/' && !targetUrl.endsWith('/') && !parsed.search ? '' : parsed.pathname;
+      return `/${parsed.host}${path}${parsed.search}`;
+    }
+    if (parsed.protocol === 'http:') {
+      const path = parsed.pathname === '/' && !targetUrl.endsWith('/') && !parsed.search ? '' : parsed.pathname;
+      return `/http://${parsed.host}${path}${parsed.search}`;
+    }
+  } catch { /* Fall through. */ }
+  return `/${targetUrl.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Single parser for both address-bar paths (`/https://...`, `/https:/...`,
+ * `/https%3A/...`, `/domain.com/path?a=1#h`) and user form input.
+ */
+export function parseReaderTarget(rawInput: string): ParsedReaderTarget | null {
+  let trimmed = rawInput.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/')) trimmed = sourceFromReaderPath(trimmed).trim();
+  if (!trimmed) return null;
+
+  const hashAt = trimmed.indexOf('#');
+  const hash = hashAt < 0 ? '' : trimmed.slice(hashAt);
+  let base = hashAt < 0 ? trimmed : trimmed.slice(0, hashAt);
+  if (!base) return null;
+
+  // Repair collapsed or percent-encoded schemes (e.g. https:/, https%3A/, HTTPS://).
+  const schemeMatch = /^(https?)(?::|%3a)\/+(.+)$/i.exec(base);
+  let candidate: string;
+  if (schemeMatch) {
+    candidate = `${schemeMatch[1].toLowerCase()}://${schemeMatch[2]}`;
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(base)) {
+    return null;
+  } else {
+    const hostEnd = base.search(/[/?#]/);
+    const hostPart = hostEnd < 0 ? base : base.slice(0, hostEnd);
+    if (RESERVED_PREFIXES.has(hostPart.toLowerCase()) || !HOST_PATTERN.test(hostPart)) {
+      return null;
+    }
+    candidate = `https://${base}`;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (
+    (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port ||
+    !HOST_PATTERN.test(parsed.hostname)
+  ) {
+    return null;
+  }
+
+  parsed.hash = '';
+  const targetUrl = parsed.href;
+  const hadExplicitRootSlash = /\/$/.test(base.split('?')[0]);
+  const path = parsed.pathname === '/' && !hadExplicitRootSlash && !parsed.search ? '' : parsed.pathname;
+  const canonicalPath = parsed.protocol === 'https:'
+    ? `/${parsed.host}${path}${parsed.search}`
+    : `/http://${parsed.host}${path}${parsed.search}`;
+
+  return { targetUrl, canonicalPath, hash };
+}
+
 export function discussionShareUrl(source: string, post: string): string {
-  return withReaderParams(`https://henry.ink/${source}`, { post });
+  const parsed = parseReaderTarget(source);
+  const readerPath = parsed ? `${parsed.canonicalPath}${parsed.hash}` : readerPathForUrl(source);
+  return withReaderParams(`https://henry.ink${readerPath}`, { post });
+}
+
+export function isSafeLiveEmbedUrl(url: string | undefined, currentOrigin?: string): boolean {
+  if (!url) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return false;
+  const host = parsed.hostname.toLowerCase();
+  if (!HOST_PATTERN.test(host) || host === 'henry.ink' || host.endsWith('.henry.ink')) return false;
+  const parentOrigin = currentOrigin ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
+  if (parentOrigin && parsed.origin === parentOrigin) return false;
+  return true;
 }

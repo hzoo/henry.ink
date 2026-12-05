@@ -31,6 +31,7 @@ function validTimes(entry: Omit<PersistedSnapshot, "value">): boolean {
 export class SnapshotPersistence {
   private db?: Database;
   private disabled = false;
+  private lastPrunedAt = -Infinity;
 
   constructor(private options: SnapshotPersistenceOptions) {
     if (!Number.isInteger(options.maxEntries) || options.maxEntries < 0
@@ -46,7 +47,9 @@ export class SnapshotPersistence {
         this.db = new Database(this.options.path, { create: true });
         this.db.exec(`
           PRAGMA busy_timeout = 50;
-          PRAGMA auto_vacuum = FULL;
+          PRAGMA journal_mode = WAL;
+          PRAGMA synchronous = NORMAL;
+          PRAGMA auto_vacuum = INCREMENTAL;
           CREATE TABLE IF NOT EXISTS snapshots_v1 (
             key TEXT PRIMARY KEY,
             payload TEXT NOT NULL,
@@ -56,6 +59,8 @@ export class SnapshotPersistence {
             retryAt REAL NOT NULL,
             accessed INTEGER NOT NULL
           );
+          CREATE INDEX IF NOT EXISTS idx_snapshots_v1_expires ON snapshots_v1 (expires);
+          CREATE INDEX IF NOT EXISTS idx_snapshots_v1_accessed ON snapshots_v1 (accessed, key);
         `);
       }
       return action(this.db);
@@ -88,11 +93,17 @@ export class SnapshotPersistence {
   }
 
   get(key: string, now: number): PersistedSnapshot | undefined {
-    return this.withDatabase(db => db.transaction(() => {
-      // Also enforces smaller limits when reopening an existing database.
-      this.prune(db, now);
+    return this.withDatabase(db => {
+      if (this.lastPrunedAt === -Infinity || now - this.lastPrunedAt >= 60_000 || now < this.lastPrunedAt) {
+        db.transaction(() => { this.prune(db, now); })();
+        this.lastPrunedAt = now;
+      }
       const row = db.query<Row, [string]>("SELECT payload, freshUntil, expires, retryAt FROM snapshots_v1 WHERE key = ?").get(key);
       if (!row) return;
+      if (row.expires <= now) {
+        db.query("DELETE FROM snapshots_v1 WHERE key = ?").run(key);
+        return;
+      }
       try {
         if (!validTimes(row)) throw new Error("Invalid snapshot timestamps");
         const value: unknown = JSON.parse(row.payload);
@@ -101,7 +112,7 @@ export class SnapshotPersistence {
       } catch {
         db.query("DELETE FROM snapshots_v1 WHERE key = ?").run(key);
       }
-    })());
+    });
   }
 
   set(key: string, entry: PersistedSnapshot, now: number): void {
@@ -119,6 +130,7 @@ export class SnapshotPersistence {
         }
       }
       this.prune(db, now);
+      this.lastPrunedAt = now;
     })());
   }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capturePage, createCaptureDownloader } from "@/api/archive/browser-capture";
+import { capturePage, createCaptureDownloader, isFrameableBy } from "@/api/archive/browser-capture";
 import { flattenCapturedStylesheets } from "@/api/archive/captured-css";
 import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, type PublicFetcher, type PublicFetchOptions, type PublicResource } from "@/api/archive/public-fetch";
 import { chromium } from "playwright";
@@ -375,3 +375,35 @@ browserTest("proxied SVG still renders as an image and cannot execute in a docum
     expect(await frame!.evaluate(() => (globalThis as typeof globalThis & { __sourceScriptExecuted?: boolean }).__sourceScriptExecuted)).toBeUndefined();
   } finally { await browser.close(); }
 }, 20_000);
+
+test("isFrameableBy respects X-Frame-Options and CSP frame-ancestors", async () => {
+  expect(isFrameableBy(new Headers())).toBe(true);
+  expect(isFrameableBy(new Headers({ "x-frame-options": "DENY" }))).toBe(false);
+  expect(isFrameableBy(new Headers({ "x-frame-options": "SAMEORIGIN" }))).toBe(false);
+  expect(isFrameableBy(new Headers({ "content-security-policy": "default-src 'self'; frame-ancestors 'none'" }))).toBe(false);
+  expect(isFrameableBy(new Headers({ "content-security-policy": "frame-ancestors 'self'" }))).toBe(false);
+  expect(isFrameableBy(new Headers({ "content-security-policy": "frame-ancestors https://henry.ink", "x-frame-options": "DENY" }))).toBe(true);
+  expect(isFrameableBy(new Headers({ "content-security-policy": "frame-ancestors *" }))).toBe(true);
+  const multiCsp = new Headers();
+  multiCsp.append("content-security-policy", "frame-ancestors *");
+  multiCsp.append("content-security-policy", "frame-ancestors 'self'");
+  expect(isFrameableBy(multiCsp)).toBe(false);
+
+  const page = await capturePage("https://source.example/watch", async url => ({
+    url,
+    status: 200,
+    headers: new Headers({ "content-type": "text/html" }),
+    body: Buffer.from("<!doctype html><html><body><p>Watch</p><canvas width='100' height='100'></canvas></body></html>"),
+  }));
+  expect(page.pageData.frameable).toBe(true);
+  expect(page.pageData.hasCanvas).toBe(true);
+
+  const blocked = await capturePage("https://source.example/locked", async url => ({
+    url,
+    status: 200,
+    headers: new Headers({ "content-type": "text/html", "x-frame-options": "SAMEORIGIN" }),
+    body: Buffer.from("<!doctype html><html><body><p>Locked</p></body></html>"),
+  }));
+  expect(blocked.pageData.frameable).toBe(false);
+  expect(blocked.pageData.hasCanvas).toBe(false);
+});

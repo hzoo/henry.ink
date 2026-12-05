@@ -40,5 +40,4 @@ none is approved:
   the browser. Needs the point above first.
 - **Cutting any reader feature** for speed.
 
-A smaller follow-up that fits the current design: let the shell start
-fetching the cleaned page before the bundle loads.
+Implemented follow-up that fits the current design: `henry-ink/index.html` starts fetching `/api/archive` with `credentials: 'omit'` before the JS bundle loads, and `archive-cache.ts` validates and consumes that in-flight response.

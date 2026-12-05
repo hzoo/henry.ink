@@ -74,23 +74,26 @@ export function PostList({ posts }: PostListProps) {
 					displayItems={["avatar", "handle"]}
 				/>
 			))}
-			{posts.length > shown && <button className="p-4 text-sm underline" onClick={() => { visibleCount.value = shown + 20; }}>Show more discussions</button>}
-			
-			{/* Add comment section */}
-			<div className="p-4 mb-96">
-				<div className="text-center space-y-3">
+			{posts.length > shown && (
+				<button
+					className="px-4 py-3 text-xs text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-text)]"
+					onClick={() => { visibleCount.value = shown + 20; }}
+				>
+					Show more discussions
+				</button>
+			)}
+
+			<div className="px-4 py-6">
+				<div className="space-y-2.5 text-center">
 					<button
 						onClick={() => (showCommentDialog.value = true)}
-						className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+						className="inline-flex min-h-10 items-center rounded-md bg-[var(--ink-text)] px-4 py-2 text-xs font-medium text-[var(--ink-paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]"
 					>
-						<Icon name="send" className="w-4 h-4 mr-2" />
+						<Icon name="send" className="mr-2 h-3.5 w-3.5" />
 						Add your comment
 					</button>
-					<p className="text-xs text-gray-500 dark:text-gray-400">
-					    select page <span className="px-1.5 py-0.5 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-200 rounded border border-yellow-200 dark:border-yellow-800/50 font-medium">
-							text
-						</span>{" "}
-						to annotate
+					<p className="text-xs text-[var(--ink-muted)]">
+						Select page <span className="rounded bg-[var(--ink-highlight)] px-1 py-0.5 text-[var(--ink-text)]">text</span> to quote
 					</p>
 				</div>
 			</div>

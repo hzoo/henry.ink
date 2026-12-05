@@ -18,6 +18,38 @@ const EXTENSION_OAUTH_REDIRECTS: Record<string, string> = {
 		"https://a041573cc7acb8dfefd50d29e4e96f6fdaa3ce16.extensions.allizom.org/",
 };
 
+const HOST_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+
+function parsePastedSchemePath(url: URL): { protocol: "https:" | "http:"; canonicalPath: string } | null {
+	const match = /^\/(https?)(?::|%3a)\/+(.+)$/i.exec(url.pathname);
+	if (!match) return null;
+	const scheme = match[1].toLowerCase();
+	const rawRest = match[2];
+	const rawQuery = url.search.startsWith("?") ? url.search.slice(1) : "";
+	const candidate = `${scheme}://${rawRest}${rawQuery ? `?${rawQuery}` : ""}`;
+	let parsed: URL;
+	try {
+		parsed = new URL(candidate);
+	} catch {
+		return null;
+	}
+	if (
+		(parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+		parsed.username ||
+		parsed.password ||
+		parsed.port ||
+		!HOST_PATTERN.test(parsed.hostname)
+	) {
+		return null;
+	}
+	const path = parsed.pathname === "/" && !rawRest.endsWith("/") && !rawQuery ? "" : parsed.pathname;
+	const base = parsed.protocol === "https:"
+		? `/${parsed.host}${path}${rawQuery ? `?${rawQuery}` : ""}`
+		: `/http://${parsed.host}${path}${rawQuery ? `?${rawQuery}` : ""}`;
+	if (!base.startsWith("/") || base.startsWith("//") || /[\\\r\n]/.test(base)) return null;
+	return { protocol: parsed.protocol, canonicalPath: base };
+}
+
 const allowedOrigins = [
 	"http://127.0.0.1:3003",
 	"https://henry.ink",
@@ -202,6 +234,29 @@ export default {
 		const oauthTarget = EXTENSION_OAUTH_REDIRECTS[url.pathname];
 		if (oauthTarget) {
 			return Response.redirect(`${oauthTarget}${url.search}`, 302);
+		}
+
+		const pasted = parsePastedSchemePath(url);
+		if (pasted) {
+			if (pasted.protocol === "https:") {
+				return new Response(null, {
+					status: 308,
+					headers: {
+						Location: pasted.canonicalPath,
+						"X-Robots-Tag": "noindex",
+					},
+				});
+			}
+			// Explicit http:// paths cannot 308 to /http:// (Cloudflare merges // -> /);
+			// serve the SPA shell directly with noindex so Static Assets does not 307 to /http%3A/.
+			const indexReq = new Request(new URL("/", url.origin), {
+				method: request.method,
+				headers: request.headers,
+			});
+			const indexRes = await env.ASSETS.fetch(indexReq);
+			const response = new Response(indexRes.body, indexRes);
+			response.headers.set("X-Robots-Tag", "noindex");
+			return response;
 		}
 
 		const assetResponse = await env.ASSETS.fetch(request);
