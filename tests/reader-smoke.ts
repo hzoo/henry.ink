@@ -298,7 +298,7 @@ async function websiteFlows(width: number) {
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain4');
     assert.equal(await page.locator('[data-post-rkey="plain4"]').getByRole('button', { name: 'Show quote in article', exact: true }).count(), 0, 'Unplaced quotes must not offer a dead article jump');
     if (width < 1024) await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Original', exact: true }).click();
+    await page.getByRole('button', { name: 'Page', exact: true }).click();
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain4');
 
     await page.goto(`${origin}/${source}&post=plain24`);
@@ -308,7 +308,7 @@ async function websiteFlows(width: number) {
     await page.getByRole('button', { name: 'Text', exact: true }).click();
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain24');
     if (width < 1024) await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Original', exact: true }).click();
+    await page.getByRole('button', { name: 'Page', exact: true }).click();
     await page.frameLocator('iframe[title]').locator('#last-paragraph').waitFor();
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain24');
     const beforeArena = archiveRequests.length;
@@ -553,7 +553,7 @@ try {
         assert(textHighlight.includes(quote), 'Text mode must retain passage highlighting');
         assert.equal(requests.filter(url => new URL(url).pathname === '/api/archive').length, 1, 'Text mode must reuse the archive');
         await page.screenshot({ path: `test-results/${fixture.id}-${width}-text.png` });
-        await page.getByRole('button', { name: 'Original', exact: true }).click();
+        await page.getByRole('button', { name: 'Page', exact: true }).click();
         await page.frameLocator('iframe[title]').locator('p').filter({ hasText: quote }).first().waitFor();
         const restoredFrame = page.locator('iframe[title]');
         const restoredSrc = await restoredFrame.getAttribute('src');
@@ -581,7 +581,7 @@ try {
             return rect && rect.top < innerHeight && rect.bottom > 0;
           });
           assert.equal(new URL(page.url()).hash, '#last-paragraph', 'Mode changes must preserve the source fragment');
-          await page.getByRole('button', { name: 'Original', exact: true }).click();
+          await page.getByRole('button', { name: 'Page', exact: true }).click();
           await page.waitForFunction(sourceFragmentVisible);
           const fragmentFrame = page.locator('iframe[title]');
           const fragmentSrc = await fragmentFrame.getAttribute('src');

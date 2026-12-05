@@ -142,8 +142,7 @@ interface ArchiveResult {
   domain: string;
   url: string;
   resolvedUrl: string;
-  frameable?: boolean;
-  hasCanvas?: boolean;
+  strippedScripts?: boolean;
   extractionTime: number;
   contentSize: number;
   htmlAttrs: Record<string, string>;
@@ -156,8 +155,7 @@ function isArchiveResult(value: unknown): value is ArchiveResult {
   return ["html", "css", "textContent", "title", "author", "publishedTime", "domain", "url", "resolvedUrl"]
     .every(key => typeof result[key] === "string")
     && ["extractionTime", "contentSize"].every(key => typeof result[key] === "number" && Number.isFinite(result[key]))
-    && (result.frameable === undefined || typeof result.frameable === "boolean")
-    && (result.hasCanvas === undefined || typeof result.hasCanvas === "boolean")
+    && (result.strippedScripts === undefined || typeof result.strippedScripts === "boolean")
     && ["htmlAttrs", "bodyAttrs"].every(key => {
       const attrs = result[key];
       return attrs !== null && typeof attrs === "object" && !Array.isArray(attrs)
@@ -168,9 +166,8 @@ function isArchiveResult(value: unknown): value is ArchiveResult {
 type CapturedPage = Awaited<ReturnType<typeof capturePage>>;
 type ArchiveCapture = (url: string) => Promise<
   Omit<CapturedPage, "pageData"> & {
-    pageData: Omit<CapturedPage["pageData"], "frameable" | "hasCanvas"> & {
-      frameable?: boolean;
-      hasCanvas?: boolean;
+    pageData: Omit<CapturedPage["pageData"], "strippedScripts"> & {
+      strippedScripts?: boolean;
     };
   }
 >;
@@ -300,8 +297,7 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: A
       domain: pageMetadata.domain,
       url,
       resolvedUrl: pageMetadata.url,
-      frameable: Boolean((pageData as { frameable?: boolean }).frameable),
-      hasCanvas: Boolean((pageData as { hasCanvas?: boolean }).hasCanvas),
+      strippedScripts: Boolean(pageData.strippedScripts),
       extractionTime,
       contentSize: cleanHTML.length,
       htmlAttrs: extractRootAttributes(document.documentElement),

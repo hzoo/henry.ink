@@ -11,8 +11,7 @@ const fixture: Awaited<ReturnType<typeof capturePage>> = {
   pageData: {
     baseUrl: "https://example.com/articles/post/",
     cssSources: [],
-    frameable: false,
-    hasCanvas: false,
+    strippedScripts: true,
     metadata: { title: "Article", author: "Author", publishedTime: "", domain: "example.com", url: "https://example.com/articles/post/" },
     htmlAttrs: { class: "", style: "", lang: "en" },
     bodyAttrs: { class: "", style: "background:url(/header.png)" },

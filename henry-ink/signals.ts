@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 
 // Content mode types
-export type ContentMode = 'md' | 'archive' | 'live' | 'embed';
+export type ContentMode = 'md' | 'archive' | 'embed';
 
 export type EmbedProviderId = 'youtube';
 
@@ -31,8 +31,7 @@ export type ContentState =
       mode: ContentMode;
       html?: string;
       css?: string;
-      frameable?: boolean;
-      hasCanvas?: boolean;
+      strippedScripts?: boolean;
       htmlAttrs?: any;
       bodyAttrs?: any;
       embed?: EmbedContent;

@@ -118,6 +118,80 @@ function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path
 	);
 }
 
+function NoJsCue({ url }: { url: string }) {
+	const open = useSignal(false);
+	const containerRef = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+
+	useEffect(() => {
+		open.value = false;
+	}, [url]);
+
+	useEffect(() => {
+		if (!open.value) return;
+		const controller = new AbortController();
+		document.addEventListener("pointerdown", event => {
+			if (!containerRef.current?.contains(event.target as Node)) open.value = false;
+		}, { signal: controller.signal });
+		return () => controller.abort();
+	}, [open.value]);
+
+	return (
+		<div
+			ref={containerRef}
+			class="relative shrink-0"
+			onFocusOut={event => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) open.value = false;
+			}}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || !open.value) return;
+				event.preventDefault();
+				event.stopPropagation();
+				open.value = false;
+				triggerRef.current?.focus();
+			}}
+		>
+			<button
+				ref={triggerRef}
+				type="button"
+				aria-expanded={open.value}
+				aria-label="Scripts paused on this page"
+				title="Scripts are paused on this page"
+				onClick={() => { open.value = !open.value; }}
+				class="inline-flex min-h-10 items-center rounded px-1.5 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+			>
+				No JS
+			</button>
+			{open.value && (
+				<div class="absolute left-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] p-3 text-xs shadow-md sm:left-auto sm:right-0">
+					<p class="font-medium text-[var(--ink-text)]">Scripts are paused</p>
+					<p class="mt-1 leading-relaxed text-[var(--ink-muted)]">
+						Pages load without JavaScript so highlights stay safe. Interactive parts may appear blank.
+					</p>
+					<div class="mt-2.5 flex items-center gap-3 border-t border-[var(--ink-rule)] pt-2">
+						<a
+							href={url}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
+						>
+							Open source ↗
+						</a>
+						<a
+							href="https://github.com/hzoo/extension-annotation-sidebar"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4"
+						>
+							Extension ↗
+						</a>
+					</div>
+				</div>
+			)}
+		</div>
+	);
+}
+
 export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavigate }: AppLayoutProps) {
 	const mockContainerRef = useRef<HTMLDivElement>(null);
 	const sidebarRef = useRef<HTMLElement>(null);
@@ -140,7 +214,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const mobileOpen = !hideEmpty && !isDesktop.value && isMobileSidebarOpen.value;
 	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
 	const article = contentStateSignal.value;
-	const canShowLive = article.type === "success" && Boolean(article.frameable);
+	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts) && contentModeSignal.value !== "embed";
 
 	useEffect(() => {
 		try {
@@ -321,7 +395,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 				: "text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 		}`;
 
-	const fullBleed = contentModeSignal.value === "archive" || contentModeSignal.value === "live";
+	const fullBleed = contentModeSignal.value === "archive";
 
 	return (
 		<div class="flex h-dvh flex-col overflow-hidden bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
@@ -378,6 +452,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 								/>
 							</svg>
 						</a>
+						{showNoJsCue && <NoJsCue url={currentUrl.value} />}
 						<nav
 							aria-label="Reader view"
 							class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1"
@@ -391,7 +466,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 										onClick={() => (contentModeSignal.value = "archive")}
 										class={modeButtonClass(contentModeSignal.value === "archive")}
 									>
-										Original
+										Page
 									</button>
 									<button
 										type="button"
@@ -402,16 +477,6 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 									>
 										Text
 									</button>
-									{canShowLive && (
-										<button
-											type="button"
-											aria-pressed={contentModeSignal.value === "live"}
-											onClick={() => (contentModeSignal.value = "live")}
-											class={modeButtonClass(contentModeSignal.value === "live")}
-										>
-											Live
-										</button>
-									)}
 								</div>
 							)}
 							<span aria-hidden="true" class="mx-0.5 hidden h-4 w-px bg-[var(--ink-rule)] sm:inline-block" />

@@ -17,8 +17,7 @@ export interface ArchiveResponse {
   css?: string;
   textContent: string;
   title?: string;
-  frameable?: boolean;
-  hasCanvas?: boolean;
+  strippedScripts?: boolean;
   htmlAttrs?: Record<string, string>;
   bodyAttrs?: Record<string, string>;
 }

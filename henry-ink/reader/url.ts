@@ -111,19 +111,3 @@ export function discussionShareUrl(source: string, post: string): string {
   const readerPath = parsed ? `${parsed.canonicalPath}${parsed.hash}` : readerPathForUrl(source);
   return withReaderParams(`https://henry.ink${readerPath}`, { post });
 }
-
-export function isSafeLiveEmbedUrl(url: string | undefined, currentOrigin?: string): boolean {
-  if (!url) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return false;
-  const host = parsed.hostname.toLowerCase();
-  if (!HOST_PATTERN.test(host) || host === 'henry.ink' || host.endsWith('.henry.ink')) return false;
-  const parentOrigin = currentOrigin ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
-  if (parentOrigin && parsed.origin === parentOrigin) return false;
-  return true;
-}

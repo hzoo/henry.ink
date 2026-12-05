@@ -3,9 +3,9 @@ import { useLocation } from "preact-iso";
 import { contentStateSignal, contentModeSignal, contentRevision, type ContentMode } from "@/henry-ink/signals";
 import { archiveCache } from "@/henry-ink/reader/archive-cache";
 import { currentUrl } from "@/src/lib/messaging";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
-import { isSafeLiveEmbedUrl, parseReaderTarget, withReaderParams } from '@/henry-ink/reader/url';
+import { parseReaderTarget, withReaderParams } from '@/henry-ink/reader/url';
 
 // Synchronously seed currentUrl on initial page load so Render 1 skips the landing page flash.
 if (typeof window !== 'undefined' && window.location.pathname.length > 1) {
@@ -63,24 +63,16 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 			if (!signal.aborted) contentStateSignal.value = { type: 'loading', mode, message: 'Article service is busy. Waiting to retry...' };
 		});
 		if (signal.aborted) return;
-		const liveTarget = archive.resolvedUrl || targetUrl;
-		const canLive = Boolean(archive.frameable) && isSafeLiveEmbedUrl(liveTarget);
-		const effectiveMode: ContentMode = mode === 'live' && !canLive ? 'archive' : mode;
-		if (effectiveMode !== mode) {
-			contentModeSignal.value = effectiveMode;
-			return;
-		}
 		contentStateSignal.value = {
 			type: "success",
 			url: targetUrl,
 			content: archive.textContent,
 			resolvedUrl: archive.resolvedUrl,
 			title: archive.title,
-			mode: effectiveMode,
+			mode,
 			html: archive.html,
 			css: archive.css,
-			frameable: canLive,
-			hasCanvas: archive.hasCanvas,
+			strippedScripts: archive.strippedScripts,
 			htmlAttrs: archive.htmlAttrs,
 			bodyAttrs: archive.bodyAttrs,
 		};
@@ -97,17 +89,12 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 
 export function useUrlPathSyncer() {
 	const location = useLocation();
-	const lastUrl = useRef<string>('');
 
 	useEffect(() => {
 		const currentPath = location.url;
 		if (currentPath.length > 1 && currentPath.startsWith("/")) {
 			const parsed = parseReaderTarget(currentPath);
 			if (parsed) {
-				if (lastUrl.current && lastUrl.current !== parsed.targetUrl && contentModeSignal.value === 'live') {
-					contentModeSignal.value = 'archive';
-				}
-				lastUrl.current = parsed.targetUrl;
 				if (currentUrl.value !== parsed.targetUrl) {
 					currentUrl.value = parsed.targetUrl;
 				}

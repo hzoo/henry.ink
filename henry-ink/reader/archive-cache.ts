@@ -110,10 +110,10 @@ export function createArchiveCache({
   }
 
   return {
-    async read(url: string, mode: 'archive' | 'md' | 'live', signal: AbortSignal, onRetry = () => {}): Promise<ArchiveResponse> {
+    async read(url: string, mode: 'archive' | 'md', signal: AbortSignal, onRetry = () => {}): Promise<ArchiveResponse> {
       const entry = await get(url, signal, onRetry);
       signal.throwIfAborted();
-      if (mode === 'archive' || mode === 'live') return entry.archive;
+      if (mode === 'archive') return entry.archive;
       if (!entry.readable) {
         entry.readable = extract(entry.archive, url).catch(error => {
           entry.readable = undefined;
@@ -125,8 +125,7 @@ export function createArchiveCache({
       return {
         ...readable,
         resolvedUrl: entry.archive.resolvedUrl,
-        frameable: entry.archive.frameable,
-        hasCanvas: entry.archive.hasCanvas,
+        strippedScripts: entry.archive.strippedScripts,
       };
     },
   };

@@ -8,7 +8,7 @@ import { ArchiveDocument } from "@/henry-ink/components/ArchiveDocument";
 import { readerDocumentMode } from "@/henry-ink/reader/document";
 import { sanitizeReadableHtml } from "@/henry-ink/reader/readable";
 import { useReaderNotes } from "@/henry-ink/reader/notes";
-import { isSafeLiveEmbedUrl, parseReaderTarget } from "@/henry-ink/reader/url";
+import { parseReaderTarget } from "@/henry-ink/reader/url";
 import { currentUrl } from "@/src/lib/messaging";
 import { YouTubePlayer } from "@/henry-ink/components/YouTubePlayer";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
@@ -116,38 +116,29 @@ export function MarkdownSite() {
 
 			{!videoId && contentState.type === "success" && contentState.url === currentUrl.value && contentState.mode === contentMode && (
 				<>
-					{contentMode === "archive" && contentState.hasCanvas && contentState.frameable && (
-						<div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ink-rule)] bg-[var(--ink-surface)]/70 px-4 py-1.5 text-xs text-[var(--ink-muted)]">
-							<span>Interactive graphics are paused in Archive view.</span>
-							<button
-								type="button"
-								onClick={() => { contentModeSignal.value = "live"; }}
-								className="shrink-0 font-medium text-[var(--ink-accent)] underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+					{contentState.strippedScripts && contentState.content.trim().length < 200 && (
+						<div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ink-rule)] bg-[var(--ink-surface)]/70 px-4 py-2 text-xs text-[var(--ink-muted)]">
+							<span>This page may require JavaScript to display.</span>
+							<a
+								href={currentUrl.value}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="shrink-0 font-medium text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 							>
-								Open Live
-							</button>
+								Open source ↗
+							</a>
 						</div>
 					)}
 					<div
 						className={
-							contentMode === "archive" || contentMode === "live"
+							contentMode === "archive"
 								? "flex min-h-0 flex-1 flex-col"
 								: contentMode === "md"
 									? "mx-auto w-full min-w-0 max-w-[62ch] [overflow-wrap:anywhere] [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_pre]:max-w-full [&_pre]:overflow-x-auto"
 									: "mx-auto w-full max-w-[62ch]"
 						}
 					>
-						{contentMode === "live" && contentState.frameable && isSafeLiveEmbedUrl(contentState.resolvedUrl || contentState.url) ? (
-							<iframe
-								key={contentState.resolvedUrl || contentState.url}
-								src={contentState.resolvedUrl || contentState.url}
-								title={contentState.title || "Live interactive page"}
-								sandbox="allow-scripts allow-same-origin"
-								referrerPolicy="no-referrer"
-								allow=""
-								className="min-h-[65vh] w-full flex-1 border-0 bg-white"
-							/>
-						) : contentMode === "archive" && contentState.html ? (
+						{contentMode === "archive" && contentState.html ? (
 							<ArchiveDocument
 								key={contentState.url}
 								html={contentState.html}

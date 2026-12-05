@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { discussionShareUrl, isSafeLiveEmbedUrl, parseReaderTarget } from '@/henry-ink/reader/url';
+import { discussionShareUrl, parseReaderTarget } from '@/henry-ink/reader/url';
 
 describe('parseReaderTarget', () => {
   test('accepts pasted https://, collapsed https:/, encoded https%3A/, and uppercase HTTPS://', () => {
@@ -52,16 +52,5 @@ describe('parseReaderTarget', () => {
     expect(discussionShareUrl('https://ciechanow.ski/mechanical-watch/', 'rkey1')).toBe(
       'https://henry.ink/ciechanow.ski/mechanical-watch/?post=rkey1',
     );
-  });
-
-  test('isSafeLiveEmbedUrl enforces cross-origin https only and rejects henry.ink', () => {
-    expect(isSafeLiveEmbedUrl('https://ciechanow.ski/mechanical-watch/', 'https://henry.ink')).toBe(true);
-    expect(isSafeLiveEmbedUrl('https://henry.ink/paulgraham.com/ds.html', 'https://henry.ink')).toBe(false);
-    expect(isSafeLiveEmbedUrl('https://api.henry.ink/api/health', 'https://henry.ink')).toBe(false);
-    expect(isSafeLiveEmbedUrl('https://example.com/a', 'https://example.com')).toBe(false);
-    expect(isSafeLiveEmbedUrl('http://ciechanow.ski/mechanical-watch/', 'https://henry.ink')).toBe(false);
-    expect(isSafeLiveEmbedUrl('javascript:alert(1)', 'https://henry.ink')).toBe(false);
-    expect(isSafeLiveEmbedUrl('blob:https://henry.ink/123', 'https://henry.ink')).toBe(false);
-    expect(isSafeLiveEmbedUrl('https://127.0.0.1/admin', 'https://henry.ink')).toBe(false);
   });
 });

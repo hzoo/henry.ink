@@ -67,7 +67,7 @@ export function App() {
 		}
 		// Wait for this document's completed placement, then show the discussion
 		// if a passage was removed or cannot be matched. Embeds have no text root.
-		if (postQuotes.length && article.mode !== 'embed' && article.mode !== 'live' && !currentPlacement) return;
+		if (postQuotes.length && article.mode !== 'embed' && !currentPlacement) return;
 		activeTabSignal.value = 'bluesky';
 		window.dispatchEvent(new Event('henry:show-notes'));
 		const frame = window.requestAnimationFrame(() => {

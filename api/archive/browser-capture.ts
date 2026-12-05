@@ -24,38 +24,20 @@ const TIMEOUT_MS = 12_000;
 const STYLESHEET_TIMEOUT_MS = 2_500;
 const MAX_NETWORK_CONCURRENCY = 4;
 
-function frameAncestorsAllows(directiveSources: string[], parentOrigin: string): boolean {
-  const parent = new URL(parentOrigin);
-  for (const raw of directiveSources) {
-    const token = raw.trim().toLowerCase();
-    if (!token || token === "'none'" || token === "'self'") continue;
-    if (token === "*" || token === "https:" || token === parent.origin) return true;
-    if (token.startsWith("https://*.")) {
-      const suffix = token.slice("https://*".length);
-      if (parent.protocol === "https:" && parent.hostname.endsWith(suffix) && parent.hostname.length > suffix.length) {
-        return true;
-      }
-    }
+const NON_EXECUTABLE_SCRIPT_TYPES = new Set([
+  "application/ld+json",
+  "application/json",
+  "speculationrules",
+  "importmap",
+]);
+
+function hasActiveContent(document: Document): boolean {
+  if (document.querySelector("canvas, iframe, object, embed, video, audio")) return true;
+  for (const script of document.querySelectorAll("script")) {
+    const type = (script.getAttribute("type") || "").split(";")[0].trim().toLowerCase();
+    if (!NON_EXECUTABLE_SCRIPT_TYPES.has(type)) return true;
   }
   return false;
-}
-
-export function isFrameableBy(headers: Headers, parentOrigin = "https://henry.ink"): boolean {
-  const cspHeader = headers.get("content-security-policy");
-  let sawFrameAncestors = false;
-  if (cspHeader) {
-    for (const policy of cspHeader.split(",")) {
-      for (const directive of policy.split(";")) {
-        const parts = directive.trim().split(/\s+/).filter(Boolean);
-        if (parts[0]?.toLowerCase() !== "frame-ancestors") continue;
-        sawFrameAncestors = true;
-        if (!frameAncestorsAllows(parts.slice(1), parentOrigin)) return false;
-      }
-    }
-  }
-  if (sawFrameAncestors) return true;
-  const xfo = (headers.get("x-frame-options") || "").trim();
-  return xfo === "";
 }
 
 export function createCaptureDownloader(fetcher: PublicFetcher, controller: AbortController) {
@@ -297,8 +279,7 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
     const pageData = {
       baseUrl,
       cssSources: rawSources,
-      frameable: isFrameableBy(initial.headers),
-      hasCanvas: Boolean(document.querySelector("canvas")),
+      strippedScripts: hasActiveContent(document),
       metadata: {
         title: meta("og:title") || document.title,
         author: meta("author") || meta("article:author"),
