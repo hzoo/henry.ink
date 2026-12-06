@@ -5,7 +5,7 @@ import { archiveCache } from "@/henry-ink/reader/archive-cache";
 import { currentUrl } from "@/src/lib/messaging";
 import { useEffect } from "preact/hooks";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
-import { parseReaderTarget, withReaderParams } from '@/henry-ink/reader/url';
+import { parseReaderTarget, withReaderParams } from '@/src/lib/reader-url';
 
 // Synchronously seed currentUrl on initial page load so Render 1 skips the landing page flash.
 if (typeof window !== 'undefined' && window.location.pathname.length > 1) {

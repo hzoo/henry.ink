@@ -27,7 +27,7 @@ function purifierFor(ownerDocument: Document) {
   return purifier;
 }
 
-export function sanitizeReadableHtml(html: string, ownerDocument: Document = document): string {
+function sanitizeReadableDocument(html: string, ownerDocument: Document = document): Document {
   const clean = purifierFor(ownerDocument).sanitize(html, {
     ALLOWED_TAGS: tags,
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'lang', 'dir', 'datetime', 'colspan',
@@ -52,7 +52,11 @@ export function sanitizeReadableHtml(html: string, ownerDocument: Document = doc
     if (targets.has(target)) link.setAttribute('href', `#${encodeURIComponent(target)}`);
     else link.removeAttribute('href');
   }
-  return doc.body.innerHTML;
+  return doc;
+}
+
+export function sanitizeReadableHtml(html: string, ownerDocument: Document = document): string {
+  return sanitizeReadableDocument(html, ownerDocument).body.innerHTML;
 }
 
 function plainText(element: Element): string {
@@ -117,8 +121,7 @@ export async function extractReadableArticle(
     }
   }
 
-  const output = ownerDocument.implementation.createHTMLDocument('');
-  output.body.innerHTML = sanitizeReadableHtml(html, ownerDocument);
+  const output = sanitizeReadableDocument(html, ownerDocument);
   if (!output.body.textContent?.trim() && archive.textContent.trim()) {
     for (const paragraph of archive.textContent.trim().split(/\n\s*\n/)) {
       const p = output.createElement('p');

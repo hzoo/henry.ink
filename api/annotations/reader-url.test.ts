@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { discussionShareUrl, sourceFromReaderPath, withReaderParams } from '@/henry-ink/reader/url';
+import { discussionShareUrl, sourceFromReaderPath, withReaderParams } from '@/src/lib/reader-url';
 
 test('reader controls do not become part of the requested source URL', () => {
   expect(sourceFromReaderPath('/https://example.com/article?token=a%2Fb&post=3abc&token=2+3&channel=reading&block=42'))

@@ -38,7 +38,7 @@ dom.window.matchMedia = (() => media) as unknown as typeof dom.window.matchMedia
 let preact: typeof import("preact");
 let act: typeof import("preact/test-utils").act;
 let messaging: typeof import("@/src/lib/messaging");
-let AppLayout: typeof import("@/src/components/AppLayout").AppLayout;
+let AppLayout: typeof import("@/henry-ink/components/AppLayout").AppLayout;
 let previousAnimationFrame: typeof import("preact").options.requestAnimationFrame;
 const mount = dom.window.document.querySelector("#mount") as HTMLElement;
 
@@ -57,7 +57,7 @@ beforeAll(async () => {
 	mock.module("@/src/components/LoginButton", () => ({ LoginButton: () => null }));
 	mock.module("@/extension/entrypoints/popup.content/SelectionPopupManagerV2", () => ({ default: () => null }));
 	messaging = await import("@/src/lib/messaging");
-	({ AppLayout } = await import("@/src/components/AppLayout"));
+	({ AppLayout } = await import("@/henry-ink/components/AppLayout"));
 });
 
 beforeEach(() => {

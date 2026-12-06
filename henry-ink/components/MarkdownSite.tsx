@@ -8,7 +8,7 @@ import { ArchiveDocument } from "@/henry-ink/components/ArchiveDocument";
 import { readerDocumentMode } from "@/henry-ink/reader/document";
 import { sanitizeReadableHtml } from "@/henry-ink/reader/readable";
 import { useReaderNotes } from "@/henry-ink/reader/notes";
-import { parseReaderTarget } from "@/henry-ink/reader/url";
+import { parseReaderTarget } from "@/src/lib/reader-url";
 import { currentUrl } from "@/src/lib/messaging";
 import { YouTubePlayer } from "@/henry-ink/components/YouTubePlayer";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";

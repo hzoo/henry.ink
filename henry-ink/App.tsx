@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
 import { effect, useSignalEffect } from "@preact/signals";
 import { useLocation } from "preact-iso";
-import { TabbedSidebar } from "@/src/components/TabbedSidebar";
-import { AppLayout, SidebarContent } from "@/src/components/AppLayout";
+import { TabbedSidebar } from "@/henry-ink/components/TabbedSidebar";
+import { AppLayout, SidebarContent } from "@/henry-ink/components/AppLayout";
 import { currentUrl } from "@/src/lib/messaging";
 import { MarkdownSite } from "@/henry-ink/components/MarkdownSite";
 import { contentStateSignal, activeTabSignal, type ContentMode } from "@/henry-ink/signals";
@@ -90,7 +90,6 @@ export function App() {
 			sidebar={
 				<SidebarContent>
 					<TabbedSidebar
-						hidePopup
 						autoAllowDomain={import.meta.env.DEV ? "127.0.0.1" : "henry.ink"}
 					/>
 				</SidebarContent>

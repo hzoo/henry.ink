@@ -7,7 +7,7 @@ import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messag
 import { showQuotePopupOnSelection } from "@/src/lib/settings";
 import SelectionPopupManagerV2 from "@/extension/entrypoints/popup.content/SelectionPopupManagerV2";
 import { contentStateSignal, contentModeSignal } from "@/henry-ink/signals";
-import { parseReaderTarget } from "@/henry-ink/reader/url";
+import { parseReaderTarget } from "@/src/lib/reader-url";
 
 const sidebarWidth = signal(384);
 const isResizing = signal(false);
@@ -178,7 +178,7 @@ function NoJsCue({ url }: { url: string }) {
 							Open source ↗
 						</a>
 						<a
-							href="https://github.com/hzoo/extension-annotation-sidebar"
+							href="https://github.com/hzoo/henry.ink/tree/main/extension"
 							target="_blank"
 							rel="noopener noreferrer"
 							class="text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4"

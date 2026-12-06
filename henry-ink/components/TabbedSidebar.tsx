@@ -1,11 +1,10 @@
 import { useId, useRef } from "preact/hooks";
-import { Sidebar } from "@/src/components/Sidebar";
+import { BlueskyFeed } from "@/src/components/BlueskyFeed";
 import { ArenaSidebar } from "@/src/components/ArenaSidebar";
 import { cacheTimeAgo } from "@/src/lib/signals";
 import { getTimeAgo } from "@/src/lib/utils/time";
 import { queryClient } from "@/src/lib/queryClient";
 import { currentUrl, isSearchableUrl } from "@/src/lib/messaging";
-import { FirstTimePopup } from "@/src/components/FirstTimePopup";
 import { QuotePopup } from "@/src/components/QuotePopup";
 import { activeTabSignal, type TabType } from "@/henry-ink/signals";
 import { refreshArenaUrl } from "@/src/lib/arena-api";
@@ -22,11 +21,10 @@ const sources: { id: TabType; label: string }[] = [
 ];
 
 interface TabbedSidebarProps {
-	hidePopup?: boolean;
 	autoAllowDomain?: string;
 }
 
-export function TabbedSidebar({ hidePopup = false, autoAllowDomain }: TabbedSidebarProps) {
+export function TabbedSidebar({ autoAllowDomain }: TabbedSidebarProps) {
 	const id = useId();
 	const tabsRef = useRef<HTMLDivElement>(null);
 	const activeTab = activeTabSignal.value;
@@ -125,12 +123,8 @@ export function TabbedSidebar({ hidePopup = false, autoAllowDomain }: TabbedSide
 				</div>
 			</div>
 
-			<div id={`${id}-bluesky-panel`} role="tabpanel" aria-labelledby={`${id}-bluesky-tab`} className="flex-1 min-h-0 overflow-hidden" hidden={activeTab !== "bluesky"}>
-				<Sidebar
-					hidePopup={true}
-					hideQuotePopup={true}
-					autoAllowDomain={autoAllowDomain}
-				/>
+			<div id={`${id}-bluesky-panel`} role="tabpanel" aria-labelledby={`${id}-bluesky-tab`} className="flex-1 min-h-0 flex flex-col overflow-hidden" hidden={activeTab !== "bluesky"}>
+				<BlueskyFeed autoAllowDomain={autoAllowDomain} />
 			</div>
 			<div id={`${id}-notes-panel`} role="tabpanel" aria-labelledby={`${id}-notes-tab`} class="flex-1 min-h-0 overflow-hidden" hidden={activeTab !== "notes"}>
 				{activeTab === "notes" && <MarginNotes />}
@@ -139,7 +133,6 @@ export function TabbedSidebar({ hidePopup = false, autoAllowDomain }: TabbedSide
 				{activeTab === "arena" && <ArenaSidebar />}
 			</div>
 
-			{!hidePopup && <FirstTimePopup />}
 			<QuotePopup />
 		</div>
 	);

@@ -8,7 +8,7 @@ import { quotedSelection } from '@/src/lib/messaging';
 import { sameArticle } from '@/src/lib/annotations/anchors';
 import type { ArticleContent } from '@/henry-ink/signals';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
-import { readerPathForUrl } from '@/henry-ink/reader/url';
+import { readerPathForUrl } from '@/src/lib/reader-url';
 
 interface Props {
   html: string; css: string; url: string; title?: string;

@@ -21,7 +21,7 @@
       if (kept) candidate += '?' + kept;
       try {
         var u = new URL(candidate);
-        if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.port || !u.hostname.includes('.')) return;
+        if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname)) return;
         if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(u.hostname)) return;
         u.hash = '';
         var url = u.href;

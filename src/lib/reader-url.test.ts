@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { discussionShareUrl, parseReaderTarget } from '@/henry-ink/reader/url';
+import { discussionShareUrl, parseReaderTarget } from '@/src/lib/reader-url';
 
 describe('parseReaderTarget', () => {
   test('accepts pasted https://, collapsed https:/, encoded https%3A/, and uppercase HTTPS://', () => {

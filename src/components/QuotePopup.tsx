@@ -5,7 +5,7 @@ import { quotedSelection, currentUrl, showCommentDialog } from "@/src/lib/messag
 import { atCuteState } from "@/src/lib/oauth";
 import { contentStateSignal } from '@/henry-ink/signals';
 import { pageMetadata } from '@/src/lib/page-metadata';
-import { discussionShareUrl } from '@/henry-ink/reader/url';
+import { discussionShareUrl } from '@/src/lib/reader-url';
 import type {
 	AppBskyFeedPost,
 	AppBskyRichtextFacet,

@@ -1,5 +1,6 @@
 import { Client } from "@atcute/client";
 import { PasswordSession, type PasswordSessionData } from "@atcute/password-session";
+import { parsePastedSchemePath } from "./reader-url";
 
 export interface Env {
 	ASSETS: Fetcher;
@@ -17,38 +18,6 @@ const EXTENSION_OAUTH_REDIRECTS: Record<string, string> = {
 	"/extension/ff/oauth/callback":
 		"https://a041573cc7acb8dfefd50d29e4e96f6fdaa3ce16.extensions.allizom.org/",
 };
-
-const HOST_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
-
-function parsePastedSchemePath(url: URL): { protocol: "https:" | "http:"; canonicalPath: string } | null {
-	const match = /^\/(https?)(?::|%3a)\/+(.+)$/i.exec(url.pathname);
-	if (!match) return null;
-	const scheme = match[1].toLowerCase();
-	const rawRest = match[2];
-	const rawQuery = url.search.startsWith("?") ? url.search.slice(1) : "";
-	const candidate = `${scheme}://${rawRest}${rawQuery ? `?${rawQuery}` : ""}`;
-	let parsed: URL;
-	try {
-		parsed = new URL(candidate);
-	} catch {
-		return null;
-	}
-	if (
-		(parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
-		parsed.username ||
-		parsed.password ||
-		parsed.port ||
-		!HOST_PATTERN.test(parsed.hostname)
-	) {
-		return null;
-	}
-	const path = parsed.pathname === "/" && !rawRest.endsWith("/") && !rawQuery ? "" : parsed.pathname;
-	const base = parsed.protocol === "https:"
-		? `/${parsed.host}${path}${rawQuery ? `?${rawQuery}` : ""}`
-		: `/http://${parsed.host}${path}${rawQuery ? `?${rawQuery}` : ""}`;
-	if (!base.startsWith("/") || base.startsWith("//") || /[\\\r\n]/.test(base)) return null;
-	return { protocol: parsed.protocol, canonicalPath: base };
-}
 
 const allowedOrigins = [
 	"http://127.0.0.1:3003",

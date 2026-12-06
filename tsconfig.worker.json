@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "files": ["src/lib/worker.ts", "src/lib/worker.test.ts", "worker-configuration.d.ts"]
+  "files": ["src/lib/reader-url.ts", "src/lib/worker.ts", "src/lib/worker.test.ts", "worker-configuration.d.ts"]
 }
