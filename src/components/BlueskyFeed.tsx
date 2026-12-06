@@ -47,8 +47,6 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 		},
 		enabled:
 			isSearchableUrl.value && autoFetchEnabled.value && isAllowedWithOverride,
-		staleTime: Number.POSITIVE_INFINITY,
-		gcTime: Number.POSITIVE_INFINITY,
 	});
 
 	useEffect(() => {

@@ -78,10 +78,13 @@ const storage = {
 	},
 };
 
+const FIFTEEN_MINUTES_MS = 1000 * 60 * 15;
+const ONE_DAY_MS = 1000 * 60 * 60 * 24;
+
 export const appPersister = experimental_createQueryPersister<PersistedQuery>({
 	storage,
 	prefix: "bsky-search",
-	maxAge: 1000 * 60 * 60 * 24 * 7,
+	maxAge: ONE_DAY_MS,
 	serialize: d => d,
 	deserialize: d => d,
 });
@@ -90,8 +93,8 @@ export const queryClient = new QueryClient({
 	defaultOptions: {
 		queries: {
 			retry: 0,
-			gcTime: 1000 * 60 * 60 * 24 * 7,
-			staleTime: Number.POSITIVE_INFINITY,
+			gcTime: ONE_DAY_MS,
+			staleTime: FIFTEEN_MINUTES_MS,
 			persister: appPersister.persisterFn,
 		},
 	},
