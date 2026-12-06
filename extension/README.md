@@ -1,6 +1,6 @@
 # Browser Extension
 
-Shows Bluesky, Are.na, and Margin discussions for your current tab in the browser sidebar.
+Shows Bluesky discussions for your current tab in the browser sidebar.
 
 ## Install
 

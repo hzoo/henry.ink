@@ -3,17 +3,55 @@ import { useSignal } from '@preact/signals';
 import { contentStateSignal } from '@/henry-ink/signals';
 import { InlineNotes } from '@/henry-ink/reader/InlineNotes';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
+import { quotedSelection } from '@/src/lib/messaging';
 
 export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
   const article = contentStateSignal.value;
   const root = useSignal<HTMLDivElement | null>(null);
+  const selection = useSignal('');
   const setRoot = useCallback((element: HTMLDivElement | null) => { root.value = element; }, [root]);
 
   useEffect(() => {
     if (root.value) return observeSourceFragment(root.value);
   }, [root.value, htmlContent]);
 
+  useEffect(() => {
+    selection.value = '';
+    const el = root.value;
+    if (!el) return;
+    const controller = new AbortController();
+    document.addEventListener('selectionchange', () => {
+      const sel = window.getSelection();
+      const text = sel?.toString().trim() || '';
+      if (!text || !sel?.anchorNode || !sel.focusNode || !el.contains(sel.anchorNode) || !el.contains(sel.focusNode)) {
+        selection.value = '';
+        return;
+      }
+      selection.value = text;
+    }, { signal: controller.signal });
+    return () => {
+      controller.abort();
+      selection.value = '';
+    };
+  }, [root.value, htmlContent]);
+
   return <>
+    {selection.value && (
+      <div className="pointer-events-none sticky top-3 z-10 flex h-0 justify-end overflow-visible">
+        <button
+          type="button"
+          className="pointer-events-auto h-8 px-3 rounded-full bg-[var(--ink-text)] text-[var(--ink-paper)] text-xs font-medium shadow-md hover:opacity-90 transition-opacity cursor-pointer"
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => {
+            quotedSelection.value = selection.value;
+            selection.value = '';
+            window.getSelection()?.removeAllRanges();
+          }}
+        >
+          Quote selection
+        </button>
+      </div>
+    )}
     <div ref={setRoot}
       className="reader-prose prose prose-lg dark:prose-invert max-w-none leading-[1.7] overflow-wrap-anywhere break-words"
       dangerouslySetInnerHTML={{ __html: htmlContent }} />

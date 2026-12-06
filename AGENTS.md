@@ -2,7 +2,7 @@
 
 ## Project Theory
 
-henry.ink re-renders any webpage at `henry.ink/<url>` so it can carry highlights, annotations, and Bluesky/Are.na/Margin discussion without installing anything. Annotations only work this well inside a browser extension, and we are not building a browser, so this is the next best thing (with a companion Chrome/Firefox extension showing the same sidebar while browsing).
+henry.ink re-renders any webpage at `henry.ink/<url>` so it can carry highlights, annotations, and Bluesky/Are.na/Margin discussion without installing anything. Annotations only work this well inside a browser extension, and we are not building a browser, so this is the next best thing (with a companion Chrome/Firefox extension showing Bluesky discussions in the browser sidebar while browsing).
 
 - **THE ORIGINAL, FASTER.** Render as close to the source as possible, as fast as possible, readable without JavaScript. Text-heavy blogs first.
 - **CDN-FAST, STILL SAFE.** Reading should feel edge-cached. Speed never trades away sanitizing untrusted HTML or keeping the backend private.

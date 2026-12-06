@@ -4,12 +4,11 @@ import {
   assetProxyRoute,
 } from "./archive/routes";
 import { arenaLookupRoute } from "./arena/routes";
-import { youtubeTranscriptRoute } from "./youtube/routes";
 import { getCorsHeaders, optionsResponse } from "./cors";
 import { marginAnnotationsRoute } from "@/api/annotations/routes";
 
 /**
- * Unified API server combining Arena, Archive, YouTube, and annotation services
+ * Unified API server combining Archive, Arena, and annotation services
  * Production API server on port 3000
  */
 const PORT = parseInt(process.env.API_PORT || '3000');
@@ -47,13 +46,6 @@ const server = serve({
         }
       }
 
-      // YouTube transcript route
-      else if (path === '/api/youtube/transcript') {
-        if (req.method === 'GET') {
-          return await youtubeTranscriptRoute(req);
-        }
-      }
-
       else if (path === '/api/arena/lookup') {
         if (req.method === 'GET') return await arenaLookupRoute(req);
       }
@@ -63,7 +55,7 @@ const server = serve({
         return new Response(
           JSON.stringify({ 
             status: 'healthy',
-            services: ['archive', 'arena', 'youtube', 'annotations'],
+            services: ['archive', 'arena', 'annotations'],
           }),
           {
             status: 200,
@@ -97,8 +89,6 @@ console.log('\n📦 Available services:');
 console.log('  Archive Service:');
 console.log('    GET  /api/archive          - Create secure archive of a web page');
 console.log('    GET  /api/asset-proxy      - Proxy assets (fonts, images) with security validation');
-console.log('  YouTube Service:');
-console.log('    GET  /api/youtube/transcript - Fetch transcripts via server-side YouTube retrieval');
 console.log('  Arena Service:');
 console.log('    GET  /api/arena/lookup     - Find public Are.na saves of a URL');
 console.log('  Annotation Service:');

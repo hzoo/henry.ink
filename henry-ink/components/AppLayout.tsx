@@ -4,8 +4,6 @@ import { signal, useSignal } from "@preact/signals";
 import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
-import { showQuotePopupOnSelection } from "@/src/lib/settings";
-import SelectionPopupManagerV2 from "@/extension/entrypoints/popup.content/SelectionPopupManagerV2";
 import { contentStateSignal, contentModeSignal } from "@/henry-ink/signals";
 import { parseReaderTarget } from "@/src/lib/reader-url";
 
@@ -193,7 +191,6 @@ function NoJsCue({ url }: { url: string }) {
 }
 
 export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavigate }: AppLayoutProps) {
-	const mockContainerRef = useRef<HTMLDivElement>(null);
 	const sidebarRef = useRef<HTMLElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
 	const mobileSidebarHeaderRef = useRef<HTMLDivElement>(null);
@@ -512,7 +509,6 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
 				>
 					<div
-						ref={mockContainerRef}
 						class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
 					>
 						<div
@@ -605,22 +601,6 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					/>
 				)}
 			</div>
-
-			<SelectionPopupManagerV2
-				canShowPopup={() => showQuotePopupOnSelection.peek()}
-				actions={[
-					{
-						title: "Quote",
-						shortcut: "q",
-						onClick: () => {
-							const selection = window.getSelection()?.toString();
-							if (!selection) return;
-							quotedSelection.value = selection;
-						},
-					},
-				]}
-				targetContainerRef={mockContainerRef}
-			/>
 		</div>
 	);
 }
