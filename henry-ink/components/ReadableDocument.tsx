@@ -20,16 +20,25 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
     const el = root.value;
     if (!el) return;
     const controller = new AbortController();
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() || '';
-      if (!text || !sel?.anchorNode || !sel.focusNode || !el.contains(sel.anchorNode) || !el.contains(sel.focusNode)) {
-        selection.value = '';
-        return;
+      const valid = Boolean(text && sel?.anchorNode && sel.focusNode && el.contains(sel.anchorNode) && el.contains(sel.focusNode));
+      if (valid) {
+        clearTimeout(clearTimer);
+        clearTimer = undefined;
+        selection.value = text;
+      } else if (selection.peek() && !clearTimer) {
+        // Defer clearing once so touch-tap blur on mobile still delivers onClick to the pill.
+        clearTimer = setTimeout(() => {
+          clearTimer = undefined;
+          selection.value = '';
+        }, 150);
       }
-      selection.value = text;
     }, { signal: controller.signal });
     return () => {
+      clearTimeout(clearTimer);
       controller.abort();
       selection.value = '';
     };
@@ -41,6 +50,7 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
         <button
           type="button"
           className="pointer-events-auto h-8 px-3 rounded-full bg-[var(--ink-text)] text-[var(--ink-paper)] text-xs font-medium shadow-md hover:opacity-90 transition-opacity cursor-pointer"
+          onPointerDown={event => event.preventDefault()}
           onMouseDown={event => event.preventDefault()}
           onClick={() => {
             quotedSelection.value = selection.value;

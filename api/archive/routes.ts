@@ -149,7 +149,7 @@ export function createAssetProxyHandler(
       } finally { job.readers--; }
       if (req.signal.aborted) throw cancelled();
       const maxAge = Math.max(0, Math.min(ASSET_CACHE_TTL / 1000, Math.floor((asset.expiresAt - now()) / 1000)));
-      return new Response(Uint8Array.from(asset.body), {
+      return new Response(new Uint8Array(asset.body.buffer as ArrayBuffer, asset.body.byteOffset, asset.body.byteLength), {
         headers: {
           ...cors,
           Vary: "Origin",

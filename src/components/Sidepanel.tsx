@@ -35,6 +35,7 @@ export async function setupTabListener() {
 				if (activeInfo.windowId === extensionWindowId) {
 					activeTabId = activeInfo.tabId;
 					const tab = await browser.tabs.get(activeInfo.tabId);
+					if (activeTabId !== activeInfo.tabId) return;
 					if (tab.url) {
 						currentUrl.value = tab.url;
 					} else if (tab.pendingUrl) {
@@ -55,8 +56,12 @@ export async function setupTabListener() {
 		);
 
 		browser.runtime.onMessage.addListener(
-			(message: ContentScriptSelectionMessage) => {
-				if (message.from === "content" && message.type === "SELECTION") {
+			(message: ContentScriptSelectionMessage, sender: { tab?: { windowId?: number } }) => {
+				if (
+					message.from === "content" &&
+					message.type === "SELECTION" &&
+					(!sender?.tab?.windowId || sender.tab.windowId === extensionWindowId)
+				) {
 					quotedSelection.value = message.data.selection || null;
 				}
 			},

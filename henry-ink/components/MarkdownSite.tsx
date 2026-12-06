@@ -106,8 +106,8 @@ export function MarkdownSite() {
 
 	return (
 		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-			{!videoId && contentState.type === "loading" && (
-				<ReaderLoading key={`${currentUrl.value}:${contentMode}:${contentRevision.value}`} label={contentState.message} />
+			{!videoId && (contentState.type === "loading" || (contentState.type === "success" && contentState.url === currentUrl.value && contentState.mode !== contentMode)) && (
+				<ReaderLoading key={`${currentUrl.value}:${contentMode}:${contentRevision.value}`} label={contentState.type === "loading" ? contentState.message : undefined} />
 			)}
 			{!videoId && contentState.type === "error" && (
 				<ReaderError message={contentState.message} source={currentUrl.value} onRetry={() => contentRevision.value++} />

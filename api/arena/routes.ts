@@ -2,6 +2,7 @@ import { getCorsHeaders } from '@/api/cors';
 import { SnapshotCache } from '@/api/archive/snapshot-cache';
 import { ArchiveFetchError } from '@/api/archive/public-fetch';
 import { validateArchiveUrl } from '@/api/archive/url-validation';
+import { clientIp, RateLimiter } from '@/api/rate-limit';
 import { dirname, join } from 'node:path';
 import type { ArenaChannel, ArenaLookupPage, ArenaPerson, ArenaUrlBlock } from '@/src/lib/arena-types';
 
@@ -149,6 +150,8 @@ const FRESH_MS = 60 * 60 * 1000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
 export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: string) {
+  const readLimiter = new RateLimiter(30, 5);
+  const upstreamLimiter = new RateLimiter(6, 0.5);
   const cache = new SnapshotCache<ArenaLookupPage>({
     maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, staleWhileRevalidateMs: KEEP_MS - FRESH_MS,
     concurrency: 2, maxPending: 4,
@@ -159,19 +162,26 @@ export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: s
     const headers = { ...getCorsHeaders(request.headers.get('Origin') || ''), 'Cache-Control': 'no-store' };
     const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => Response.json(body, { status, headers: { ...headers, ...extra } });
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+    if (request.signal.aborted) return json({ error: 'Request cancelled' }, 499);
+    const ip = clientIp(request);
+    if (!readLimiter.consume(ip)) return json({ error: 'Too many requests' }, 429, { 'Retry-After': '1' });
     const params = new URL(request.url).searchParams;
     const input = params.get('url') || '';
     const url = pageUrl(input);
     const page = Number(params.get('page') ?? '1');
     if (!url || validateArchiveUrl(input) || !Number.isSafeInteger(page) || page < 1 || page > 1000) return json({ error: 'A public HTTP(S) URL and valid page are required' }, 400);
-    if (request.signal.aborted) return json({ error: 'Request cancelled' }, 499);
+    const isRefresh = params.get('refresh') === '1';
+    const admitUpstream = () => {
+      if (!upstreamLimiter.consume(ip)) throw new ArchiveFetchError('Too many upstream lookups', 429);
+    };
+    if (isRefresh && !upstreamLimiter.consume(ip)) return json({ error: 'Too many refresh requests' }, 429, { 'Retry-After': '2' });
     try {
       const key = JSON.stringify(['arena-v1', url, page]);
       const create = () => lookup(url, page, fetcher);
-      return json(await (params.get('refresh') === '1' ? cache.refresh(key, create) : cache.getOrCreate(key, create)));
+      return json(await (isRefresh ? cache.refresh(key, create) : cache.getOrCreate(key, create, admitUpstream)));
     } catch (error) {
       const limited = error instanceof UpstreamError && error.status === 429 || error instanceof ArchiveFetchError && error.status === 429;
-      const retry = error instanceof UpstreamError ? Number(error.retryAfter) : NaN;
+      const retry = error instanceof UpstreamError ? Number(error.retryAfter) : (error instanceof ArchiveFetchError && error.status === 429 ? 2 : NaN);
       return json({ error: 'Couldn’t load Are.na saves.' }, limited ? 429 : 502,
         limited ? { 'Retry-After': String(Number.isFinite(retry) && retry > 0 ? Math.min(Math.ceil(retry), 60) : 30) } : {});
     }

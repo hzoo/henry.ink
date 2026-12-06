@@ -191,6 +191,7 @@ function NoJsCue({ url }: { url: string }) {
 }
 
 export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavigate }: AppLayoutProps) {
+	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const sidebarRef = useRef<HTMLElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
 	const mobileSidebarHeaderRef = useRef<HTMLDivElement>(null);
@@ -263,6 +264,12 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 			isMobileSidebarOpen.value = false;
 		};
 	}, [isDesktop]);
+
+	useEffect(() => {
+		if (!window.location.hash && scrollContainerRef.current) {
+			scrollContainerRef.current.scrollTop = 0;
+		}
+	}, [currentUrl.value]);
 
 	useLayoutEffect(() => {
 		if (!restoreViewportFocusRef.current) return;
@@ -509,6 +516,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
 				>
 					<div
+						ref={scrollContainerRef}
 						class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
 					>
 						<div

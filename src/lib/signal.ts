@@ -59,21 +59,43 @@ export const persistBrowserSignal = <T>(
   initialValue: T,
   storage: AsyncStorage<T>
 ): Signal<T> => {
-  // Create signal with initial value first
   const data = signal<T>(initialValue);
-  
-  // Load persisted value asynchronously
-  storage.get(key).then((result) => {
-    const persistedValue = result[key];
-    if (persistedValue !== undefined) {
-      data.value = persistedValue;
-    }
-  });
+  let initialized = false;
+  let dirty = false;
+  let hydrating = false;
+  let hydratedValue: T | undefined;
 
-  // Set up effect to persist changes
+  try {
+    void Promise.resolve(storage.get(key)).then((result) => {
+      const persistedValue = result?.[key];
+      if (!dirty && persistedValue !== undefined) {
+        hydrating = true;
+        hydratedValue = persistedValue;
+        try {
+          data.value = persistedValue;
+        } finally {
+          hydrating = false;
+        }
+      }
+    }).catch((error) => {
+      console.error("Error loading browser signal:", error);
+    });
+  } catch (error) {
+    console.error("Error loading browser signal:", error);
+  }
+
   effect(() => {
+    const value = data.value;
+    if (!initialized) {
+      initialized = true;
+      return;
+    }
+    if (hydrating && Object.is(value, hydratedValue)) return;
+    dirty = true;
     try {
-      storage.set({ [key]: data.value });
+      void Promise.resolve(storage.set({ [key]: value })).catch((error) => {
+        console.error("Error persisting browser signal:", error);
+      });
     } catch (error) {
       console.error("Error persisting browser signal:", error);
     }

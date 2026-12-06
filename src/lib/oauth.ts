@@ -1,45 +1,75 @@
 import { signal } from "@preact/signals";
-import { Client } from "@atcute/client";
-import {
-	configureOAuth,
-	createAuthorizationUrl,
-	finalizeAuthorization,
-	getSession,
-	deleteStoredSession,
-	OAuthUserAgent,
-	type Session,
-} from "@atcute/oauth-browser-client";
-import {
-	CompositeDidDocumentResolver,
-	LocalActorResolver,
-	PlcDidDocumentResolver,
-	WebDidDocumentResolver,
-	XrpcHandleResolver,
-} from "@atcute/identity-resolver";
+import type { Client } from "@atcute/client";
+import type { OAuthUserAgent, Session } from "@atcute/oauth-browser-client";
 import { useEffect } from "preact/hooks";
 import { oauthCallbackParams } from '@/src/lib/oauth-callback';
 
 const isBrowserExtension =
 	typeof browser !== "undefined" && !!browser.runtime?.id;
 
-let isOAuthInitialized = false;
+const DID_KEY = "atcute-oauth:did";
+const RETURN_URL_KEY = "atcute-oauth:return-url";
 
-export function initializeOAuth() {
-	if (typeof window !== "undefined" && !isOAuthInitialized) {
-		configureOAuth({
-			metadata: {
-				client_id: import.meta.env.VITE_OAUTH_CLIENT_ID,
-				redirect_uri: import.meta.env.VITE_OAUTH_REDIRECT_URI,
-			},
-			identityResolver: new LocalActorResolver({
-				handleResolver: new XrpcHandleResolver({ serviceUrl: "https://public.api.bsky.app" }),
-				didDocumentResolver: new CompositeDidDocumentResolver({
-					methods: { plc: new PlcDidDocumentResolver(), web: new WebDidDocumentResolver() },
-				}),
-			}),
+function readLocal(key: string): string | null {
+	try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeLocal(key: string, value: string): void {
+	try { localStorage.setItem(key, value); } catch {}
+}
+function removeLocal(key: string): void {
+	try { localStorage.removeItem(key); } catch {}
+}
+
+interface OAuthRuntime {
+	Client: typeof import("@atcute/client").Client;
+	OAuthUserAgent: typeof import("@atcute/oauth-browser-client").OAuthUserAgent;
+	createAuthorizationUrl: typeof import("@atcute/oauth-browser-client").createAuthorizationUrl;
+	finalizeAuthorization: typeof import("@atcute/oauth-browser-client").finalizeAuthorization;
+	getSession: typeof import("@atcute/oauth-browser-client").getSession;
+	deleteStoredSession: typeof import("@atcute/oauth-browser-client").deleteStoredSession;
+}
+
+let oauthRuntimePromise: Promise<OAuthRuntime> | null = null;
+
+// Defer ~47 KB of OAuth + identity-resolver code off the anonymous cold path.
+function loadOAuthRuntime(): Promise<OAuthRuntime> {
+	if (!oauthRuntimePromise) {
+		oauthRuntimePromise = Promise.all([
+			import("@atcute/client"),
+			import("@atcute/oauth-browser-client"),
+			import("@atcute/identity-resolver"),
+		]).then(([clientMod, oauthMod, identityMod]) => {
+			if (typeof window !== "undefined") {
+				oauthMod.configureOAuth({
+					metadata: {
+						client_id: import.meta.env.VITE_OAUTH_CLIENT_ID,
+						redirect_uri: import.meta.env.VITE_OAUTH_REDIRECT_URI,
+					},
+					identityResolver: new identityMod.LocalActorResolver({
+						handleResolver: new identityMod.XrpcHandleResolver({ serviceUrl: "https://public.api.bsky.app" }),
+						didDocumentResolver: new identityMod.CompositeDidDocumentResolver({
+							methods: {
+								plc: new identityMod.PlcDidDocumentResolver(),
+								web: new identityMod.WebDidDocumentResolver(),
+							},
+						}),
+					}),
+				});
+			}
+			return {
+				Client: clientMod.Client,
+				OAuthUserAgent: oauthMod.OAuthUserAgent,
+				createAuthorizationUrl: oauthMod.createAuthorizationUrl,
+				finalizeAuthorization: oauthMod.finalizeAuthorization,
+				getSession: oauthMod.getSession,
+				deleteStoredSession: oauthMod.deleteStoredSession,
+			};
+		}).catch(error => {
+			oauthRuntimePromise = null;
+			throw error;
 		});
-		isOAuthInitialized = true;
 	}
+	return oauthRuntimePromise;
 }
 
 export interface AtCuteState {
@@ -51,37 +81,31 @@ export interface AtCuteState {
 export const atCuteState = signal<AtCuteState | null>(null);
 export const isLoadingSession = signal(true);
 
-// Helper functions for secure return URL handling
 const storeReturnUrl = (url: string) => {
 	try {
 		const currentOrigin = window.location.origin;
 		const urlObj = new URL(url);
-		
-		// Only store same-origin URLs
 		if (urlObj.origin === currentOrigin) {
-			sessionStorage.setItem('atcute-oauth:return-url', url);
+			sessionStorage.setItem(RETURN_URL_KEY, url);
 		}
-	} catch {
-		// Invalid URL, don't store
-	}
+	} catch {}
+};
+
+const clearReturnUrl = () => {
+	try { sessionStorage.removeItem(RETURN_URL_KEY); } catch {}
 };
 
 const getReturnUrl = (): string | null => {
 	try {
-		const returnUrl = sessionStorage.getItem('atcute-oauth:return-url');
-		sessionStorage.removeItem('atcute-oauth:return-url');
+		const returnUrl = sessionStorage.getItem(RETURN_URL_KEY);
+		sessionStorage.removeItem(RETURN_URL_KEY);
 		if (!returnUrl) return null;
-		
 		const currentOrigin = window.location.origin;
 		const urlObj = new URL(returnUrl);
-		
-		// Only return same-origin URLs
 		if (urlObj.origin === currentOrigin) {
 			return returnUrl;
 		}
-	} catch {
-		// Invalid URL
-	}
+	} catch {}
 	return null;
 };
 
@@ -90,24 +114,21 @@ export const useAtCute = () => {
 		let isMounted = true;
 
 		const loadSession = async () => {
-			initializeOAuth();
-
 			const params = oauthCallbackParams(new URL(window.location.href), import.meta.env.VITE_OAUTH_REDIRECT_URI);
 			if (params) {
+				// Load the runtime before stripping callback params so transient chunk failures remain retryable.
+				const runtime = await loadOAuthRuntime();
 				try {
 					history.replaceState(null, "", location.pathname);
-					
-					const { session } = await finalizeAuthorization(params);
-					const agent = new OAuthUserAgent(session);
-					const rpc = new Client({ handler: agent });
-					
-					if (isMounted) {
-						atCuteState.value = { agent, rpc, session };
-						localStorage.setItem("atcute-oauth:did", session.info.sub);
-					}
+					const { session } = await runtime.finalizeAuthorization(params);
+					const agent = new runtime.OAuthUserAgent(session);
+					const rpc = new runtime.Client({ handler: agent });
+					// Always persist the finalized session DID even if this effect unmounted mid-flight.
+					writeLocal(DID_KEY, session.info.sub);
+					if (isMounted) atCuteState.value = { agent, rpc, session };
 				} catch (error) {
 					console.error("OAuth finalization error:", error);
-					if (isMounted) localStorage.removeItem("atcute-oauth:did");
+					if (isMounted) removeLocal(DID_KEY);
 				}
 				if (isMounted) {
 					const returnUrl = getReturnUrl();
@@ -117,25 +138,26 @@ export const useAtCute = () => {
 					}
 				}
 			} else {
-				// Try to load existing session
-				const persistedDid = localStorage.getItem("atcute-oauth:did");
+				const persistedDid = readLocal(DID_KEY);
 				if (persistedDid) {
+					// Keep loadOAuthRuntime outside the session-eviction catch so transient network/chunk errors never log the user out.
+					const runtime = await loadOAuthRuntime();
 					try {
-						const session = await getSession(
+						const session = await runtime.getSession(
 							persistedDid as `did:${string}:${string}`,
 							{ allowStale: false }
 						);
 						if (!isMounted) return;
 
 						if (session) {
-							const agent = new OAuthUserAgent(session);
-							const rpc = new Client({ handler: agent });
+							const agent = new runtime.OAuthUserAgent(session);
+							const rpc = new runtime.Client({ handler: agent });
 							atCuteState.value = { agent, rpc, session };
 						} else {
-							localStorage.removeItem("atcute-oauth:did");
+							removeLocal(DID_KEY);
 						}
-					} catch (error) {
-						if (isMounted) localStorage.removeItem("atcute-oauth:did");
+					} catch {
+						if (isMounted) removeLocal(DID_KEY);
 					}
 				}
 			}
@@ -153,19 +175,17 @@ export const useAtCute = () => {
 	}, []);
 };
 
-// Start login process - always generic
 export const startLoginProcess = async () => {
 	try {
-		initializeOAuth();
-		
-		// Store current URL if not on home page
+		const runtime = await loadOAuthRuntime();
+
 		if (window.location.pathname !== '/') {
 			storeReturnUrl(window.location.href);
 		} else {
-			sessionStorage.removeItem('atcute-oauth:return-url');
+			clearReturnUrl();
 		}
-		
-		const authUrl = await createAuthorizationUrl({
+
+		const authUrl = await runtime.createAuthorizationUrl({
 			target: { type: "pds", serviceUrl: "https://bsky.social" },
 			scope: import.meta.env.VITE_OAUTH_SCOPE,
 		});
@@ -176,24 +196,21 @@ export const startLoginProcess = async () => {
 				interactive: true,
 			});
 
-			if (!finalRedirectUrl) {
-				return; // User cancelled
-			}
+			if (!finalRedirectUrl) return;
 
 			const callbackUrlObj = new URL(finalRedirectUrl);
 			const params = new URLSearchParams(
 				callbackUrlObj.search || callbackUrlObj.hash.slice(1)
 			);
 
-			const { session } = await finalizeAuthorization(params);
-			const agent = new OAuthUserAgent(session);
-			const rpc = new Client({ handler: agent });
-			
+			const { session } = await runtime.finalizeAuthorization(params);
+			const agent = new runtime.OAuthUserAgent(session);
+			const rpc = new runtime.Client({ handler: agent });
+
 			atCuteState.value = { agent, rpc, session };
-			localStorage.setItem("atcute-oauth:did", session.info.sub);
+			writeLocal(DID_KEY, session.info.sub);
 			isLoadingSession.value = false;
-			
-			// For extensions, also handle return URL if available
+
 			const returnUrl = getReturnUrl();
 			if (returnUrl && returnUrl !== window.location.href) {
 				window.location.assign(returnUrl);
@@ -207,27 +224,17 @@ export const startLoginProcess = async () => {
 	}
 };
 
-// Simple logout
 export const logout = async () => {
 	const did = atCuteState.value?.session.info.sub;
-	
-	// Immediate logout
+
 	atCuteState.value = null;
-	try {
-		localStorage.removeItem("atcute-oauth:did");
-		if (did) {
-			localStorage.removeItem(`bskyUserHandle_${did}`);
-			localStorage.removeItem(`bskyUserAvatar_${did}`);
-		}
-	} catch { /* Storage cleanup must not prevent signing out. */ }
-	
-	// Clean up stored session (optional, for completeness)
+	removeLocal(DID_KEY);
 	if (did) {
+		removeLocal(`bskyUserHandle_${did}`);
+		removeLocal(`bskyUserAvatar_${did}`);
 		try {
-			deleteStoredSession(did);
+			const runtime = await loadOAuthRuntime();
+			runtime.deleteStoredSession(did);
 		} catch {}
 	}
-	
-	// Skip signOut() - tokens expire in 15 minutes anyway
-	// This avoids 400 errors when tokens are already expired/revoked
 };

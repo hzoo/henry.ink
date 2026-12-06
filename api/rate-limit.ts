@@ -13,11 +13,25 @@ export function clientIp(req: Request): string {
 	const ip = req.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()
 		|| req.headers.get("CF-Connecting-IP") || "unknown";
 	if (!ip.includes(":")) return ip;
-	const [head = "", tail = ""] = ip.toLowerCase().split("::");
-	const left = head ? head.split(":") : [];
-	const right = tail ? tail.split(":") : [];
-	const groups = ip.includes("::") ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left;
-	return `${groups.slice(0, 4).map(g => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+	const lower = ip.toLowerCase();
+	const mappedV4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+	if (mappedV4) return mappedV4[1];
+	const parts = lower.split("::");
+	if (parts.length > 2) return lower;
+	const left = parts[0] ? parts[0].split(":") : [];
+	const right = parts[1] ? parts[1].split(":") : [];
+	const missing = parts.length === 2 ? 8 - left.length - right.length : 0;
+	if (missing < 0 || (parts.length === 1 && left.length !== 8)) return lower;
+	const groups = parts.length === 2 ? [...left, ...Array(missing).fill("0"), ...right] : left;
+	const norm = groups.map(g => g.replace(/^0+(?=.)/, ""));
+	if (norm[0] === "0" && norm[1] === "0" && norm[2] === "0" && norm[3] === "0" && norm[4] === "0" && norm[5] === "ffff") {
+		const hi = parseInt(norm[6], 16);
+		const lo = parseInt(norm[7], 16);
+		if (Number.isInteger(hi) && Number.isInteger(lo) && hi >= 0 && hi <= 0xffff && lo >= 0 && lo <= 0xffff) {
+			return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+		}
+	}
+	return `${norm.slice(0, 4).join(":")}::/64`;
 }
 
 interface Bucket {
@@ -46,6 +60,7 @@ export class RateLimiter {
 				if (bucket.lastRefill < cutoff) this.buckets.delete(key);
 			}
 		}, 5 * 60 * 1000);
+		this.cleanupInterval.unref?.();
 	}
 
 	/** Returns true if the request is allowed, false if rate-limited. */

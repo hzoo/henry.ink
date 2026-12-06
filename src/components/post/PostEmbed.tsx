@@ -1,12 +1,11 @@
-import {
-	type AppBskyFeedDefs,
+import type {
+	AppBskyFeedDefs,
 	AppBskyEmbedImages,
 	AppBskyEmbedRecord,
 	AppBskyEmbedExternal,
 	AppBskyEmbedRecordWithMedia,
 	AppBskyEmbedVideo,
 } from "@atcute/bluesky";
-import { is } from "@atcute/lexicons";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
 import { sameArticle } from "@/src/lib/annotations/anchors";
@@ -97,45 +96,42 @@ function ExternalEmbed({
 }
 
 export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
-	const { embed } = post; // Destructure for convenience
-	if (!embed) return null;
+	const { embed } = post;
+	if (!embed || typeof embed !== "object") return null;
+	const raw = embed as Record<string, unknown>;
+	const type = typeof raw.$type === "string" ? raw.$type : undefined;
 
-	// Case 1: Image Embed
-	if (is(AppBskyEmbedImages.viewSchema, embed)) {
-		return <ImageEmbed content={embed} />;
+	if (type === "app.bsky.embed.images#view") {
+		if (!Array.isArray(raw.images)) return null;
+		return <ImageEmbed content={embed as AppBskyEmbedImages.View} />;
 	}
 
-	// Case 2: External link Embed
-	if (is(AppBskyEmbedExternal.viewSchema, embed)) {
-		return <ExternalEmbed content={embed} />;
+	if (type === "app.bsky.embed.external#view") {
+		const ext = raw.external as Record<string, unknown> | undefined;
+		if (!ext || typeof ext.uri !== "string") return null;
+		return <ExternalEmbed content={embed as AppBskyEmbedExternal.View} />;
 	}
 
-	// Case 3: Record Embed (Quote post, etc.)
-	if (is(AppBskyEmbedRecord.viewSchema, embed)) {
-		const { record } = embed;
+	if (type === "app.bsky.embed.record#view") {
+		const record = raw.record as Record<string, unknown> | undefined;
+		if (!record || typeof record !== "object") return null;
+		const recordType = typeof record.$type === "string" ? record.$type : undefined;
 
-		// Sub-case: Standard Record (e.g. a post)
-		if (is(AppBskyEmbedRecord.viewRecordSchema, record)) {
-			// Use the new EmbeddedRecordView component to render the quoted post
-			return <EmbeddedRecordView record={record} />;
+		if (recordType === "app.bsky.embed.record#viewRecord") {
+			if (typeof record.uri !== "string" || !record.author || typeof record.author !== "object") return null;
+			return <EmbeddedRecordView record={record as unknown as AppBskyEmbedRecord.ViewRecord} />;
 		}
-		// Sub-case: Record Not Found
-		if (is(AppBskyEmbedRecord.viewNotFoundSchema, record)) {
+		if (recordType === "app.bsky.embed.record#viewNotFound") {
 			return <Info>Quoted post not found, it may have been deleted.</Info>;
 		}
-		// Sub-case: Record Blocked
-		if (is(AppBskyEmbedRecord.viewBlockedSchema, record)) {
+		if (recordType === "app.bsky.embed.record#viewBlocked") {
 			return <Info>The quoted post is blocked.</Info>;
 		}
-		// Sub-case: Record Detached (rare, typically for migration/system reasons)
-		// if (AppBskyEmbedRecord.isViewDetached(record)) {
-		//   return <Info>This quoted content is currently detached.</Info>;
-		// }
+		if (typeof record.uri !== "string") return null;
 
-		// Fallback for other record types (lists, feeds, etc.) until implemented
 		return (
 			<a
-				href={getPost(record.uri)} // Assuming all records have a URI we can link to
+				href={getPost(record.uri)}
 				target="_blank"
 				rel="noopener noreferrer"
 				className="mt-2 block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline p-2 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -145,15 +141,20 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 		);
 	}
 
-	if (is(AppBskyEmbedRecordWithMedia.viewSchema, embed)) {
+	if (type === "app.bsky.embed.recordWithMedia#view") {
+		const media = raw.media;
+		const record = raw.record as Record<string, unknown> | undefined;
 		return <>
-			<PostEmbed post={{ ...post, embed: embed.media }} />
-			<PostEmbed post={{ ...post, embed: { ...embed.record, $type: 'app.bsky.embed.record#view' } }} />
+			{media && typeof media === "object" && (
+				<PostEmbed post={{ ...post, embed: media as AppBskyFeedDefs.PostView["embed"] }} />
+			)}
+			{record && typeof record === "object" && (
+				<PostEmbed post={{ ...post, embed: { ...record, $type: 'app.bsky.embed.record#view' } as unknown as AppBskyFeedDefs.PostView["embed"] }} />
+			)}
 		</>;
 	}
 
-	// Case 5: Video Embed
-	if (is(AppBskyEmbedVideo.viewSchema, embed)) {
+	if (type === "app.bsky.embed.video#view") {
 		return (
 			<a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer"
 				className="inline-flex min-h-10 items-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline">
@@ -162,14 +163,8 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 		);
 	}
 
-	// Fallback for any other unknown embed type
-	// If we've reached here, it's an embed type we haven't explicitly handled.
-	// We know `embed` is not undefined (checked at the start) and should be one of the
-	// valid embed view objects from the union, all of which have a $type property.
-	const unknownEmbed = embed as { $type: string; [k: string]: unknown };
-	// It's possible $type might not exist if the object is malformed, though unlikely for valid views.
-	if (unknownEmbed?.$type) {
-		return <Info>Unsupported embed type: {unknownEmbed.$type}</Info>;
+	if (type) {
+		return <Info>Unsupported embed type: {type}</Info>;
 	}
 
 	return null;

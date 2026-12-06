@@ -148,3 +148,47 @@ test('serves one shared copy until a reader refreshes, and a failed refresh keep
   expect(await titles(await route(request()))).toEqual(['seen-2']);
   expect(searches).toBe(3);
 });
+
+test('per-IP rate limits protect reads and refresh=1 bypasses', async () => {
+  let searches = 0;
+  const route = createArenaLookupRoute(async input => {
+    const url = new URL(input);
+    if (url.pathname === '/v2/search') { searches++; return Response.json({ blocks: [], total_pages: 1 }); }
+    return Response.json({ channels: [], total_pages: 1 });
+  });
+  const reqFor = (ip: string, suffix = '') =>
+    new Request(`http://localhost:3000/api/arena/lookup?url=${encodeURIComponent(target)}${suffix}`, {
+      headers: { 'X-Forwarded-For': ip },
+    });
+
+  for (let i = 0; i < 6; i++) {
+    expect((await route(reqFor('198.51.100.1', '&refresh=1'))).status).toBe(200);
+  }
+  const refreshLimited = await route(reqFor('198.51.100.1', '&refresh=1'));
+  expect(refreshLimited.status).toBe(429);
+  expect(refreshLimited.headers.get('Retry-After')).toBe('2');
+  // Cached reads still succeed for that IP, and a second IP still has its own refresh budget.
+  expect((await route(reqFor('198.51.100.1'))).status).toBe(200);
+  expect((await route(reqFor('198.51.100.2', '&refresh=1'))).status).toBe(200);
+  expect(searches).toBe(7);
+
+  for (let i = 0; i < 30; i++) {
+    expect((await route(reqFor('198.51.100.3'))).status).toBe(200);
+  }
+  const readLimited = await route(reqFor('198.51.100.3'));
+  expect(readLimited.status).toBe(429);
+  expect(readLimited.headers.get('Retry-After')).toBe('1');
+
+  // Distinct-URL cache misses share the strict upstream budget even without refresh=1.
+  for (let i = 0; i < 6; i++) {
+    const req = new Request(`http://localhost:3000/api/arena/lookup?url=${encodeURIComponent(`https://example.com/miss-${i}`)}`, {
+      headers: { 'X-Forwarded-For': '198.51.100.4' },
+    });
+    expect((await route(req)).status).toBe(200);
+  }
+  const missLimited = await route(new Request(`http://localhost:3000/api/arena/lookup?url=${encodeURIComponent('https://example.com/miss-6')}`, {
+    headers: { 'X-Forwarded-For': '198.51.100.4' },
+  }));
+  expect(missLimited.status).toBe(429);
+  expect(missLimited.headers.get('Retry-After')).toBe('2');
+});

@@ -34,6 +34,7 @@ export function ArchiveDocument(props: Props) {
     const controller = new AbortController();
     let attachedDoc: Document | null = null;
     let rafId = 0;
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
 
     const documentUrl = URL.createObjectURL(new Blob([createReaderDocument({
       ...props, assetOrigin: apiBase,
@@ -52,7 +53,17 @@ export function ArchiveDocument(props: Props) {
       cancelAnimationFrame(rafId);
       loaded.value = { article: props.article, root: doc.body };
       doc.addEventListener('selectionchange', () => {
-        selection.value = doc.getSelection()?.toString().trim() || '';
+        const text = doc.getSelection()?.toString().trim() || '';
+        if (text) {
+          clearTimeout(clearTimer);
+          clearTimer = undefined;
+          selection.value = text;
+        } else if (selection.peek() && !clearTimer) {
+          clearTimer = setTimeout(() => {
+            clearTimer = undefined;
+            selection.value = '';
+          }, 150);
+        }
       }, { signal: controller.signal });
       doc.addEventListener('click', event => {
         const target = event.target as Element | null;
@@ -93,11 +104,11 @@ export function ArchiveDocument(props: Props) {
     iframe.addEventListener('load', attach, { signal: controller.signal });
     iframe.src = documentUrl;
     rafId = requestAnimationFrame(pollReady);
-    return () => { controller.abort(); cancelAnimationFrame(rafId); loaded.value = null; URL.revokeObjectURL(documentUrl); };
+    return () => { clearTimeout(clearTimer); controller.abort(); cancelAnimationFrame(rafId); loaded.value = null; URL.revokeObjectURL(documentUrl); };
   }, [props.article, props.html, props.css, props.url, props.title, props.htmlAttrs, props.bodyAttrs, props.documentMode]);
   return <div class="relative flex-1 min-h-0 flex flex-col">
     {loaded.value?.article === props.article && selection.value && <div class="absolute right-4 top-3 z-10">
-      <button class="px-3 py-1.5 rounded-full bg-[var(--ink-text)] text-[var(--ink-paper)] text-xs font-medium shadow-md hover:opacity-90 transition-opacity cursor-pointer" onClick={() => { quotedSelection.value = selection.value; selection.value = ''; }}>Quote selection</button>
+      <button type="button" onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} class="px-3 py-1.5 rounded-full bg-[var(--ink-text)] text-[var(--ink-paper)] text-xs font-medium shadow-md hover:opacity-90 transition-opacity cursor-pointer" onClick={() => { quotedSelection.value = selection.value; selection.value = ''; }}>Quote selection</button>
     </div>}
     <iframe ref={frame} title={props.title || 'Original article layout'} sandbox="allow-same-origin" referrerPolicy="no-referrer" class="w-full flex-1 min-h-[65vh] border-0 bg-white" />
     {loaded.value?.article === props.article && <InlineNotes key={props.url} root={loaded.value.root} article={props.article} />}
