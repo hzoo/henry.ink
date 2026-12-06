@@ -1,20 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { createArchiveService, rewriteAssetUrlsInCSS } from "@/api/archive/processor";
-import type { capturePage } from "@/api/archive/browser-capture";
+import { capturePage } from "@/api/archive/browser-capture";
 import { assetProxyUrl } from "@/api/archive/asset-signature";
 
 /** A proxied address as it appears inside serialized HTML. */
 const proxied = (url: string) => assetProxyUrl("http://localhost:3000", url).replace("&", "&amp;");
 
-const fixture: Awaited<ReturnType<typeof capturePage>> = {
+const fixture: Omit<Awaited<ReturnType<typeof capturePage>>, "parsed"> = {
   fullHTMLContent: '<!doctype html><html lang="en"><body style="background:url(/header.png)"><script>danger()</script><p style="cursor:u\\72l(/cursor.png), auto">Article</p><a href="java&#9;script:alert(1)">bad</a><a href="next">Next</a><img src="/a.png" srcset="/a.png 1x, /b.png 2x"></body></html>',
   pageData: {
     baseUrl: "https://example.com/articles/post/",
-    cssSources: [],
     strippedScripts: true,
-    metadata: { title: "Article", author: "Author", publishedTime: "", domain: "example.com", url: "https://example.com/articles/post/" },
-    htmlAttrs: { class: "", style: "", lang: "en" },
-    bodyAttrs: { class: "", style: "background:url(/header.png)" },
+    metadata: { title: "Article", url: "https://example.com/articles/post/" },
   },
   cssSources: [{ content: 'p { background: url(../images/bg.png) }', baseUrl: "https://styles.example/theme/main.css", media: "screen and (min-width: 600px)" }],
 };
@@ -262,6 +259,51 @@ describe("archive processing", () => {
     expect(result.html).toContain('href="https://redirect.example/root"');
     expect(result.html).toContain('href="#section"');
     expect(result.html).toContain('href="https://external.example/path"');
+  });
+
+  test("single-pass capturePage integration, JSON baseline round-trip, and captured reuse stay safe", async () => {
+    const responses = new Map<string, { contentType: string; body: string }>([
+      ["https://source.example/post", {
+        contentType: "text/html; charset=utf-8",
+        body: '<!doctype html><html><head><link rel="stylesheet" href="/theme/main.css"><link rel="stylesheet" media="screen and (min-width: 600px)" href="/theme/wide.css"></head><body style="background:url(/bg.png)"><img src="/hero.png"><p>Body</p></body></html>',
+      }],
+      ["https://source.example/theme/main.css", {
+        contentType: "text/css",
+        body: '@import "child.css"; .main{background:url(/main.png)}',
+      }],
+      ["https://source.example/theme/child.css", {
+        contentType: "text/css",
+        body: '.child{background:url(../img/child.png)}',
+      }],
+      ["https://source.example/theme/wide.css", {
+        contentType: "text/css",
+        body: '.wide{background:url(/wide.png)}',
+      }],
+    ]);
+    const fetcher = async (target: string) => {
+      const hit = responses.get(target);
+      if (!hit) throw new Error(`unexpected fetch: ${target}`);
+      return { url: target, status: 200, headers: new Headers({ "content-type": hit.contentType }), body: Buffer.from(hit.body) };
+    };
+
+    const singlePass = createArchiveService((target, options) => capturePage(target, fetcher, options), { assetOrigin: "https://api.henry.ink" });
+    const processed = await singlePass("https://source.example/post");
+    expect(processed.css).toContain(assetProxyUrl("https://api.henry.ink", "https://source.example/img/child.png"));
+    expect(processed.css).toContain(assetProxyUrl("https://api.henry.ink", "https://source.example/main.png"));
+    expect(processed.css).toContain(assetProxyUrl("https://api.henry.ink", "https://source.example/wide.png"));
+    expect(processed.css).toContain("@media screen");
+
+    // Reusing a captured object or round-tripping through JSON (baseline/compare) must not crash or double-mutate.
+    const captured = await capturePage("https://source.example/post", fetcher);
+    const jsonClone = JSON.parse(JSON.stringify(captured));
+    expect("parsed" in jsonClone).toBe(false);
+    const first = await createArchiveService(async () => captured, { assetOrigin: "https://api.henry.ink" })("https://source.example/post");
+    const second = await createArchiveService(async () => captured, { assetOrigin: "https://api.henry.ink" })("https://source.example/post");
+    const replayed = await createArchiveService(async () => jsonClone, { assetOrigin: "https://api.henry.ink" })("https://source.example/post");
+    expect(second.html).toBe(first.html);
+    expect(second.bodyAttrs.style).toBe(first.bodyAttrs.style);
+    expect(replayed.html).toBe(first.html);
+    expect(replayed.css).toBe(processed.css);
   });
 });
 

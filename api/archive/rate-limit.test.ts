@@ -25,8 +25,7 @@ test('strict capture budget does not throttle cached archive reads', async () =>
     return {
       fullHTMLContent: '<!doctype html><p>Article</p><img src="/limit-asset.png">',
       cssSources: [],
-      pageData: { baseUrl: url, cssSources: [], htmlAttrs: { class: '', style: '', lang: 'en' }, bodyAttrs: { class: '', style: '' },
-        metadata: { title: 'Article', author: '', publishedTime: '', domain: 'example.com', url } },
+      pageData: { baseUrl: url, metadata: { title: 'Article', url } },
     };
   });
   const route = createArchiveHandler(service);
@@ -49,8 +48,7 @@ test('readers on allowed origins receive the same copy; other sites cannot read 
   const service = createArchiveService(async url => ({
     fullHTMLContent: '<!doctype html><p>Article</p><a href="next">Next</a><img src="/shared.png">',
     cssSources: [],
-    pageData: { baseUrl: url, cssSources: [], htmlAttrs: { class: '', style: '', lang: 'en' }, bodyAttrs: { class: '', style: '' },
-      metadata: { title: 'Article', author: '', publishedTime: '', domain: 'example.com', url } },
+    pageData: { baseUrl: url, metadata: { title: 'Article', url } },
   }));
   const route = createArchiveHandler(service);
   const bodies: string[] = [];
@@ -78,8 +76,7 @@ test('every image address in a cleaned page is accepted by the asset proxy as wr
   const service = createArchiveService(async () => ({
     fullHTMLContent: '<!doctype html><body style="background:url(/paper.png)"><img src="/hero.jpg" srcset="/wide.jpg 900w"><p>Article</p></body>',
     cssSources: [{ content: '@font-face{font-family:Body;src:url(/body.woff2)}', baseUrl: 'https://example.com/site.css', media: '' }],
-    pageData: { baseUrl: 'https://example.com/', cssSources: [], htmlAttrs: { class: '', style: '', lang: '' }, bodyAttrs: { class: '', style: '' },
-      metadata: { title: '', author: '', publishedTime: '', url: 'https://example.com/', domain: 'example.com' } },
+    pageData: { baseUrl: 'https://example.com/', metadata: { title: '', url: 'https://example.com/' } },
   }));
   const archive = await service('https://example.com/');
   const addresses = [...`${archive.html} ${archive.css} ${archive.bodyAttrs.style}`.replaceAll('&amp;', '&').replaceAll('&quot;', '"')
@@ -101,8 +98,7 @@ test('every image address in a cleaned page is accepted by the asset proxy as wr
 test('a cleaned page is served unindexed and linked to its original', async () => {
   const route = createArchiveHandler(createArchiveService(async url => ({
     fullHTMLContent: '<!doctype html><p>Article</p>', cssSources: [],
-    pageData: { baseUrl: url, cssSources: [], htmlAttrs: { class: '', style: '', lang: 'en' }, bodyAttrs: { class: '', style: '' },
-      metadata: { title: 'Article', author: '', publishedTime: '', domain: 'example.com', url } },
+    pageData: { baseUrl: url, metadata: { title: 'Article', url } },
   })));
   const response = await route(request('header-reader', 'https://example.com/headers'));
   expect(response.headers.get('X-Robots-Tag')).toBe('noindex');

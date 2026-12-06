@@ -26,8 +26,7 @@ test('captured same-page links jump to prefixed footnotes', async () => {
   const service = createArchiveService(async () => ({
     fullHTMLContent: '<!doctype html><h1>Notes</h1><p><a href="article#note">Footnote</a><a href="other#note">Elsewhere</a></p><p id="note">The footnote.</p>',
     cssSources: [],
-    pageData: { baseUrl: url, cssSources: [], htmlAttrs: { class: '', style: '', lang: '' }, bodyAttrs: { class: '', style: '' },
-      metadata: { title: 'Notes', author: '', publishedTime: '', domain: 'source.test', url } },
+    pageData: { baseUrl: url, metadata: { title: 'Notes', url } },
   }));
   const archive = await service(url);
   const host = new JSDOM('');

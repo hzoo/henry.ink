@@ -418,4 +418,46 @@ describe("persistent snapshot reuse", () => {
     expect(await subject.getOrCreate("page", async () => "fresh")).toBe("fresh");
     expect(await subject.getOrCreate("page", async () => "wrong")).toBe("fresh");
   });
+
+  test("persisted JSON caches serialize once on write and skip re-serializing on reload", async () => {
+    const disk = persistence();
+    let toJsonCalls = 0;
+    const makeValue = (body: string) => ({
+      body,
+      toJSON() {
+        toJsonCalls++;
+        return { body };
+      },
+    });
+    const options: CacheOptions<{ body: string }> = {
+      ...config,
+      size: undefined,
+      now: () => 0,
+      persistence: {
+        ...disk,
+        validate: (v: unknown): v is { body: string } =>
+          typeof v === "object" && v !== null && typeof (v as { body?: unknown }).body === "string",
+      },
+    };
+    const first = new SnapshotCache(options);
+    caches.push(first);
+    await first.getOrCreate("k", async () => makeValue("hello"));
+    expect(toJsonCalls).toBe(1);
+    first.close();
+
+    const origStringify = JSON.stringify;
+    let stringifyCalls = 0;
+    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+      stringifyCalls++;
+      return origStringify(...args);
+    }) as typeof JSON.stringify;
+    try {
+      const second = new SnapshotCache(options);
+      caches.push(second);
+      expect(await second.getOrCreate("k", async () => ({ body: "miss" }))).toEqual({ body: "hello" });
+      expect(stringifyCalls).toBe(0);
+    } finally {
+      JSON.stringify = origStringify;
+    }
+  });
 });

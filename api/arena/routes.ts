@@ -151,7 +151,7 @@ const KEEP_MS = 24 * 60 * 60 * 1000;
 export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: string) {
   const cache = new SnapshotCache<ArenaLookupPage>({
     maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, staleWhileRevalidateMs: KEEP_MS - FRESH_MS,
-    concurrency: 2, maxPending: 4, size: value => Buffer.byteLength(JSON.stringify(value)),
+    concurrency: 2, maxPending: 4,
     shouldCache: value => value.blocks.every(block => block.channels.state === 'ready'),
     ...(persistPath ? { persistence: { path: persistPath, maxEntries: 5000, maxBytes: 64 * 1024 * 1024, validate: isLookupPage } } : {}),
   });

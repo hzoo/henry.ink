@@ -2,13 +2,15 @@ import {
   collectCssImports,
   flattenCapturedStylesheets,
   MAX_CSS_IMPORT_DEPTH,
+  type CapturedSheetResource,
+  type FlattenCssOptions,
 } from "@/api/archive/captured-css";
 import {
-  attachParsedDocument,
   decodeCssBytes,
   decodeHtmlBytes,
   documentDoctypeText,
   parseHtmlDocument,
+  type ParsedHtmlDocument,
 } from "@/api/archive/html-dom";
 import {
   ArchiveFetchError,
@@ -120,11 +122,15 @@ function resolveDocumentBaseUrl(document: Document, fallbackUrl: string): string
   return fallbackUrl;
 }
 
-export async function capturePage(url: string, fetcher: PublicFetcher = fetchPublicResource) {
+export async function capturePage(
+  url: string,
+  fetcher: PublicFetcher = fetchPublicResource,
+  options: FlattenCssOptions = {},
+) {
   const controller = new AbortController();
   const download = createCaptureDownloader(fetcher, controller);
-  const sheets = new Map<string, PublicResource>();
-  const inFlight = new Map<string, Promise<PublicResource | undefined>>();
+  const sheets = new Map<string, CapturedSheetResource>();
+  const inFlight = new Map<string, Promise<CapturedSheetResource | undefined>>();
   const minCrawledDepth = new Map<string, number>();
   const importsByUrl = new Map<string, string[]>();
   let requests = 1;
@@ -137,10 +143,10 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
     }, TIMEOUT_MS);
   });
 
-  const fetchSheet = (sheetUrl: string): Promise<PublicResource | undefined> => {
+  const fetchSheet = (sheetUrl: string): Promise<CapturedSheetResource | undefined> => {
     const existing = inFlight.get(sheetUrl);
     if (existing) return existing;
-    const job = (async (): Promise<PublicResource | undefined> => {
+    const job = (async (): Promise<CapturedSheetResource | undefined> => {
       try {
         controller.signal.throwIfAborted();
         if (++requests > MAX_REQUESTS) {
@@ -152,9 +158,7 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
         const mime = resource.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
         if (resource.status !== 200 || mime !== "text/css") return undefined;
         const decoded = decodeCssBytes(resource.body, resource.headers.get("content-type"));
-        const headers = new Headers(resource.headers);
-        headers.set("content-type", "text/css; charset=utf-8");
-        const normalized: PublicResource = { ...resource, headers, body: Buffer.from(decoded) };
+        const normalized: CapturedSheetResource = { ...resource, decodedText: decoded };
         inFlight.set(normalized.url, Promise.resolve(normalized));
         sheets.set(sheetUrl, normalized);
         sheets.set(normalized.url, normalized);
@@ -192,7 +196,7 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
       if (nextDepth >= (minCrawledDepth.get(childResource.url) ?? Infinity)) return;
       minCrawledDepth.set(childResource.url, nextDepth);
       await crawlImports(
-        childResource.body.toString(),
+        childResource.decodedText ?? "",
         childResource.url,
         nextDepth,
         new Set([...ancestors, childResource.url]),
@@ -269,7 +273,7 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
         if (!resource) return;
         if (0 < (minCrawledDepth.get(resource.url) ?? Infinity)) {
           minCrawledDepth.set(resource.url, 0);
-          await crawlImports(resource.body.toString(), resource.url, 0, new Set([resource.url]), resource.url);
+          await crawlImports(resource.decodedText ?? "", resource.url, 0, new Set([resource.url]), resource.url);
         }
       } else if (source.content) {
         await crawlImports(source.content, baseUrl, 0, new Set([baseUrl]));
@@ -278,29 +282,10 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
 
     const pageData = {
       baseUrl,
-      cssSources: rawSources,
       strippedScripts: hasActiveContent(document),
       metadata: {
         title: meta("og:title") || document.title,
-        author: meta("author") || meta("article:author"),
-        publishedTime:
-          meta("article:published_time") ||
-          meta("article:published") ||
-          meta("datePublished") ||
-          meta("publish_date") ||
-          document.querySelector("time[datetime]")?.getAttribute("datetime") ||
-          "",
-        domain: finalUrl.hostname.replace(/^www\./, ""),
         url: finalUrl.href,
-      },
-      htmlAttrs: {
-        class: document.documentElement?.getAttribute("class") || "",
-        style: document.documentElement?.getAttribute("style") || "",
-        lang: document.documentElement?.getAttribute("lang") || "",
-      },
-      bodyAttrs: {
-        class: document.body?.getAttribute("class") || "",
-        style: document.body?.getAttribute("style") || "",
       },
     };
 
@@ -308,16 +293,23 @@ export async function capturePage(url: string, fetcher: PublicFetcher = fetchPub
       rawSources.map(source => {
         const resource = source.url ? sheets.get(source.url) : undefined;
         return {
-          content: source.url ? resource?.body.toString() || "" : source.content,
+          content: source.url ? resource?.decodedText || "" : source.content,
           baseUrl: resource?.url || baseUrl,
           media: source.media,
         };
       }),
       sheets,
+      options,
     );
 
-    const captured = { fullHTMLContent, pageData, cssSources };
-    attachParsedDocument(captured, parsed);
+    const captured: {
+      fullHTMLContent: string;
+      pageData: typeof pageData;
+      cssSources: typeof cssSources;
+      parsed?: ParsedHtmlDocument;
+    } = { fullHTMLContent, pageData, cssSources };
+    // Keep the live DOM non-enumerable so JSON baseline serialization ignores it.
+    Object.defineProperty(captured, "parsed", { value: parsed, writable: true, configurable: true });
     return captured;
   };
 

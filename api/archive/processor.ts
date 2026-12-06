@@ -4,13 +4,13 @@ import { readerDocumentMode, READER_DOCTYPES } from "@/src/lib/archive-document-
 import { assetProxyUrl } from "@/api/archive/asset-signature";
 import { validatedEmbeddedFont } from "@/api/archive/asset-validation";
 import { capturePage } from "@/api/archive/browser-capture";
-import { rewriteCssImageUrls } from "@/api/archive/captured-css";
+import { rewriteCssImageUrls, type FlattenCssOptions } from "@/api/archive/captured-css";
 import { validatedEmbeddedSvg } from "@/api/archive/embedded-svg";
 import {
   documentDoctypeText,
   parseHtmlDocument,
   purifier,
-  takeParsedDocument,
+  type ParsedHtmlDocument,
 } from "@/api/archive/html-dom";
 import { archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
 import { rewriteSrcset } from "@/api/archive/srcset";
@@ -71,20 +71,25 @@ function cleanDocument(document: Document): void {
   for (const { root, attributes } of kept) for (const [name, value] of attributes) root.setAttribute(name, value);
 }
 
+function rewriteArchiveCssUrl(rawUrl: string, baseUrl: string, assetProxyBaseUrl: string): string {
+  if (rawUrl.startsWith("#") || /^data:image\/(?:png|jpeg|gif|webp|avif);/i.test(rawUrl)) return rawUrl;
+  if (/^data:/i.test(rawUrl)) return validatedEmbeddedSvg(rawUrl) || validatedEmbeddedFont(rawUrl) || "about:blank";
+  try {
+    const absolute = new URL(rawUrl, baseUrl);
+    if (absolute.protocol !== "https:" && absolute.protocol !== "http:") return "about:blank";
+    if (isTrustedCDN(absolute.href)) return absolute.href;
+    if (FONT_REGEX.test(absolute.href) || IMAGE_REGEX.test(absolute.href)) {
+      return assetProxyUrl(assetProxyBaseUrl, absolute.href);
+    }
+  } catch {}
+  return "about:blank";
+}
+
 function createCssUrlVisitor(baseUrl: string, assetProxyBaseUrl: string) {
-  const visitUrl = (value: Url): Url => {
-    if (value.url.startsWith("#") || /^data:image\/(?:png|jpeg|gif|webp|avif);/i.test(value.url)) return value;
-    if (/^data:/i.test(value.url)) return { ...value, url: validatedEmbeddedSvg(value.url) || validatedEmbeddedFont(value.url) || "about:blank" };
-    try {
-      const absolute = new URL(value.url, baseUrl);
-      if (absolute.protocol !== "https:" && absolute.protocol !== "http:") return { ...value, url: "about:blank" };
-      if (isTrustedCDN(absolute.href)) return { ...value, url: absolute.href };
-      if (FONT_REGEX.test(absolute.href) || IMAGE_REGEX.test(absolute.href)) {
-        return { ...value, url: assetProxyUrl(assetProxyBaseUrl, absolute.href) };
-      }
-    } catch {}
-    return { ...value, url: "about:blank" };
-  };
+  const visitUrl = (value: Url): Url => ({
+    ...value,
+    url: rewriteArchiveCssUrl(value.url, baseUrl, assetProxyBaseUrl),
+  });
   return {
     Url: visitUrl,
     ImageExit(image: Parameters<typeof rewriteCssImageUrls>[0]) {
@@ -132,19 +137,26 @@ function extractRootAttributes(element: Element): Record<string, string> {
   return attributes;
 }
 
+export interface ArchiveResponse {
+  url?: string;
+  resolvedUrl?: string;
+  html: string;
+  css?: string;
+  textContent: string;
+  title?: string;
+  strippedScripts?: boolean;
+  htmlAttrs?: Record<string, string>;
+  bodyAttrs?: Record<string, string>;
+}
+
 interface ArchiveResult {
+  url: string;
+  resolvedUrl: string;
   html: string;
   css: string;
   textContent: string;
   title: string;
-  author: string;
-  publishedTime: string;
-  domain: string;
-  url: string;
-  resolvedUrl: string;
   strippedScripts?: boolean;
-  extractionTime: number;
-  contentSize: number;
   htmlAttrs: Record<string, string>;
   bodyAttrs: Record<string, string>;
 }
@@ -152,9 +164,8 @@ interface ArchiveResult {
 function isArchiveResult(value: unknown): value is ArchiveResult {
   if (!value || typeof value !== "object") return false;
   const result = value as Record<string, unknown>;
-  return ["html", "css", "textContent", "title", "author", "publishedTime", "domain", "url", "resolvedUrl"]
+  return ["html", "css", "textContent", "title", "url", "resolvedUrl"]
     .every(key => typeof result[key] === "string")
-    && ["extractionTime", "contentSize"].every(key => typeof result[key] === "number" && Number.isFinite(result[key]))
     && (result.strippedScripts === undefined || typeof result.strippedScripts === "boolean")
     && ["htmlAttrs", "bodyAttrs"].every(key => {
       const attrs = result[key];
@@ -164,20 +175,30 @@ function isArchiveResult(value: unknown): value is ArchiveResult {
 }
 
 type CapturedPage = Awaited<ReturnType<typeof capturePage>>;
-type ArchiveCapture = (url: string) => Promise<
-  Omit<CapturedPage, "pageData"> & {
+type ArchiveCapture = (url: string, options?: FlattenCssOptions) => Promise<
+  Omit<CapturedPage, "pageData" | "parsed"> & {
+    parsed?: ParsedHtmlDocument;
     pageData: Omit<CapturedPage["pageData"], "strippedScripts"> & {
       strippedScripts?: boolean;
     };
   }
 >;
 
+function consumeParsedDocument(captured: { parsed?: ParsedHtmlDocument }): ParsedHtmlDocument | undefined {
+  const parsed = captured.parsed;
+  if (!parsed) return undefined;
+  captured.parsed = undefined;
+  return typeof parsed.document?.querySelectorAll === "function" ? parsed : undefined;
+}
+
 /** One cleaned copy per page: nothing in it depends on who asked. */
-export function createArchiveService(capture: ArchiveCapture = capturePage, { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {}) {
+export function createArchiveService(
+  capture: ArchiveCapture = (url, options) => capturePage(url, undefined, options),
+  { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {},
+) {
   const cache = new SnapshotCache<ArchiveResult>({
     maxEntries: 50, maxBytes: 32 * 1024 * 1024, ttlMs: 15 * 60 * 1000,
     concurrency: 2, maxPending: 8,
-    size: result => Buffer.byteLength(JSON.stringify(result)),
     ...options,
   });
   return async (url: string, admitCapture?: () => void): Promise<ArchiveResult> => {
@@ -187,7 +208,7 @@ export function createArchiveService(capture: ArchiveCapture = capturePage, { as
   };
 }
 
-export const createArchive = createArchiveService(capturePage, {
+export const createArchive = createArchiveService(undefined, {
   staleWhileRevalidateMs: (24 * 60 - 15) * 60 * 1000,
   refreshCooldownMs: 60_000,
   persistence: {
@@ -198,18 +219,21 @@ export const createArchive = createArchiveService(capturePage, {
 
 async function processArchive(url: string, assetProxyBaseUrl: string, capture: ArchiveCapture): Promise<ArchiveResult> {
   const startTime = Date.now();
-  const captured = await capture(url);
+  const captured = await capture(url, {
+    rewriteUrl: (rawUrl, baseUrl) => rewriteArchiveCssUrl(rawUrl, baseUrl, assetProxyBaseUrl),
+  });
   const { fullHTMLContent, pageData, cssSources } = captured;
   const baseUrl = pageData.baseUrl;
   const pageMetadata = pageData.metadata;
   const allCSS = cssSources.map(source => {
+    if (source.rewritten && !source.media) return source.content;
     const css = source.media ? `@media ${source.media} {\n${source.content}\n}` : source.content;
     return rewriteAssetUrlsInCSS(css, source.baseUrl, assetProxyBaseUrl);
   }).join("\n");
   const processedCSS = Buffer.byteLength(allCSS) <= MAX_CSS_BYTES ? allCSS : "";
 
   try {
-    const { document, isXml } = takeParsedDocument(captured) ?? parseHtmlDocument(fullHTMLContent);
+    const { document, isXml } = consumeParsedDocument(captured) ?? parseHtmlDocument(fullHTMLContent);
     const doctype = documentDoctypeText(document, isXml);
 
     cleanDocument(document);
@@ -288,18 +312,13 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: A
     console.log(`📦 Archive: ${url} | ${extractionTime}ms`);
 
     return {
+      url,
+      resolvedUrl: pageMetadata.url,
       html: cleanHTML,
       css: processedCSS,
       textContent,
       title: pageMetadata.title,
-      author: pageMetadata.author || "",
-      publishedTime: pageMetadata.publishedTime || "",
-      domain: pageMetadata.domain,
-      url,
-      resolvedUrl: pageMetadata.url,
       strippedScripts: Boolean(pageData.strippedScripts),
-      extractionTime,
-      contentSize: cleanHTML.length,
       htmlAttrs: extractRootAttributes(document.documentElement),
       bodyAttrs: extractRootAttributes(document.body),
     };

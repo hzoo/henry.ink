@@ -1,4 +1,4 @@
-import { createArchive } from "@/api/archive/processor";
+import { createArchive, type ArchiveResponse } from "@/api/archive/processor";
 import { getCorsHeaders, optionsResponse } from "@/api/cors";
 import { validateArchiveUrl } from "@/api/archive/url-validation";
 import { clientIp, RateLimiter } from "@/api/rate-limit";
@@ -11,16 +11,7 @@ const archiveReadLimiter = new RateLimiter(30, 5);
 const archiveCaptureLimiter = new RateLimiter(6, 0.5);
 const assetLimiter = new RateLimiter(120, 25);
 
-export interface ArchiveResponse {
-  resolvedUrl?: string;
-  html: string;
-  css?: string;
-  textContent: string;
-  title?: string;
-  strippedScripts?: boolean;
-  htmlAttrs?: Record<string, string>;
-  bodyAttrs?: Record<string, string>;
-}
+export type { ArchiveResponse };
 
 function errorResponse(error: unknown, cors: Record<string, string>, retryAfter = 2): Response {
   const known = error instanceof ArchiveFetchError;

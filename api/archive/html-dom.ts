@@ -217,15 +217,3 @@ export function documentDoctypeText(document: Document, isXml = false): string {
   const sys = dt.systemId ? ` "${dt.systemId}"` : "";
   return `<!DOCTYPE ${dt.name}${pub}${sys}>`;
 }
-
-const parsedDocuments = new WeakMap<object, ParsedHtmlDocument>();
-
-export function attachParsedDocument(carrier: object, parsed: ParsedHtmlDocument): void {
-  parsedDocuments.set(carrier, parsed);
-}
-
-export function takeParsedDocument(carrier: object): ParsedHtmlDocument | undefined {
-  const parsed = parsedDocuments.get(carrier);
-  if (parsed) parsedDocuments.delete(carrier);
-  return parsed;
-}

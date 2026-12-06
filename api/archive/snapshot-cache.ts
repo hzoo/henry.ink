@@ -7,7 +7,7 @@ export interface CacheOptions<T> {
   ttlMs: number;
   concurrency: number;
   maxPending: number;
-  size: (value: T) => number;
+  size?: (value: T) => number;
   /** Successful values may be delivered without retaining them in either tier. */
   shouldCache?: (value: T) => boolean;
   /** Additional time after ttlMs during which stale results may be served. Defaults to 0. */
@@ -98,7 +98,16 @@ export class SnapshotCache<T> {
     if (!stored) return;
     try {
       if (this.options.persistence?.validate(stored.value)) {
-        const entry = { ...stored, value: stored.value, bytes: this.measure(stored.value) };
+        const bytes = this.options.size
+          ? this.measure(stored.value)
+          : (stored.payloadBytes ?? this.measureJson(stored.value).bytes);
+        const entry = {
+          value: stored.value,
+          freshUntil: stored.freshUntil,
+          expires: stored.expires,
+          retryAt: stored.retryAt,
+          bytes,
+        };
         this.remember(key, entry);
         return entry;
       }
@@ -107,9 +116,15 @@ export class SnapshotCache<T> {
   }
 
   private measure(value: T): number {
-    const bytes = this.options.size(value);
+    const bytes = this.options.size ? this.options.size(value) : this.measureJson(value).bytes;
     if (!Number.isFinite(bytes) || bytes < 0) throw new RangeError("Invalid snapshot size");
     return bytes;
+  }
+
+  private measureJson(value: T): { bytes: number; payload: string } {
+    const payload = JSON.stringify(value);
+    if (payload === undefined) throw new RangeError("Invalid snapshot size");
+    return { bytes: Buffer.byteLength(payload), payload };
   }
 
   private remember(key: string, entry: Entry<T>): void {
@@ -151,10 +166,19 @@ export class SnapshotCache<T> {
         return value;
       }
       this.remove(key);
+      let serialized: string | undefined;
       try {
-        this.remember(key, { ...entry, bytes: this.measure(value) });
+        let bytes: number;
+        if (this.options.size) {
+          bytes = this.measure(value);
+        } else {
+          const measured = this.measureJson(value);
+          bytes = measured.bytes;
+          serialized = measured.payload;
+        }
+        this.remember(key, { ...entry, bytes });
       } catch { /* Cache bookkeeping must not discard a successful capture. */ }
-      this.persistence?.set(key, entry, this.now());
+      this.persistence?.set(key, entry, this.now(), serialized);
       return value;
     }, error => {
       this.deferRefresh(key, stale);
@@ -177,7 +201,7 @@ export class SnapshotCache<T> {
 }
 
 /** Bump version whenever capture, sanitization, or rewriting semantics change. */
-export function archiveCacheKey(url: string, version = "archive-v9"): string {
+export function archiveCacheKey(url: string, version = "archive-v10"): string {
   const parsed = new URL(url);
   parsed.hash = "";
   return JSON.stringify([version, parsed.href]);

@@ -6,7 +6,14 @@ export interface CapturedCssSource {
   content: string;
   baseUrl: string;
   media: string;
+  rewritten?: boolean;
 }
+
+export interface FlattenCssOptions {
+  rewriteUrl?: (rawUrl: string, baseUrl: string) => string;
+}
+
+export type CapturedSheetResource = PublicResource & { decodedText?: string };
 
 export const MAX_CSS_IMPORT_DEPTH = 8;
 const MAX_EXPANSIONS = 128;
@@ -64,20 +71,67 @@ export function collectCssImports(css: string, baseUrl: string): string[] {
 // fall back to filesystem access. Repeated imports remain distinct applications.
 export async function flattenCapturedStylesheets(
   sources: CapturedCssSource[],
-  sheets: ReadonlyMap<string, PublicResource>,
+  sheets: ReadonlyMap<string, CapturedSheetResource>,
+  options: FlattenCssOptions = {},
 ): Promise<CapturedCssSource[]> {
   let inputBytes = 0;
   let outputBytes = 0;
   let expansions = 0;
   const result: CapturedCssSource[] = [];
   for (const source of sources) {
+    // Only apply final asset-proxy rewriting directly when there is no outer
+    // media string; untrusted media wrappers must still run through the URL pass.
+    const directRewrite = !source.media ? options.rewriteUrl : undefined;
+    const visitUrlFor = (baseUrl: string) => directRewrite
+      ? (value: Url): Url => ({ ...value, url: directRewrite(value.url, baseUrl) })
+      : (value: Url): Url => {
+          if (value.url.startsWith("#") || value.url.startsWith("data:")) return value;
+          return { ...value, url: httpUrl(value.url, baseUrl) || "about:blank" };
+        };
+
+    const makeOut = (content: string): CapturedCssSource => ({
+      content,
+      baseUrl: source.baseUrl,
+      media: source.media,
+      ...(directRewrite ? { rewritten: true } : {}),
+    });
+
     if (!MAYBE_IMPORT.test(source.content)) {
+      if (directRewrite && !source.content.trim()) {
+        result.push(makeOut(""));
+        continue;
+      }
       const bytes = Buffer.byteLength(source.content);
-      if (inputBytes + bytes > MAX_BYTES || outputBytes + bytes > MAX_BYTES) result.push({ ...source, content: "" });
+      if (inputBytes + bytes > MAX_BYTES) {
+        result.push(makeOut(""));
+        continue;
+      }
+      inputBytes += bytes;
+      let content = source.content;
+      if (directRewrite) {
+        const visitUrl = visitUrlFor(source.baseUrl);
+        try {
+          content = transform({
+            filename: "assets.css",
+            code: Buffer.from(source.content),
+            errorRecovery: true,
+            visitor: {
+              Url: visitUrl,
+              ImageExit(image) {
+                if (image.type === "image-set") return rewriteCssImageUrls(image, visitUrl);
+              },
+              Rule: { import() { return []; } },
+            },
+          }).code.toString();
+        } catch {
+          content = "";
+        }
+      }
+      const outBytes = Buffer.byteLength(content);
+      if (outputBytes + outBytes > MAX_BYTES) result.push(makeOut(""));
       else {
-        inputBytes += bytes;
-        outputBytes += bytes;
-        result.push(source);
+        outputBytes += outBytes;
+        result.push(makeOut(content));
       }
       continue;
     }
@@ -98,10 +152,7 @@ export async function flattenCapturedStylesheets(
         inputBytes += bytes;
         let namespace = false;
         let hasImports = false;
-        const rebaseUrl = (value: Url): Url => {
-          if (value.url.startsWith("#") || value.url.startsWith("data:")) return value;
-          return { ...value, url: httpUrl(value.url, node.baseUrl) || "about:blank" };
-        };
+        const visitUrl = visitUrlFor(node.baseUrl);
         let prepared;
         try { prepared = transform({
           filename,
@@ -116,9 +167,9 @@ export async function flattenCapturedStylesheets(
                 if (namespace) return [];
               },
             },
-            Url: rebaseUrl,
+            Url: visitUrl,
             ImageExit(image) {
-              if (image.type === "image-set") return rewriteCssImageUrls(image, rebaseUrl);
+              if (image.type === "image-set") return rewriteCssImageUrls(image, visitUrl);
             },
           },
         }); } catch { return ""; }
@@ -141,10 +192,11 @@ export async function flattenCapturedStylesheets(
             const url = httpUrl(specifier, parent.baseUrl);
             const resource = url ? sheets.get(url) : undefined;
             if (!resource || !httpUrl(resource.url, resource.url) || parent.ancestors.has(resource.url)) return omit();
-            if (resource.status !== 200 || resource.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "text/css") return omit();
+            const rawContentType = resource.headers.get("content-type");
+            if (resource.status !== 200 || rawContentType?.split(";")[0].trim().toLowerCase() !== "text/css") return omit();
             const child = `captured-${++expansions}.css`;
             nodes.set(child, {
-              content: decodeCssBytes(resource.body, resource.headers.get("content-type")),
+              content: resource.decodedText ?? decodeCssBytes(resource.body, rawContentType),
               baseUrl: resource.url,
               depth: parent.depth + 1,
               ancestors: new Set([...parent.ancestors, resource.url]),
@@ -153,16 +205,18 @@ export async function flattenCapturedStylesheets(
           },
         },
       }) : undefined;
-      const content = rootAccepted ? (bundled ? bundled.code.toString() : source.content) : "";
+      const content = rootAccepted
+        ? (bundled ? bundled.code.toString() : (directRewrite ? preparedRoot : source.content))
+        : "";
       const bytes = Buffer.byteLength(content);
-      if (outputBytes + bytes > MAX_BYTES) result.push({ ...source, content: "" });
+      if (outputBytes + bytes > MAX_BYTES) result.push(makeOut(""));
       else {
         outputBytes += bytes;
-        result.push({ ...source, content });
+        result.push(makeOut(content));
       }
     } catch {
       // Unsupported CSS must not leave a live @import in the archive.
-      result.push({ ...source, content: "" });
+      result.push(makeOut(""));
     }
   }
   return result;

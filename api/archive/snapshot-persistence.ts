@@ -13,6 +13,7 @@ export interface PersistedSnapshot {
   freshUntil: number;
   expires: number;
   retryAt: number;
+  payloadBytes?: number;
 }
 
 interface Row {
@@ -108,19 +109,27 @@ export class SnapshotPersistence {
         if (!validTimes(row)) throw new Error("Invalid snapshot timestamps");
         const value: unknown = JSON.parse(row.payload);
         db.query("UPDATE snapshots_v1 SET accessed = (SELECT COALESCE(MAX(accessed), 0) + 1 FROM snapshots_v1) WHERE key = ?").run(key);
-        return { value, freshUntil: row.freshUntil, expires: row.expires, retryAt: row.retryAt };
+        return {
+          value,
+          freshUntil: row.freshUntil,
+          expires: row.expires,
+          retryAt: row.retryAt,
+          payloadBytes: Buffer.byteLength(row.payload),
+        };
       } catch {
         db.query("DELETE FROM snapshots_v1 WHERE key = ?").run(key);
       }
     });
   }
 
-  set(key: string, entry: PersistedSnapshot, now: number): void {
+  set(key: string, entry: PersistedSnapshot, now: number, serializedPayload?: string): void {
     this.withDatabase(db => db.transaction(() => {
       // A successful but uncacheable replacement must not resurrect its previous snapshot.
       db.query("DELETE FROM snapshots_v1 WHERE key = ?").run(key);
-      let payload: string | undefined;
-      try { payload = JSON.stringify(entry.value); } catch { /* Non-JSON values are not persisted. */ }
+      let payload = serializedPayload;
+      if (payload === undefined) {
+        try { payload = JSON.stringify(entry.value); } catch { /* Non-JSON values are not persisted. */ }
+      }
       if (payload !== undefined && validTimes(entry) && entry.expires > now) {
         const bytes = Buffer.byteLength(key) + Buffer.byteLength(payload);
         if (this.options.maxEntries > 0 && bytes <= this.options.maxBytes) {

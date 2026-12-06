@@ -117,3 +117,40 @@ test("unsafe asset protocols stay inert and local fragment references survive", 
   expect(content).toContain('#local');
   expect(content).not.toContain('javascript:');
 });
+
+test("direct rewriteUrl rewrites non-media sheets in one pass and defers media-scoped sheets", async () => {
+  const childUrl = "https://source.example/theme/child.css";
+  const sheets = new Map([[childUrl, sheet(childUrl, '.child{background:url(../img/bg.png)}')]]);
+  const rewriteUrl = (raw: string, base: string) => {
+    if (raw.startsWith("#")) return raw;
+    return `https://proxy.test/?u=${encodeURIComponent(new URL(raw, base).href)}`;
+  };
+  const [plain, imported, media] = await flattenCapturedStylesheets([
+    { content: '.plain{background:url(/a.png);filter:url(#f)}', baseUrl, media: "" },
+    { content: '@import "../theme/child.css"; .root{background:url(b.png)}', baseUrl, media: "" },
+    { content: '.printish{background:url(/c.png)}', baseUrl, media: "screen and (min-width: 600px)" },
+  ], sheets, { rewriteUrl });
+  expect(plain.rewritten).toBe(true);
+  expect(plain.content).toContain("https://proxy.test/?u=https%3A%2F%2Fsource.example%2Fa.png");
+  expect(plain.content).toContain("#f");
+  expect(imported.rewritten).toBe(true);
+  expect(imported.content).toContain("https://proxy.test/?u=https%3A%2F%2Fsource.example%2Fimg%2Fbg.png");
+  expect(imported.content).toContain("https://proxy.test/?u=https%3A%2F%2Fsource.example%2Fcss%2Fb.png");
+  expect(media.rewritten).toBeUndefined();
+  expect(media.content).toBe('.printish{background:url(/c.png)}');
+});
+
+test("direct callers passing raw PublicResources still strip UTF-8 and UTF-16 BOMs", async () => {
+  const childUrl = "https://source.example/css/bom.css";
+  const grandUrl = "https://source.example/css/grand.css";
+  const utf8Bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('@import "grand.css"; .bom8{color:blue}')]);
+  const utf16LeBom = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(".grand{color:green}", "utf16le")]);
+  const sheets = new Map([
+    [childUrl, { url: childUrl, status: 200, headers: new Headers({ "content-type": "text/css; charset=utf-8" }), body: utf8Bom }],
+    [grandUrl, { url: grandUrl, status: 200, headers: new Headers({ "content-type": "text/css; charset=utf-8" }), body: utf16LeBom }],
+  ]);
+  const { content } = await flatten('@import "bom.css"; .root{color:red}', sheets);
+  expect(content).toContain(".grand");
+  expect(content).toContain(".bom8");
+  expect(content).toContain(".root");
+});
