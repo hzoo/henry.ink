@@ -10,4 +10,6 @@ export ARCHIVE_CACHE_PATH="$testdata/archive-snapshots.db"
 bun run compile
 bun run test:browser
 bun run build:ink
+bun run build:ext
 bun run test:smoke
+bun scripts/check-docs.ts

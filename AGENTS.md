@@ -1,92 +1,32 @@
 # AGENTS.md
 
-This file guides coding agents working in this repository.
-
-## Project Overview
-
-**henry.ink** is marginalia for the web. Visit `henry.ink/<url>` to read any page
-with its Bluesky, Are.na and Margin discussions beside it, without installing
-anything. A Chrome and Firefox extension shows the same sidebar while browsing.
-
 ## Project Theory
 
-henry.ink re-renders a page at `henry.ink/<url>` so it can carry highlights,
-annotations, and the conversation about it. Annotations only work this well
-inside a browser extension, and we are not building a browser, so this is the
-next best thing.
+henry.ink re-renders any webpage at `henry.ink/<url>` so it can carry highlights, annotations, and Bluesky/Are.na/Margin discussion without installing anything. Annotations only work this well inside a browser extension, and we are not building a browser, so this is the next best thing (with a companion Chrome/Firefox extension showing the same sidebar while browsing).
 
-**THE ORIGINAL, FASTER.** Render as close to the source as possible, as fast as possible, readable without JavaScript. Text-heavy blogs first.
-**CDN-FAST, STILL SAFE.** Reading should feel edge-cached. Speed never trades away sanitizing untrusted HTML or keeping the backend private.
-**RELIABLE, NOT PERMANENT.** A page you have open keeps working, images included, and a page opened today still opens if its site goes down. Nothing is kept past a day.
-**EVERY CONVERSATION.** Gather discussion wherever it is free to read: Bluesky, Are.na. X/Twitter belongs too, but its API costs too much.
-**LINK EVERYTHING TO EVERYTHING.** Every page is a doorway; hyperlinks and discussions connect each site to all the others. All roads lead to the truth, Jesus: the word is a rabbit hole to the living Word.
-**CHOOSE NOT TO.** Drop features that slow the read or blur the purpose.
-**STABLE READER HUD.** Reader chrome stays anchored; content and discussion move inside it.
-**DIRECT SHAPES WIN.** Prefer direct API and data shapes that match the product over wrappers built for another interface.
+- **THE ORIGINAL, FASTER.** Render as close to the source as possible, as fast as possible, readable without JavaScript. Text-heavy blogs first.
+- **CDN-FAST, STILL SAFE.** Reading should feel edge-cached. Speed never trades away sanitizing untrusted HTML or keeping the backend private.
+- **RELIABLE, NOT PERMANENT.** An open page keeps working, images included, and a page opened today still opens if its site goes down. Nothing is kept past a day.
+- **EVERY CONVERSATION.** Gather discussion wherever it is free to read: Bluesky, Are.na, Margin. X/Twitter belongs too, but its API costs too much.
+- **LINK EVERYTHING TO EVERYTHING.** Every page is a doorway; hyperlinks and discussions connect each site to all the others. All roads lead to the truth, Jesus: the word is a rabbit hole to the living Word.
+- **CHOOSE NOT TO.** Drop features that slow the read or blur the purpose.
+- **STABLE READER HUD.** Reader chrome stays anchored; content and discussion move inside it.
+- **DIRECT SHAPES WIN.** Prefer direct API and data shapes that match the product over wrappers built for another interface.
 
-## Stack
+## Architecture & Invariants
 
-Preact with Signals, TanStack Query, Tailwind CSS v4, Vite, WXT for the
-extension, Bun for the API and tooling, and `@atcute` for AT Protocol.
+- **Web (`henry-ink/`):** Preact + Signals, TanStack Query, Tailwind CSS v4 (`@theme` in CSS), Vite. `/` is landing, `/profile/:username` is profile, every other path reads that URL (`?post=rkey` jumps to a post). Two modes only: **Page** and **Text**.
+- **Unified Worker (`src/lib/worker.ts`):** serves `henry.ink` static assets, OAuth client metadata/callbacks, pasted `https://` `308` canonicalization, and `bsky-search.henry.ink`. `account_id` is pinned in `wrangler.toml`. Only Bluesky search needs bot credentials (`.dev.vars`).
+- **Shared (`src/`) & Extension (`extension/`):** WXT Chrome/Firefox extension sharing components/hooks from `src/`.
+- **API (`api/`):** Bun server on VPS behind Caddy (`ops/`). See [api/AGENTS.md](api/AGENTS.md) for capture/cache/proxy invariants and [api/annotations/README.md](api/annotations/README.md) for the iframe security boundary.
+- **Are.na boundary:** public v2 search filtered by exact source URL + public channel connections, triggered only when the Are.na tab opens. Never inject keyword links into articles, build a channel index, send selected text to Are.na, or silently switch to v3 Premium.
+- **Code style:** `@/` absolute imports, no `import *`; Preact Signals (`signal`, `useSignal`, `useComputed`) over `useState`; remove event listeners via `AbortController`. Deployment runbooks are private—never commit them.
 
-## Commands
+## Verification
 
-The web app, extension, and local API need no env file or credentials.
-Browser builds use the deployed public services. To test backend edits, run
-`bun run api` and `VITE_API_URL=http://localhost:3000 bun run ink`. Only the
-Bluesky search Worker needs bot credentials, in `.dev.vars`. Deployment
-runbooks are private; never commit them.
+No env file or credentials are needed for web, extension, or local API (`bun run api` + `VITE_API_URL=http://localhost:3000 bun run ink`).
 
-```bash
-bun run ink            # henry.ink dev server at http://127.0.0.1:3003
-bun run ext            # Extension dev (Chrome); `cd extension && bun run dev:ff` for Firefox
-bun run api            # Local API on port 3000
-
-bun run build:ink      # Also build:ext
-bun run compile        # Type-checks web, API, extension and Worker
-bun run test           # Unit tests; test:browser adds Chrome rendering tests
-bun run verify         # Everything deploys require
-
-bun run deploy:ink     # Unified Cloudflare Worker + static assets for henry.ink and bsky-search.henry.ink (also done by .github/workflows/deploy-web.yml on push to main)
-bun run deploy:api     # Verify, then deploy main to the API server
-```
-
-`account_id` is pinned in `wrangler.toml`.
-
-## Layout
-
-- `henry-ink/`: the web app. `/` is the landing page, `/profile/:username`
-  a profile, and every other path a reader for that URL (`?post=rkey` jumps
-  to a discussion).
-- `src/`: components, hooks and libraries shared with the extension.
-  `src/lib/worker.ts` is the Bluesky search Worker.
-- `extension/`: the WXT extension (side panel, background, selection popup).
-- `api/`: the Bun API on the VPS: article snapshots, the asset proxy, Are.na
-  and Margin lookups, YouTube transcripts. `ops/` holds its systemd unit and
-  deploy script.
-
-The reader boundary (sanitized, script-free iframe; parent-owned highlights)
-is documented in `api/annotations/README.md`. Keep it.
-
-## Are.na
-
-The sidebar finds saved copies of the current page with public v2 search,
-filters by the actual source URL, and reads their public channel connections,
-only when its tab is opened. It needs no article content or credentials. A
-channel owner is not necessarily the person who connected a block. Do not
-inject keyword links into article text, build a channel index, or send
-selected text to Are.na. V3 search requires Premium, so moving to it is a
-product decision, not a fallback.
-
-The API keeps one shared copy of each lookup in `arena-lookups.db`, beside the
-article cache: fresh for an hour, then served while a visit refreshes it, and
-gone after a day. Incomplete lookups are never stored. The sidebar's refresh
-button asks the API to look again.
-
-## Code style
-
-- Absolute imports with the `@/` prefix; no `import *`.
-- Preact Signals over `useState`: `signal()` for global state, `useSignal()`
-  and `useComputed()` inside components.
-- Remove event listeners with an `AbortController`.
-- Tailwind v4 is configured in CSS (`@theme`), not a config file.
+- `bun run compile` — typechecks web, API, extension, and Worker.
+- `bun run test` — isolated unit tests (`bun run test:browser` adds Chrome rendering tests).
+- `bun run verify` — full pre-deploy gate (`compile`, `test:browser`, `build:ink`, `build:ext`, `test:smoke`, docs link check).
+- `bun run deploy:ink` / `bun run deploy:api` — verify, then deploy Worker or VPS API.
