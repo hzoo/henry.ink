@@ -52,6 +52,14 @@ The API runs on a Linux server from a read-only clone of this repo, as a sandbox
 - **Deploy:** `bun run deploy:api`. The server moves to `main`, restarts, and returns to the previous commit if `/api/health` fails.
 - **First-time setup:** install bun, `git clone https://github.com/hzoo/henry.ink ~/apps/henry.ink`, `loginctl enable-linger`, run `~/apps/henry.ink/ops/deploy.sh`, and add `import /home/<user>/apps/henry.ink/ops/caddy-api.caddy` to `/etc/caddy/Caddyfile`.
 
+## Deferred
+
+- **Are.na v3 search:** Currently uses anonymous v2 search + public block connections ([Are.na API](https://www.are.na/developers/explore), [v3 search](https://www.are.na/developers/explore/search/search)). Move to v3 only when v2 retires or a server-side Premium credential is justified; never silently require Premium, fall back to private GraphQL, or restore keyword/local-index search.
+- **Cloudflare KV cleaned-page cache (rejected Nov 2026, `claude/stored-pages-231d8b` `ae22fb3..31f7e7a`):** Live site already reads 0.9–1.6 s cold / 0.15–0.19 s repeat without it; KV added a first-read hop, shared Functions quota with Bluesky search, week-long bad captures, and 90-day third-party retention. Revisit only with preview measurements + rate-limiting.
+- **Article as top-level document (`henry.ink/<url>`):** Moves untrusted markup onto the Bluesky session origin, requiring login on a separate origin; test cross-origin login in Chrome/Safari first.
+- **Drop browser cleaning pass / load iframe from URL directly:** API runs the same allowlist under jsdom; remove the browser pass (prerequisite for direct iframe URLs) only with real-browser DOM parity evidence.
+- **Cutting reader features for speed:** Out of scope. (`henry-ink/index.html` already prefetches `/api/archive` with `credentials: 'omit'` before JS loads, consumed by `archive-cache.ts`.)
+
 ## Future Ideas
 
 - **Cross-Platform Integration**: Expand beyond Bluesky and Arena to include HN, Reddit, personal notes
