@@ -95,6 +95,30 @@ for (const dir of [root, join(root, "api")]) {
   }
 }
 
+function collectSources(dir: string, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (IGNORE_DIRS.has(entry.name)) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectSources(full, out);
+    else if (/\.(?:ts|tsx)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+for (const dir of ["src", "henry-ink", "api", "extension"]) {
+  for (const file of collectSources(join(root, dir))) {
+    const text = readFileSync(file, "utf8");
+    const rel = relative(root, file);
+    if (/^\s*import\s+\*\s+as\b/m.test(text)) {
+      errors.push(`${rel}: namespace import (import * as) is forbidden; use named imports`);
+    }
+    if ((rel.startsWith("api/arena/") || rel.startsWith("src/")) && /api\.are\.na\/v3\b/.test(text)) {
+      errors.push(`${rel}: Are.na v3 Premium endpoint is forbidden; keep public v2 only`);
+    }
+  }
+}
+
 if (errors.length > 0) {
   for (const err of errors) console.error(err);
   process.exit(1);

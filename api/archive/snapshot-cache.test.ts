@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
+import { ARCHIVE_CACHE_VERSION, archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
 
 const config = { maxEntries: 2, maxBytes: 8, ttlMs: 1000, concurrency: 2, maxPending: 3, size: (value: string) => value.length };
 const directories: string[] = [];
@@ -260,8 +260,10 @@ describe("snapshot cache", () => {
     }
   });
 
-  test("keys include the version and ignore only source fragments", () => {
+  test("keys include the auto-fingerprinted version and ignore only source fragments", () => {
+    expect(ARCHIVE_CACHE_VERSION).toMatch(/^archive-v10-[0-9a-f]{12}$/);
     const key = archiveCacheKey("https://example.com/a#quote");
+    expect(key).toContain(ARCHIVE_CACHE_VERSION);
     expect(key).toBe(archiveCacheKey("https://example.com/a"));
     expect(key).not.toBe(archiveCacheKey("https://example.com/a?variant=2"));
     expect(key).not.toBe(archiveCacheKey("https://example.com/a", "archive-v3"));

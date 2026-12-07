@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ArchiveFetchError } from "@/api/archive/public-fetch";
 import { SnapshotPersistence, type SnapshotPersistenceOptions } from "@/api/archive/snapshot-persistence";
 
@@ -200,8 +203,24 @@ export class SnapshotCache<T> {
   }
 }
 
-/** Bump version whenever capture, sanitization, or rewriting semantics change. */
-export function archiveCacheKey(url: string, version = "archive-v10"): string {
+const CAPTURE_SEMANTIC_FILES = [
+  "browser-capture.ts",
+  "captured-css.ts",
+  "embedded-svg.ts",
+  "html-dom.ts",
+  "processor.ts",
+  "srcset.ts",
+] as const;
+
+export const ARCHIVE_CACHE_VERSION = (() => {
+  const hash = createHash("sha256");
+  for (const file of CAPTURE_SEMANTIC_FILES) {
+    hash.update(file).update("\0").update(readFileSync(join(import.meta.dir, file)));
+  }
+  return `archive-v10-${hash.digest("hex").slice(0, 12)}`;
+})();
+
+export function archiveCacheKey(url: string, version = ARCHIVE_CACHE_VERSION): string {
   const parsed = new URL(url);
   parsed.hash = "";
   return JSON.stringify([version, parsed.href]);
