@@ -163,12 +163,23 @@ export function MarkdownSite() {
 			{contentState.type === "idle" && !currentUrl.value && (
 				<div className="flex flex-1 items-center justify-center py-8">
 					<div className="w-full max-w-[34rem]">
-						<h1 className="font-serif text-3xl font-normal tracking-tight text-[var(--ink-text)]">
-							henry.ink
-						</h1>
-						<p className="mt-1.5 mb-8 text-sm text-[var(--ink-muted)]">
-							Marginalia for the web — prepend <span className="font-mono text-xs text-[var(--ink-text)]">henry.ink/</span> to any link.
-						</p>
+						<div className="mb-8 flex items-center gap-3.5">
+							<img
+								src="/hnote.webp"
+								alt=""
+								width={48}
+								height={48}
+								className="h-12 w-12 shrink-0 object-contain dark:invert"
+							/>
+							<div>
+								<h1 className="font-serif text-3xl font-normal tracking-tight text-[var(--ink-text)]">
+									henry.ink
+								</h1>
+								<p className="mt-0.5 text-sm text-[var(--ink-muted)]">
+									Marginalia for the web — prepend <span className="font-mono text-xs text-[var(--ink-text)]">henry.ink/</span> to any link.
+								</p>
+							</div>
+						</div>
 
 						<OpenPageForm />
 
