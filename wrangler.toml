@@ -21,4 +21,4 @@ custom_domain = true
 
 [[kv_namespaces]]
 binding = "BLUESKY_SESSION_KV"
-id = "45e1b4c9deb24ddfbd9fa33d3ad15a3c"
+id = "fc6bf77d77674ff4829a10b06613ef89"
