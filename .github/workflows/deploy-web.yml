@@ -1,6 +1,6 @@
-# Deploys the web app + Bluesky search Worker (henry.ink, bsky-search.henry.ink)
-# to Cloudflare Workers when main changes. It does what
-# `bun run deploy:ink` does, minus the checks that need Chrome.
+# Checks the web app on PRs and deploys the web app + Bluesky search Worker
+# (henry.ink, bsky-search.henry.ink) to Cloudflare Workers when main changes.
+# It does what `bun run deploy:ink` does, minus the checks that need Chrome.
 #
 # It does NOT deploy the API. That stays `bun run deploy:api` from a laptop,
 # and no server key belongs in GitHub. When a change needs both, deploy the API
@@ -12,6 +12,7 @@
 name: Deploy web app
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -19,16 +20,13 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time, in order; a newer push waits rather than cancelling a
-# publish halfway.
+# Cancel superseded PR runs; serialize main deploys so a publish is never aborted halfway.
 concurrency:
-  group: deploy-web
-  cancel-in-progress: false
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   deploy:
-    # Never from a fork or another branch, including manual runs.
-    if: github.repository == 'hzoo/henry.ink' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -45,12 +43,15 @@ jobs:
       # before merging to main; this is a floor, not a replacement.
       - name: Type-check
         run: bun run compile
+      - name: Docs check
+        run: bun scripts/check-docs.ts
       - name: Unit tests
         run: ARCHIVE_CACHE_PATH="$RUNNER_TEMP/archive-snapshots.db" bun run test
       - name: Build
         run: bun run build:ink
 
       - name: Publish to Cloudflare Workers
+        if: github.repository == 'hzoo/henry.ink' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
