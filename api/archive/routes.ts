@@ -1,5 +1,5 @@
 import { createArchive, type ArchiveResponse } from "@/api/archive/processor";
-import { getCorsHeaders, optionsResponse } from "@/api/cors";
+import { getCorsHeaders } from "@/api/cors";
 import { validateArchiveUrl } from "@/api/archive/url-validation";
 import { clientIp, RateLimiter } from "@/api/rate-limit";
 import { ArchiveFetchError, fetchPublicResource, type PublicFetcher } from "@/api/archive/public-fetch";
@@ -21,7 +21,6 @@ function errorResponse(error: unknown, cors: Record<string, string>, retryAfter 
   });
 }
 
-export { optionsResponse as archiveOptionsRoute };
 
 export function createArchiveHandler(service: typeof createArchive = createArchive) {
   return async (req: Request): Promise<Response> => {
@@ -128,7 +127,7 @@ export function createAssetProxyHandler(
           // Orphaned queued work must not contact the origin. Active work remains
           // shared and bounded by the fetcher's deadline, even if one reader leaves.
           if (!shared.readers) throw cancelled();
-          const resource = await fetcher(key, { allowHttp: true, maxBytes: MAX_ASSET_BYTES, timeoutMs: 5000, accept: "image/*,font/*,application/octet-stream;q=0.8" });
+          const resource = await fetcher(key, { maxBytes: MAX_ASSET_BYTES, timeoutMs: 5000, accept: "image/*,font/*,application/octet-stream;q=0.8" });
           if (resource.status !== 200) throw new ArchiveFetchError("Asset upstream returned an error", 502);
           const contentType = validateAsset(resource);
           const completedAt = now();

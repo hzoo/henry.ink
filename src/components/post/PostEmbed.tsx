@@ -9,6 +9,7 @@ import type {
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
 import { sameArticle } from "@/src/lib/annotations/anchors";
+import { webUrl } from "@/src/lib/utils/webUrl";
 
 import { EmbeddedRecordView } from "@/src/components/post/EmbeddedRecordView";
 
@@ -16,8 +17,6 @@ import { EmbeddedRecordView } from "@/src/components/post/EmbeddedRecordView";
 function Info({ children }: { children: React.ReactNode }) {
 	return (
 		<div className="w-full rounded-xl border py-2 px-2.5 flex-row flex gap-2 bg-neutral-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 my-1">
-			{/* Placeholder for an icon, if desired */}
-			{/* <img src={infoIcon} className="w-4 h-4 shrink-0 mt-0.5" /> */}
 			<p className="text-sm text-slate-600 dark:text-slate-300">{children}</p>
 		</div>
 	);
@@ -28,7 +27,7 @@ function ImageEmbed({ content }: { content: AppBskyEmbedImages.View }) {
 	const count = images.length;
 	if (!count) return null;
 	return <div className={`mt-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
-		{images.map((image, index) => <a key={image.thumb || index} href={image.fullsize || image.thumb}
+		{images.map((image, index) => <a key={image.thumb || index} href={webUrl(image.fullsize) ?? webUrl(image.thumb)}
 			target="_blank" rel="noopener noreferrer" title="Open full-size image (new tab)"
 			aria-label={image.alt || `Open image ${index + 1}`}
 			className={`block min-h-0 min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${count === 3 && index === 0 ? 'row-span-2' : ''}`}>
@@ -60,10 +59,12 @@ function ExternalEmbed({
 	) {
 		return null; // Don't render if the link is the same as the current URL
 	}
+	const href = webUrl(content.external.uri);
+	if (!href) return null;
 
 	return (
 		<a
-			href={content.external.uri}
+			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
 			className="block w-full rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"

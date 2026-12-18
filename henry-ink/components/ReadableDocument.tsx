@@ -1,19 +1,34 @@
 import { useCallback, useEffect } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
+import { useLocation } from 'preact-iso';
 import { contentStateSignal } from '@/henry-ink/signals';
 import { InlineNotes } from '@/henry-ink/reader/InlineNotes';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
+import { followReaderLink } from '@/henry-ink/reader/link-navigation';
 import { quotedSelection } from '@/src/lib/messaging';
 
 export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
   const article = contentStateSignal.value;
   const root = useSignal<HTMLDivElement | null>(null);
   const selection = useSignal('');
+  const location = useLocation();
+  const sourceUrl = article.type === 'success' ? article.url : undefined;
+  const resolvedUrl = article.type === 'success' ? article.resolvedUrl : undefined;
   const setRoot = useCallback((element: HTMLDivElement | null) => { root.value = element; }, [root]);
 
   useEffect(() => {
     if (root.value) return observeSourceFragment(root.value);
   }, [root.value, htmlContent]);
+
+  useEffect(() => {
+    const el = root.value;
+    if (!el || !sourceUrl) return;
+    const controller = new AbortController();
+    el.addEventListener('click', event => followReaderLink(event, {
+      doc: document, url: sourceUrl, resolvedUrl, route: location.route,
+    }), { signal: controller.signal });
+    return () => controller.abort();
+  }, [root.value, sourceUrl, resolvedUrl]);
 
   useEffect(() => {
     selection.value = '';

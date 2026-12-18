@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clientIp } from "@/api/rate-limit";
+import { clientIp, RateLimiter } from "@/api/rate-limit";
 
 function reqWithIp(header: string) {
 	return new Request("https://api.henry.ink/api/archive", {
@@ -24,5 +24,22 @@ describe("clientIp", () => {
 		expect(() => clientIp(reqWithIp("1:2:3:4:5:6:7:8::9"))).not.toThrow();
 		expect(() => clientIp(reqWithIp("2001::db8::1"))).not.toThrow();
 		expect(() => clientIp(reqWithIp("1:2:3"))).not.toThrow();
+	});
+});
+
+describe("RateLimiter", () => {
+	test("a flood of new clients evicts idle buckets, never an active client's spent one", () => {
+		const limiter = new RateLimiter(1, 0, 3);
+		try {
+			expect(limiter.consume("abuser")).toBe(true);
+			expect(limiter.consume("abuser")).toBe(false);
+			for (let i = 0; i < 10; i++) {
+				expect(limiter.consume(`fresh-${i}`)).toBe(true);
+				expect(limiter.consume("abuser")).toBe(false);
+			}
+			expect(limiter.consume("fresh-9")).toBe(false);
+		} finally {
+			limiter.close();
+		}
 	});
 });

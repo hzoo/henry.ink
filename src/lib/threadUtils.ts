@@ -10,7 +10,7 @@ export type Thread = {
 	replies?: Thread[];
 };
 
-export function isThreadViewPost(
+function isThreadViewPost(
 	v: unknown,
 ): v is AppBskyFeedDefs.ThreadViewPost {
 	return (
@@ -21,7 +21,7 @@ export function isThreadViewPost(
 	);
 }
 
-export function processThreadReplies(thread: Thread): Thread[] {
+function processThreadReplies(thread: Thread): Thread[] {
 	if (!thread.replies) {
 		return [];
 	}

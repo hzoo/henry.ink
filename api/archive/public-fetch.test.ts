@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { PassThrough, Readable } from "node:stream";
 import { gzipSync } from "node:zlib";
-import type { IncomingMessage } from "node:http";
-import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher } from "@/api/archive/public-fetch";
-import { isPublicAddress, resolvePublicAddress, validateArchiveUrl, validateUrl } from "@/api/archive/url-validation";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, requestResource } from "@/api/archive/public-fetch";
+import { isPublicAddress, resolvePublicAddress, validateArchiveUrl } from "@/api/archive/url-validation";
 
 const publicDns = async () => [{ address: "93.184.216.34", family: 4 }];
 function response(body: Buffer | string, headers: Record<string, string> = {}, status = 200): IncomingMessage {
@@ -17,8 +18,8 @@ describe("public destination policy", () => {
       expect(validateArchiveUrl(url)).not.toBeNull();
     }
     expect(validateArchiveUrl("http://example.com")).toBeNull();
-    expect(validateUrl("http://example.com")).not.toBeNull();
-    expect(validateUrl("https://example.com:443")).toBeNull();
+    expect(validateArchiveUrl("https://example.com:443")).toBeNull();
+    expect(validateArchiveUrl("ftp://example.com")).not.toBeNull();
   });
 
   test("blocks private and special IPv4 and IPv6 destinations", () => {
@@ -76,6 +77,30 @@ describe("bounded public transport", () => {
     });
     expect((await fetcher("https://example.com", options)).body.toString()).toBe("ok");
     expect(lookups).toBe(1);
+  });
+
+  test("the runtime's socket goes to the address lookup returns, not one it resolves itself", async () => {
+    const server = createServer((request, reply) => reply.end(request.headers.host));
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const lookups: string[] = [];
+    try {
+      // .invalid never resolves (RFC 6761): a reply proves the pinned address was dialled.
+      const reply = await requestResource(new URL(`http://pinned.invalid:${port}/`), {
+        agent: false,
+        lookup: (hostname, lookupOptions, callback) => {
+          lookups.push(hostname);
+          if (lookupOptions.all) callback(null, [{ address: "127.0.0.1", family: 4 }]);
+          else callback(null, "127.0.0.1", 4);
+        },
+      });
+      const chunks: Buffer[] = [];
+      for await (const chunk of reply) chunks.push(chunk as Buffer);
+      expect(Buffer.concat(chunks).toString()).toBe(`pinned.invalid:${port}`);
+      expect(lookups).toEqual(["pinned.invalid"]);
+    } finally {
+      server.close();
+    }
   });
 
   test("revalidates redirects before connecting", async () => {

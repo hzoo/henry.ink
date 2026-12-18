@@ -20,7 +20,7 @@ export default defineBackground({
 
 const CONTEXT_MENU_ID_SELECTION = "extension-annotation-selection";
 
-export function setupContextMenus() {
+function setupContextMenus() {
 	browser.contextMenus.removeAll(() => {
 	  browser.contextMenus.create({
 		id: CONTEXT_MENU_ID_SELECTION,
@@ -30,12 +30,13 @@ export function setupContextMenus() {
 	});
 }
 
-export function handleContextMenuClick(info: Browser.contextMenus.OnClickData) {
+function handleContextMenuClick(info: Browser.contextMenus.OnClickData, tab?: Browser.tabs.Tab) {
 	if (info.menuItemId === CONTEXT_MENU_ID_SELECTION) {
-		browser.runtime.sendMessage({ 
+		browser.runtime.sendMessage({
 			type: "SELECTION",
 			from: "content",
-			data: { selection: info.selectionText } 
-		});
+			windowId: tab?.windowId,
+			data: { selection: info.selectionText }
+		}).catch(() => {});
 	}
 }

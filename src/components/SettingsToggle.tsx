@@ -9,6 +9,7 @@ import { LoginButton } from "@/src/components/LoginButton";
 export function SettingsToggle() {
 	const isOpen = useSignal(false);
 	const dropdownRef = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
 
 	const toggleDropdown = () => {
 		isOpen.value = !isOpen.value;
@@ -31,11 +32,24 @@ export function SettingsToggle() {
 	}, [isOpen]);
 
 	return (
-		<div className="relative" ref={dropdownRef}>
+		<div
+			className="relative"
+			ref={dropdownRef}
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || !isOpen.value) return;
+				event.preventDefault();
+				event.stopPropagation();
+				isOpen.value = false;
+				triggerRef.current?.focus();
+			}}
+		>
 			<button
+				ref={triggerRef}
 				className="relative p-1.5 rounded-full text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:focus:ring-gray-700"
 				onClick={toggleDropdown}
-				aria-label="Settings"
+				aria-label={autoFetchEnabled.value ? "Settings, auto-search on" : "Settings, auto-search off"}
+				aria-expanded={isOpen.value}
+				aria-controls="settings-menu"
 			>
 				<div
 					className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ${
@@ -55,7 +69,7 @@ export function SettingsToggle() {
 			</button>
 
 			{isOpen.value && (
-				<div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-md overflow-hidden z-20 border border-gray-200 dark:border-gray-700 animate-slideDown">
+				<div id="settings-menu" className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-md overflow-hidden z-20 border border-gray-200 dark:border-gray-700">
 					<div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
 						<LoginButton />
 					</div>
@@ -69,7 +83,7 @@ export function SettingsToggle() {
 
 					<div className="border-t border-gray-200 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-700">
 						<a
-							href="https://github.com/hzoo/extension-annotation-sidebar"
+							href="https://github.com/hzoo/henry.ink"
 							target="_blank"
 							rel="noopener noreferrer"
 							className="flex items-center justify-between px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer"

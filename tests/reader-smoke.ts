@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { loadEnv } from 'vite';
 import { blueskySearchUrl, resolveApiBase } from '../src/lib/api-config';
 import type { AnnotationView } from '../src/lib/annotations/margin';
@@ -15,16 +15,25 @@ const env = loadEnv('production', process.cwd());
 const api = resolveApiBase(env.VITE_API_URL, true);
 const worker = blueskySearchUrl;
 const websiteOnly = process.argv.includes('--website');
+const siteHeaders: Record<string, string> = {};
+for (const line of /^\/\*\n((?:[ \t]+.*\n)+)/m.exec(await Bun.file(`${dist}/_headers`).text())?.[1].split('\n') ?? []) {
+  const header = /^\s+([\w-]+): (.*)$/.exec(line);
+  if (header) siteHeaders[header[1]] = header[2];
+}
+assert(siteHeaders['Content-Security-Policy'], 'The built site must ship its Content-Security-Policy');
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   async fetch(request) {
     const pathname = decodeURIComponent(new URL(request.url).pathname);
     const path = resolve(dist, `.${pathname}`);
-    if (path === dist) return new Response(Bun.file(`${dist}/index.html`));
+    if (path === dist) return new Response(Bun.file(`${dist}/index.html`), { headers: siteHeaders });
     if (!path.startsWith(`${dist}/`)) return new Response('Not found', { status: 404 });
     const file = Bun.file(path);
-    return new Response(await file.exists() ? file : Bun.file(`${dist}/index.html`));
+    return new Response(await file.exists() ? file : Bun.file(`${dist}/index.html`), { headers: siteHeaders });
   },
+});
+const reportPolicyViolations = (page: Page, failures: string[]) => page.on('console', message => {
+  if (message.type() === 'error' && message.text().includes('Content Security Policy')) failures.push(message.text());
 });
 const origin = server.url.origin;
 await mkdir('test-results', { recursive: true });
@@ -98,6 +107,7 @@ async function websiteFlows(width: number) {
   let releaseArchive = () => {};
   let archiveReady = Promise.resolve();
   page.on('pageerror', error => failures.push(error.message));
+  reportPolicyViolations(page, failures);
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
@@ -385,6 +395,7 @@ try {
       const failures: string[] = [];
       const requests: string[] = [];
       page.on('pageerror', error => failures.push(error.message));
+      reportPolicyViolations(page, failures);
       const quote = fixture.paragraphs.at(-1)!;
       const note: AnnotationView = {
         uri: 'at://did:plc:test/at.margin.highlight/fixture', collection: 'at.margin.highlight',
@@ -399,6 +410,7 @@ try {
       const unplacedComment: AnnotationView = { ...shortComment, uri: `${note.uri}-unplaced`,
         anchor: { kind: 'quote', exact: 'This passage is absent from this version.' } };
       const bookmark: AnnotationView = { ...note, uri: `${note.uri}-saved`, motivation: 'bookmarking', anchor: { kind: 'page' } };
+      const nextEssay = new URL('/next-essay', fixture.url).href;
       let releaseArena!: () => void;
       const arenaReady = new Promise<void>(resolve => { releaseArena = resolve; });
       // Force a real scroll without depending on the amount of synthetic prose.
@@ -406,7 +418,8 @@ try {
         ...fixture.archive,
         html: `<a href="${fixture.url}#last-paragraph">Jump to ending</a>` + fixture.archive.html.replace('<p', '<p onclick="parent.__sourceScriptRan=true"') + '<a href="#">Return to beginning</a><script>parent.__sourceScriptRan=true</script>'
           // Anchors named like DOM properties are ordinary link targets; an image so named is not.
-          + '<p><a href="#title">Jump to title</a> <a href="#links">Jump to links</a></p><h2 id="title">Title section</h2><p><a name="links">Links section</a></p><img name="body" alt="">',
+          + '<p><a href="#title">Jump to title</a> <a href="#links">Jump to links</a></p><h2 id="title">Title section</h2><p><a name="links">Links section</a></p><img name="body" alt="">'
+          + '<p>Readers who finish this page usually continue with the <a href="/next-essay">next essay</a> in the same series.</p><map name="shelf"><area href="/next-essay" alt="Next essay" shape="rect" coords="0,0,1,1"></map>',
         css: `${fixture.archive.css || ''}\n#last-paragraph{margin-top:1200px}\n#title,a[name="links"]{display:block;margin-top:1500px}`,
       };
       await context.route('**/*', async route => {
@@ -419,6 +432,7 @@ try {
         });
         if (url.origin === api) {
           if (url.pathname === '/api/archive' && url.searchParams.get('url') === fixture.url) return json(archive);
+          if (url.searchParams.get('url') === nextEssay) return route.fulfill({ status: 503, json: { error: 'Unavailable fixture' }, headers: { 'Access-Control-Allow-Origin': '*' } });
           if (url.pathname === '/api/annotations/margin') return json({ items: [note, shortComment, longComment, unplacedComment, bookmark], skipped: 0 });
           if (url.pathname === '/api/arena/lookup') {
             await arenaReady;
@@ -607,6 +621,15 @@ try {
             const doc = (el as HTMLIFrameElement).contentDocument!;
             return [doc.body.localName, typeof doc.title, doc.links instanceof (doc.defaultView as Window & typeof globalThis).HTMLCollection];
           }), ['body', 'string', true], 'Article markup must not replace properties of the frame document');
+          const inReader = (path: string) => page.waitForFunction(expected => location.pathname === expected, path, { timeout: 5000 });
+          const nextEssayPath = `/${nextEssay.slice('https://'.length)}`;
+          await fragmentFrame.evaluate(el => (el as HTMLIFrameElement).contentDocument!.querySelector('area')!.click());
+          await inReader(nextEssayPath).catch(() => assert.fail('An image-map link must open its destination in the reader'));
+          await page.goBack();
+          await page.frameLocator('iframe[title]').locator('p').filter({ hasText: quote }).first().waitFor();
+          await page.getByRole('button', { name: 'Text', exact: true }).click();
+          await page.locator('main').getByRole('link', { name: 'next essay', exact: true }).click();
+          await inReader(nextEssayPath).catch(() => assert.fail('A Text mode link must open its destination in the reader'));
           await page.goto(`${origin}/https://www.youtube.com/watch?v=H4LosXgKX4g`);
           const player = page.locator('iframe[src*="youtube-nocookie.com/embed/H4LosXgKX4g"]');
           await player.waitFor();

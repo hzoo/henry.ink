@@ -250,7 +250,7 @@ describe("archive processing", () => {
   test("relative links use the final redirected document base without requiring a rewrite host", async () => {
     const redirected = {
       ...fixture,
-      fullHTMLContent: '<!doctype html><p id="section">Article</p><a href="next">Next</a><a href="/root">Root</a><a href="#section">Section</a><a href="https://external.example/path">External</a>',
+      fullHTMLContent: '<!doctype html><p id="section">Article</p><a href="next">Next</a><a href="/root">Root</a><a href="#section">Section</a><a href="https://external.example/path">External</a><map name="plan"><area href="floor" alt="Floor"><area href="javascript:steal()" alt="Bad"></map>',
       pageData: { ...fixture.pageData, baseUrl: "https://redirect.example/new/path/article/" },
     };
     const service = createArchiveService(async () => redirected);
@@ -259,6 +259,20 @@ describe("archive processing", () => {
     expect(result.html).toContain('href="https://redirect.example/root"');
     expect(result.html).toContain('href="#section"');
     expect(result.html).toContain('href="https://external.example/path"');
+    expect(result.html).toContain('<area href="https://redirect.example/new/path/article/floor"');
+    expect(result.html).not.toContain('javascript:');
+  });
+
+  test("only operator-controlled font hosts bypass the asset proxy", () => {
+    const css = rewriteAssetUrlsInCSS([
+      '@font-face{font-family:A;src:url(https://fonts.gstatic.com/s/inter/v1/inter.woff2)}',
+      '@font-face{font-family:B;src:url(https://cdn.jsdelivr.net/npm/anyone/font.woff2)}',
+      '.a{background:url(https://unpkg.com/anyone/pixel.png)}',
+      '.b{background:url(https://evil-fonts.gstatic.com.example/x.png)}',
+    ].join('\n'), "https://example.com", "https://api.henry.ink");
+    expect(css).toContain('https://fonts.gstatic.com/s/inter/v1/inter.woff2');
+    expect(css.match(/https:\/\/api\.henry\.ink\/api\/asset-proxy/g)).toHaveLength(3);
+    expect(css).not.toMatch(/url\(["']?https:\/\/(cdn\.jsdelivr\.net|unpkg\.com|evil-fonts)/);
   });
 
   test("single-pass capturePage integration, JSON baseline round-trip, and captured reuse stay safe", async () => {

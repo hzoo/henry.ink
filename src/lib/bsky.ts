@@ -104,7 +104,7 @@ export async function searchBskyPosts(
 				let errorMessage = `Error searching Bluesky posts: ${res.status} ${errorDetail}`;
 
 				// Special handling for authentication required errors from the worker
-				if (res.status === 401) {
+				if (res.status === 401 || res.status === 403) {
 					errorMessage =
 						"Bluesky search sometimes requires login due to high load. See:";
 				}
@@ -140,7 +140,7 @@ export async function searchBskyPosts(
 
 		return preparePosts(data.posts, url);
 	} catch (error: unknown) {
-		console.error("Caught bsky search error:", JSON.stringify(error, null, 2));
+		console.error("Caught bsky search error:", error);
 
 		if (error instanceof Error) {
 			// Handle network errors or specific messages
@@ -149,7 +149,6 @@ export async function searchBskyPosts(
 				if (
 					error.message.includes("AuthMissing") ||
 					error.message.includes("Authentication Required") ||
-					error.message.includes("403") ||
 					error.message.includes("Authentication failed")
 				) {
 					console.error("Authentication required:", error);

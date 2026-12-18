@@ -4,6 +4,9 @@
 # file is applied by the static asset server and costs nothing per request.
 /*
   X-Robots-Tag: noindex
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-snBUQbULD3K4rO9x8v/wX7ia5+PuT6mZyzJcVs4li3c='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https:; frame-src blob: https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
 /
   ! X-Robots-Tag
 /profile/*

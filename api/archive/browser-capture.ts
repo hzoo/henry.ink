@@ -91,7 +91,7 @@ export function createCaptureDownloader(fetcher: PublicFetcher, controller: Abor
     try {
       signal.throwIfAborted();
       const resource = await fetcher(url, {
-        allowHttp: true, maxBytes,
+        maxBytes,
         timeoutMs: kind === "stylesheet" ? STYLESHEET_TIMEOUT_MS : TIMEOUT_MS,
         signal, onBytes,
         accept: kind === "document" ? "text/html,application/xhtml+xml" : "text/css",

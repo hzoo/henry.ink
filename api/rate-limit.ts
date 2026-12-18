@@ -43,15 +43,17 @@ export class RateLimiter {
 	private buckets = new Map<string, Bucket>();
 	private maxTokens: number;
 	private refillRate: number; // tokens per second
+	private maxBuckets: number;
 	private cleanupInterval: ReturnType<typeof setInterval>;
 
 	/**
 	 * @param maxTokens  Burst capacity per key
 	 * @param refillRate Tokens restored per second
 	 */
-	constructor(maxTokens: number, refillRate: number) {
+	constructor(maxTokens: number, refillRate: number, maxBuckets = MAX_BUCKETS) {
 		this.maxTokens = maxTokens;
 		this.refillRate = refillRate;
+		this.maxBuckets = maxBuckets;
 
 		// Evict stale buckets every 5 minutes
 		this.cleanupInterval = setInterval(() => {
@@ -68,12 +70,16 @@ export class RateLimiter {
 		const now = Date.now();
 		let bucket = this.buckets.get(key);
 
-		if (!bucket) {
-			// A flood of new keys resets everyone rather than growing without bound.
-			if (this.buckets.size >= MAX_BUCKETS) this.buckets.clear();
+		if (bucket) {
+			this.buckets.delete(key);
+		} else {
+			if (this.buckets.size >= this.maxBuckets) {
+				this.buckets.delete(this.buckets.keys().next().value!);
+			}
 			bucket = { tokens: this.maxTokens, lastRefill: now };
-			this.buckets.set(key, bucket);
 		}
+		// Map order is recency order, so a flood of new keys evicts only idle clients.
+		this.buckets.set(key, bucket);
 
 		// Refill tokens based on elapsed time
 		const elapsed = (now - bucket.lastRefill) / 1000;

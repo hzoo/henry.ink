@@ -3,6 +3,7 @@ import { version } from "../../package.json";
 import { changelogData } from "@/src/lib/changelog";
 import type { ChangelogEntry } from "@/src/lib/changelog";
 import { useComputed, useSignal } from "@preact/signals";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 
 const currentVersion = version;
@@ -167,7 +168,7 @@ function renderHowItWorksStep(currentVersion: string): JSX.Element {
 			<p className="text-xs text-blue-700">
 				Have questions or feedback? Find the code on{" "}
 				<a
-					href="https://github.com/hzoo/extension-annotation-sidebar"
+					href="https://github.com/hzoo/henry.ink"
 					target="_blank"
 					rel="noopener noreferrer"
 					className="text-blue-500 hover:underline"
@@ -241,7 +242,11 @@ export function FirstTimePopup() {
 	if (lastSeenVersion.value === currentVersion) {
 		return null;
 	}
+	return <FirstTimeDialog />;
+}
 
+function FirstTimeDialog() {
+	const dialogRef = useRef<HTMLDialogElement>(null);
 	const currentStep = useSignal(0);
 	const relevantChanges = useComputed(() =>
 		getRelevantChanges(lastSeenVersion.value, currentVersion, changelogData),
@@ -282,6 +287,13 @@ export function FirstTimePopup() {
 		return generatedSteps;
 	});
 	const totalSteps = useComputed(() => steps.value.length);
+	const hasSteps = totalSteps.value > 0;
+	useLayoutEffect(() => {
+		const dialog = dialogRef.current;
+		if (!dialog) return;
+		dialog.showModal();
+		return () => dialog.close();
+	}, [hasSteps]);
 	const isLastStep = useComputed(
 		() => currentStep.value === totalSteps.value - 1,
 	);
@@ -294,7 +306,7 @@ export function FirstTimePopup() {
 		}
 	};
 
-	if (totalSteps.value === 0) {
+	if (!hasSteps) {
 		// This might happen if the user somehow has a future version stored
 		// or if changelogData is empty and lastSeenVersion is not '0.0.0'
 		console.warn("FirstTimePopup: No steps to display.", {
@@ -313,7 +325,15 @@ export function FirstTimePopup() {
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+		<dialog
+			ref={dialogRef}
+			aria-label="Welcome to Bluesky Sidebar"
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center p-4 backdrop:bg-black/50"
+			onCancel={(event) => {
+				event.preventDefault();
+				handleDismiss();
+			}}
+		>
 			<div className="relative bg-blue-100 border border-blue-300 p-4 rounded-lg max-h-[85vh] max-w-lg w-full flex flex-col">
 				<div className="text-sm text-blue-900 space-y-3 overflow-y-auto flex-grow mb-4">
 					{/* Render the current step safely */}
@@ -321,19 +341,24 @@ export function FirstTimePopup() {
 					{steps.value[currentStep.value]?.content}
 				</div>
 				{totalSteps.value > 1 && (
-					<div className="flex justify-center space-x-2 mb-3">
+					<div className="flex justify-center mb-1">
 						{steps.value.map((step, index) => (
 							<button
 								// Use the unique step ID as the key
 								key={step.id}
 								onClick={() => (currentStep.value = index)}
-								className={`h-2 w-2 rounded-full ${
-									currentStep.value === index
-										? "bg-blue-600"
-										: "bg-blue-300 hover:bg-blue-400"
-								}`}
+								className="group flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
 								aria-label={`Go to step ${index + 1}`}
-							/>
+								aria-current={currentStep.value === index ? "step" : undefined}
+							>
+								<span
+									className={`h-2 w-2 rounded-full ${
+										currentStep.value === index
+											? "bg-blue-600"
+											: "bg-blue-300 group-hover:bg-blue-400"
+									}`}
+								/>
+							</button>
 						))}
 					</div>
 				)}
@@ -346,6 +371,7 @@ export function FirstTimePopup() {
 					</button>
 					<button
 						onClick={handleNext}
+						autoFocus
 						className="w-full px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-500 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-blue-600"
 					>
 						{isLastStep.value
@@ -354,6 +380,6 @@ export function FirstTimePopup() {
 					</button>
 				</div>
 			</div>
-		</div>
+		</dialog>
 	);
 }

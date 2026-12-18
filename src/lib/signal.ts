@@ -1,7 +1,7 @@
 import type { Signal } from "@preact/signals";
 import { effect, signal } from "@preact/signals";
 
-export const STORAGE_PREFIX = "site-annotations-";
+const STORAGE_PREFIX = "site-annotations-";
 
 export interface Storage {
   getItem(key: string): string | null;
@@ -18,7 +18,7 @@ export interface Storage {
  * @param storage - Storage to use; defaults to localStorage when available.
  * @returns A signal with a persisted value that updates storage on changes.
  */
-export const persistSignal = <T>(
+const persistSignal = <T>(
   key: string,
   initialValue: T,
   storage?: Storage

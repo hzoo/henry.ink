@@ -5,10 +5,9 @@ import { useLocation } from 'preact-iso';
 import { createReaderDocument, type ReaderDocumentMode } from '@/henry-ink/reader/document';
 import { InlineNotes } from '@/henry-ink/reader/InlineNotes';
 import { quotedSelection } from '@/src/lib/messaging';
-import { sameArticle } from '@/src/lib/annotations/anchors';
 import type { ArticleContent } from '@/henry-ink/signals';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
-import { readerPathForUrl } from '@/src/lib/reader-url';
+import { followReaderLink } from '@/henry-ink/reader/link-navigation';
 
 interface Props {
   html: string; css: string; url: string; title?: string;
@@ -65,34 +64,9 @@ export function ArchiveDocument(props: Props) {
           }, 150);
         }
       }, { signal: controller.signal });
-      doc.addEventListener('click', event => {
-        const target = event.target as Element | null;
-        const link = target?.closest?.('a');
-        if (!link) return;
-        event.preventDefault();
-        const href = link.getAttribute('href');
-        if (!href) return;
-        try {
-          const destination = new URL(href, props.resolvedUrl || props.url);
-          if (!['https:', 'http:'].includes(destination.protocol) || destination.username || destination.password) return;
-          const destHash = destination.hash;
-          destination.hash = '';
-          const readerPath = readerPathForUrl(destination.href);
-          if (event.ctrlKey || event.metaKey || link.target === '_blank') {
-            const sameSite = destination.origin === new URL(props.resolvedUrl || props.url).origin;
-            window.open(sameSite ? `${window.location.origin}${readerPath}${destHash}` : destination.href + destHash, '_blank', 'noopener,noreferrer');
-          } else if (href.startsWith('#') || (destHash && (sameArticle(destination.href, props.url) || (!!props.resolvedUrl && sameArticle(destination.href, props.resolvedUrl))))) {
-            window.location.hash = destHash;
-            if (!destHash) doc.defaultView?.scrollTo(0, 0);
-            else {
-              const id = decodeURIComponent(destHash.slice(1));
-              (doc.getElementById(id) || doc.getElementsByName(id)[0])?.scrollIntoView();
-            }
-          } else {
-            location.route(destination.origin === window.location.origin ? destination.pathname + destination.search + destHash : `${readerPath}${destHash}`);
-          }
-        } catch { /* Invalid source links are inert. */ }
-      }, { signal: controller.signal });
+      doc.addEventListener('click', event => followReaderLink(event, {
+        doc, url: props.url, resolvedUrl: props.resolvedUrl, route: location.route,
+      }), { signal: controller.signal });
     };
 
     const pollReady = () => {
