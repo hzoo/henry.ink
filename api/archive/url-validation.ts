@@ -25,12 +25,12 @@ export function isPublicAddress(address: string): boolean {
   return family === 6 && globalV6.check(address, "ipv6") && !blocked.check(address, "ipv6");
 }
 
-function validate(url: string, allowHttp: boolean): string | null {
+export function validateArchiveUrl(url: string): string | null {
   if (url.length > 8192) return "URL too long";
   let parsed: URL;
   try { parsed = new URL(url); } catch { return "Invalid URL"; }
-  if (parsed.protocol !== "https:" && !(allowHttp && parsed.protocol === "http:")) {
-    return allowHttp ? "Only HTTP and HTTPS URLs are allowed" : "Only HTTPS URLs are allowed";
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return "Only HTTP and HTTPS URLs are allowed";
   }
   if (parsed.username || parsed.password) return "URL credentials are not allowed";
   if (parsed.port) return "Only standard HTTP and HTTPS ports are allowed";
@@ -41,9 +41,6 @@ function validate(url: string, allowHttp: boolean): string | null {
   }
   return null;
 }
-
-export const validateUrl = (url: string): string | null => validate(url, false);
-export const validateArchiveUrl = (url: string): string | null => validate(url, true);
 
 export type ResolveAddresses = (hostname: string) => Promise<LookupAddress[]>;
 export const resolveAddresses: ResolveAddresses = hostname => lookup(hostname, { all: true, verbatim: true });

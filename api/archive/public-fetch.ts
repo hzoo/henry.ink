@@ -3,7 +3,7 @@ import { request as httpsRequest } from "node:https";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { LookupFunction } from "node:net";
 import {
-  resolveAddresses, resolvePublicAddress, validateArchiveUrl, validateUrl, type ResolveAddresses,
+  resolveAddresses, resolvePublicAddress, validateArchiveUrl, type ResolveAddresses,
 } from "@/api/archive/url-validation";
 
 // Font providers negotiate variable fonts from the browser UA, not just Accept.
@@ -23,7 +23,6 @@ export interface PublicResource {
 export interface PublicFetchOptions {
   maxBytes: number;
   timeoutMs: number;
-  allowHttp?: boolean;
   signal?: AbortSignal;
   accept?: string;
   // Called with each decoded chunk before retention; throwing stops the read.
@@ -33,7 +32,7 @@ export interface PublicFetchOptions {
 export type PublicFetcher = (url: string, options: PublicFetchOptions) => Promise<PublicResource>;
 type RequestTransport = (url: URL, options: RequestOptions) => Promise<IncomingMessage>;
 
-function requestResource(url: URL, options: RequestOptions): Promise<IncomingMessage> {
+export function requestResource(url: URL, options: RequestOptions): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, resolve);
     request.on("error", reject);
@@ -126,7 +125,7 @@ export function createPublicFetcher(
     try {
       for (let redirects = 0; redirects <= 5; redirects++) {
         signal.throwIfAborted();
-        const error = options.allowHttp ? validateArchiveUrl(current) : validateUrl(current);
+        const error = validateArchiveUrl(current);
         if (error) throw new ArchiveFetchError(error, 403);
         const url = new URL(current);
         let address;

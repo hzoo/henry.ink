@@ -25,7 +25,7 @@ try {
         if (!['image', 'font'].includes(route.request().resourceType())) return route.abort();
         const requested = new URL(route.request().url());
         const url = requested.pathname === '/api/asset-proxy' ? requested.searchParams.get('url')! : requested.href;
-        if (!assets.has(url)) assets.set(url, fetchPublicResource(url, { allowHttp: true, maxBytes: 8 * 1024 * 1024, timeoutMs: 5000 }).catch(() => null));
+        if (!assets.has(url)) assets.set(url, fetchPublicResource(url, { maxBytes: 8 * 1024 * 1024, timeoutMs: 5000 }).catch(() => null));
         const resource = await assets.get(url);
         if (!resource) return route.abort();
         return route.fulfill({ status: resource.status, contentType: resource.headers.get('content-type') || 'application/octet-stream', body: resource.body });
