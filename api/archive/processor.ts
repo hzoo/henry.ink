@@ -292,7 +292,7 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: A
     // Resolve against the captured document base, which can differ from the
     // requested URL after redirects or a source <base> element. Links keep
     // their source destination; the reader decides where a click goes.
-    document.querySelectorAll("a[href]").forEach((link: Element) => {
+    document.querySelectorAll("a[href], area[href]").forEach((link: Element) => {
       const href = (link.getAttribute("href") || "").trim();
       if (!href) return;
       if (href.startsWith("#")) {

@@ -410,6 +410,7 @@ try {
       const unplacedComment: AnnotationView = { ...shortComment, uri: `${note.uri}-unplaced`,
         anchor: { kind: 'quote', exact: 'This passage is absent from this version.' } };
       const bookmark: AnnotationView = { ...note, uri: `${note.uri}-saved`, motivation: 'bookmarking', anchor: { kind: 'page' } };
+      const nextEssay = new URL('/next-essay', fixture.url).href;
       let releaseArena!: () => void;
       const arenaReady = new Promise<void>(resolve => { releaseArena = resolve; });
       // Force a real scroll without depending on the amount of synthetic prose.
@@ -417,7 +418,8 @@ try {
         ...fixture.archive,
         html: `<a href="${fixture.url}#last-paragraph">Jump to ending</a>` + fixture.archive.html.replace('<p', '<p onclick="parent.__sourceScriptRan=true"') + '<a href="#">Return to beginning</a><script>parent.__sourceScriptRan=true</script>'
           // Anchors named like DOM properties are ordinary link targets; an image so named is not.
-          + '<p><a href="#title">Jump to title</a> <a href="#links">Jump to links</a></p><h2 id="title">Title section</h2><p><a name="links">Links section</a></p><img name="body" alt="">',
+          + '<p><a href="#title">Jump to title</a> <a href="#links">Jump to links</a></p><h2 id="title">Title section</h2><p><a name="links">Links section</a></p><img name="body" alt="">'
+          + '<p>Readers who finish this page usually continue with the <a href="/next-essay">next essay</a> in the same series.</p><map name="shelf"><area href="/next-essay" alt="Next essay" shape="rect" coords="0,0,1,1"></map>',
         css: `${fixture.archive.css || ''}\n#last-paragraph{margin-top:1200px}\n#title,a[name="links"]{display:block;margin-top:1500px}`,
       };
       await context.route('**/*', async route => {
@@ -430,6 +432,7 @@ try {
         });
         if (url.origin === api) {
           if (url.pathname === '/api/archive' && url.searchParams.get('url') === fixture.url) return json(archive);
+          if (url.searchParams.get('url') === nextEssay) return route.fulfill({ status: 503, json: { error: 'Unavailable fixture' }, headers: { 'Access-Control-Allow-Origin': '*' } });
           if (url.pathname === '/api/annotations/margin') return json({ items: [note, shortComment, longComment, unplacedComment, bookmark], skipped: 0 });
           if (url.pathname === '/api/arena/lookup') {
             await arenaReady;
@@ -618,6 +621,15 @@ try {
             const doc = (el as HTMLIFrameElement).contentDocument!;
             return [doc.body.localName, typeof doc.title, doc.links instanceof (doc.defaultView as Window & typeof globalThis).HTMLCollection];
           }), ['body', 'string', true], 'Article markup must not replace properties of the frame document');
+          const inReader = (path: string) => page.waitForFunction(expected => location.pathname === expected, path, { timeout: 5000 });
+          const nextEssayPath = `/${nextEssay.slice('https://'.length)}`;
+          await fragmentFrame.evaluate(el => (el as HTMLIFrameElement).contentDocument!.querySelector('area')!.click());
+          await inReader(nextEssayPath).catch(() => assert.fail('An image-map link must open its destination in the reader'));
+          await page.goBack();
+          await page.frameLocator('iframe[title]').locator('p').filter({ hasText: quote }).first().waitFor();
+          await page.getByRole('button', { name: 'Text', exact: true }).click();
+          await page.locator('main').getByRole('link', { name: 'next essay', exact: true }).click();
+          await inReader(nextEssayPath).catch(() => assert.fail('A Text mode link must open its destination in the reader'));
           await page.goto(`${origin}/https://www.youtube.com/watch?v=H4LosXgKX4g`);
           const player = page.locator('iframe[src*="youtube-nocookie.com/embed/H4LosXgKX4g"]');
           await player.waitFor();

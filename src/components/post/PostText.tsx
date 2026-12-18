@@ -6,6 +6,7 @@ import { isRecord } from "@/src/lib/postActions";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
 import { sameArticle } from "@/src/lib/annotations/anchors";
+import { webUrl } from "@/src/lib/utils/webUrl";
 
 interface Props {
 	post: AppBskyFeedDefs.PostView;
@@ -67,12 +68,20 @@ export function PostText(props: Props) {
 				});
 				continue;
 			}
+			const href = webUrl(url);
+			if (!href) {
+				content.push({
+					text: segment.text,
+					component: <span>{segment.text}</span>,
+				});
+				continue;
+			}
 			content.push({
 				text: segment.text,
 				component: (
 					<a
 						className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline dark:underline break-all"
-						href={feature.uri}
+						href={href}
 						target="_blank"
 						rel="noopener noreferrer"
 						onClick={(e: MouseEvent) => e.stopPropagation()}
