@@ -136,6 +136,22 @@ describe("bounded public transport", () => {
     await expect(fetcher("https://example.com", { ...options, maxBytes: 50 })).rejects.toMatchObject({ status: 413 });
   });
 
+  test("a filter's output is bounded by maxBytes and its input by maxInputBytes", async () => {
+    const half = (chunk: Buffer) => chunk.subarray(0, chunk.length >> 1);
+    const filtered = { ...options, maxBytes: 60, maxInputBytes: 200, filter: () => half };
+    let reported = 0;
+    const fetcher = (body: string, headers = {}) => createPublicFetcher(publicDns, async () => response(gzipSync(body), { "content-encoding": "gzip", ...headers }));
+    const result = await fetcher("x".repeat(100))("https://example.com", { ...filtered, onBytes(bytes) { reported += bytes; } });
+    expect(result.body.length).toBe(50);
+    expect(reported).toBe(50);
+    await expect(fetcher("x".repeat(140))("https://example.com", filtered)).rejects.toMatchObject({ status: 413 });
+    await expect(fetcher("x".repeat(220))("https://example.com", { ...filtered, maxBytes: 200 })).rejects.toMatchObject({ status: 413 });
+    await expect(fetcher("x".repeat(10), { "content-length": "201" })("https://example.com", filtered)).rejects.toMatchObject({ status: 413 });
+    const unfiltered = await fetcher("x".repeat(100))("https://example.com", { ...filtered, maxBytes: 100, filter: () => undefined });
+    expect(unfiltered.body.length).toBe(100);
+    await expect(fetcher("x".repeat(100))("https://example.com", { ...filtered, filter: () => undefined })).rejects.toMatchObject({ status: 413 });
+  });
+
   test("decodes content before returning it", async () => {
     const fetcher = createPublicFetcher(publicDns, async () => response(gzipSync("article"), { "content-encoding": "gzip" }));
     const result = await fetcher("https://example.com", options);

@@ -18,9 +18,11 @@ import {
   type PublicFetcher,
   type PublicResource,
 } from "@/api/archive/public-fetch";
+import { htmlScriptBodyFilter } from "@/api/archive/script-filter";
 
-const MAX_CSS_BYTES = 2 * 1024 * 1024;
-const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+export const MAX_CSS_BYTES = 2 * 1024 * 1024;
+export const MAX_PAGE_BYTES = 6 * 1024 * 1024;
+const MAX_PAGE_STREAM_BYTES = 16 * 1024 * 1024;
 const MAX_REQUESTS = 40;
 const TIMEOUT_MS = 12_000;
 const STYLESHEET_TIMEOUT_MS = 2_500;
@@ -95,6 +97,7 @@ export function createCaptureDownloader(fetcher: PublicFetcher, controller: Abor
         timeoutMs: kind === "stylesheet" ? STYLESHEET_TIMEOUT_MS : TIMEOUT_MS,
         signal, onBytes,
         accept: kind === "document" ? "text/html,application/xhtml+xml" : "text/css",
+        ...(kind === "document" ? { filter: htmlScriptBodyFilter, maxInputBytes: MAX_PAGE_STREAM_BYTES } : {}),
       });
       signal.throwIfAborted();
       // Test/custom fetchers may report no chunks (or only part of the body).
