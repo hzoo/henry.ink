@@ -1,7 +1,7 @@
 import { computed, signal } from "@preact/signals";
 import { domainSettings } from "./settings";
 
-export function extractBaseDomain(url: string): string {
+function extractBaseDomain(url: string): string {
 	try {
 		const { hostname } = new URL(url);
 		return hostname;

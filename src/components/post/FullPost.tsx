@@ -75,14 +75,6 @@ export function FullPost({
 		displayItems = ["avatar", "displayName", "handle"];
 	}
 
-	if (!finalPostUri) {
-		return (
-			<div className="p-4 text-center text-red-500">
-				Error: No valid post identifier provided.
-			</div>
-		);
-	}
-
 	const isExpanded = useSignal(!initialPost);
 	const state = atCuteState.value;
 	const rpc = state?.rpc ?? null;
@@ -98,8 +90,16 @@ export function FullPost({
 			return fetchProcessedThread(finalPostUri!, signal, rpc);
 		},
 		staleTime: 1000 * 60,
-		enabled: !initialPost || isExpanded.value,
+		enabled: !!finalPostUri && (!initialPost || isExpanded.value),
 	});
+
+	if (!finalPostUri) {
+		return (
+			<div className="p-4 text-center text-red-500">
+				Error: No valid post identifier provided.
+			</div>
+		);
+	}
 
 	const post = threadData?.post || initialPost;
 	const replies = threadData?.replies;
@@ -120,9 +120,6 @@ export function FullPost({
 		return (
 			<div className="p-4 text-center text-red-500 dark:text-red-400 flex flex-col items-center">
 				<span>Error loading post: {errorMessage}</span>
-				<span className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-					({errorMessage})
-				</span>
 			</div>
 		);
 	}
