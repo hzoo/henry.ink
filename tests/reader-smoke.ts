@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { loadEnv } from 'vite';
 import { blueskySearchUrl, resolveApiBase } from '../src/lib/api-config';
 import type { AnnotationView } from '../src/lib/annotations/margin';
@@ -15,16 +15,25 @@ const env = loadEnv('production', process.cwd());
 const api = resolveApiBase(env.VITE_API_URL, true);
 const worker = blueskySearchUrl;
 const websiteOnly = process.argv.includes('--website');
+const siteHeaders: Record<string, string> = {};
+for (const line of /^\/\*\n((?:[ \t]+.*\n)+)/m.exec(await Bun.file(`${dist}/_headers`).text())?.[1].split('\n') ?? []) {
+  const header = /^\s+([\w-]+): (.*)$/.exec(line);
+  if (header) siteHeaders[header[1]] = header[2];
+}
+assert(siteHeaders['Content-Security-Policy'], 'The built site must ship its Content-Security-Policy');
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   async fetch(request) {
     const pathname = decodeURIComponent(new URL(request.url).pathname);
     const path = resolve(dist, `.${pathname}`);
-    if (path === dist) return new Response(Bun.file(`${dist}/index.html`));
+    if (path === dist) return new Response(Bun.file(`${dist}/index.html`), { headers: siteHeaders });
     if (!path.startsWith(`${dist}/`)) return new Response('Not found', { status: 404 });
     const file = Bun.file(path);
-    return new Response(await file.exists() ? file : Bun.file(`${dist}/index.html`));
+    return new Response(await file.exists() ? file : Bun.file(`${dist}/index.html`), { headers: siteHeaders });
   },
+});
+const reportPolicyViolations = (page: Page, failures: string[]) => page.on('console', message => {
+  if (message.type() === 'error' && message.text().includes('Content Security Policy')) failures.push(message.text());
 });
 const origin = server.url.origin;
 await mkdir('test-results', { recursive: true });
@@ -98,6 +107,7 @@ async function websiteFlows(width: number) {
   let releaseArchive = () => {};
   let archiveReady = Promise.resolve();
   page.on('pageerror', error => failures.push(error.message));
+  reportPolicyViolations(page, failures);
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
@@ -385,6 +395,7 @@ try {
       const failures: string[] = [];
       const requests: string[] = [];
       page.on('pageerror', error => failures.push(error.message));
+      reportPolicyViolations(page, failures);
       const quote = fixture.paragraphs.at(-1)!;
       const note: AnnotationView = {
         uri: 'at://did:plc:test/at.margin.highlight/fixture', collection: 'at.margin.highlight',
