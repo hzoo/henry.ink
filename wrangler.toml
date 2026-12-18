@@ -22,3 +22,8 @@ custom_domain = true
 [[kv_namespaces]]
 binding = "BLUESKY_SESSION_KV"
 id = "fc6bf77d77674ff4829a10b06613ef89"
+
+[[ratelimits]]
+name = "SEARCH_RATE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

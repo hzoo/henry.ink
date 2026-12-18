@@ -7,6 +7,7 @@ export interface Env {
 	BLUESKY_IDENTIFIER: string;
 	BLUESKY_APP_PASSWORD: string;
 	BLUESKY_SESSION_KV: KVNamespace;
+	SEARCH_RATE_LIMIT: RateLimit;
 }
 
 const SESSION_KV_KEY = "bluesky_bot_session";
@@ -21,16 +22,63 @@ const EXTENSION_OAUTH_REDIRECTS: Record<string, string> = {
 
 const allowedOrigins = [
 	"http://127.0.0.1:3003",
+	"http://localhost:3003",
 	"https://henry.ink",
 	"chrome-extension://lbbbgodnfjcndohnhdjkomcckekjpjni",
 ];
+
+const MAX_SEARCH_URL_LENGTH = 2048;
+
+let isolateSession: PasswordSessionData | undefined;
+
+function corsResponse(
+	origin: string | null,
+	body: string,
+	status: number,
+	headers?: Record<string, string>,
+): Response {
+	const response = new Response(body, { status, headers });
+	setCorsHeaders(response, origin);
+	return response;
+}
 
 function setCorsHeaders(response: Response, origin: string | null): void {
 	if (origin && allowedOrigins.includes(origin)) {
 		response.headers.set("Access-Control-Allow-Origin", origin);
 	}
+	response.headers.set("Vary", "Origin");
 	response.headers.set("Access-Control-Allow-Methods", "GET");
 	response.headers.set("Access-Control-Allow-Headers", "Content-Type");
+}
+
+function searchCacheUrl(raw: string | null): string | null {
+	if (!raw || raw.length > MAX_SEARCH_URL_LENGTH) return null;
+	try {
+		const parsed = new URL(raw);
+		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+		return parsed.href;
+	} catch {
+		return null;
+	}
+}
+
+async function storedSession(kv: KVNamespace): Promise<PasswordSessionData | undefined> {
+	const json = await kv.get(SESSION_KV_KEY);
+	if (!json) return undefined;
+	try {
+		return JSON.parse(json) as PasswordSessionData;
+	} catch {
+		return undefined;
+	}
+}
+
+function forgetSession(env: Env, ctx: ExecutionContext): void {
+	isolateSession = undefined;
+	ctx.waitUntil(
+		env.BLUESKY_SESSION_KV.delete(SESSION_KV_KEY).catch(
+			(deleteError: Error) => console.error("Error deleting session from KV:", deleteError),
+		),
+	);
 }
 
 async function handleBlueskySearch(
@@ -42,31 +90,18 @@ async function handleBlueskySearch(
 	const cache = typeof caches !== "undefined" ? caches.default : undefined;
 
 	if (request.method !== "GET") {
-		const response = new Response("Method Not Allowed", { status: 405 });
-		setCorsHeaders(response, origin);
-		return response;
+		return corsResponse(origin, "Method Not Allowed", 405);
 	}
 
 	try {
 		const url = new URL(request.url).searchParams.get("url");
-		if (!url || typeof url !== "string") {
-			const response = new Response(
-				"Missing or invalid url query parameter",
-				{ status: 400 },
-			);
-			setCorsHeaders(response, origin);
-			return response;
+		const cacheUrl = searchCacheUrl(url);
+		if (!url || !cacheUrl) {
+			return corsResponse(origin, "Missing or invalid url query parameter", 400);
 		}
 
 		const cacheKey = new Request(
-			new URL(
-				`/search?url=${encodeURIComponent(url)}`,
-				request.url,
-			).toString(),
-			{
-				headers: request.headers,
-				method: "GET",
-			},
+			new URL(`/search?url=${encodeURIComponent(cacheUrl)}`, request.url),
 		);
 
 		const cachedResponse = cache ? await cache.match(cacheKey) : undefined;
@@ -76,14 +111,24 @@ async function handleBlueskySearch(
 			return response;
 		}
 
-		console.log("Cache miss:", url);
+		const client = request.headers.get("CF-Connecting-IP") || "unknown";
+		const { success } = await env.SEARCH_RATE_LIMIT.limit({ key: client });
+		if (!success) {
+			return corsResponse(origin, "Too many searches. Try again in a minute.", 429, {
+				"Retry-After": "60",
+			});
+		}
 
-		let cached: PasswordSessionData | undefined;
+		let stored: PasswordSessionData | undefined;
 		try {
-			const sessionJson = await env.BLUESKY_SESSION_KV.get(SESSION_KV_KEY);
-			if (sessionJson) cached = JSON.parse(sessionJson) as PasswordSessionData;
+			stored = await storedSession(env.BLUESKY_SESSION_KV);
 		} catch (kvError: unknown) {
 			console.error("Error loading session from KV:", kvError);
+			if (!isolateSession) {
+				return corsResponse(origin, "Search is temporarily unavailable.", 503, {
+					"Retry-After": "60",
+				});
+			}
 		}
 
 		const session = await PasswordSession.login(
@@ -93,8 +138,11 @@ async function handleBlueskySearch(
 				password: env.BLUESKY_APP_PASSWORD,
 			},
 			{
-				session: cached,
+				session: stored ?? isolateSession,
 				onUpdate(data) {
+					isolateSession = data;
+					if (data.accessJwt === stored?.accessJwt && data.refreshJwt === stored.refreshJwt) return;
+					stored = data;
 					ctx.waitUntil(
 						env.BLUESKY_SESSION_KV.put(SESSION_KV_KEY, JSON.stringify(data)).catch(
 							(saveError: Error) => console.error("Error saving session to KV:", saveError),
@@ -102,11 +150,7 @@ async function handleBlueskySearch(
 					);
 				},
 				onDelete() {
-					ctx.waitUntil(
-						env.BLUESKY_SESSION_KV.delete(SESSION_KV_KEY).catch(
-							(deleteError: Error) => console.error("Error deleting session from KV:", deleteError),
-						),
-					);
+					forgetSession(env, ctx);
 				},
 			},
 		);
@@ -117,6 +161,7 @@ async function handleBlueskySearch(
 				q: "*",
 				url: url as `https://${string}`,
 				sort: "top",
+				limit: 100,
 			},
 		});
 
@@ -131,25 +176,10 @@ async function handleBlueskySearch(
 				console.error(
 					"Authentication failed after refresh. Clearing session from KV.",
 				);
-				ctx.waitUntil(
-					env.BLUESKY_SESSION_KV.delete(SESSION_KV_KEY).catch(
-						(deleteError: Error) =>
-							console.error("Error deleting session from KV:", deleteError),
-					),
-				);
-				const response = new Response(
-					"Authentication failed. Check credentials or try again.",
-					{ status: 401 },
-				);
-				setCorsHeaders(response, origin);
-				return response;
+				forgetSession(env, ctx);
+				return corsResponse(origin, "Authentication failed. Check credentials or try again.", 401);
 			}
-			const response = new Response(
-				`Bluesky API error: ${dataObj.error || "Unknown error"}`,
-				{ status: 500 },
-			);
-			setCorsHeaders(response, origin);
-			return response;
+			return corsResponse(origin, `Bluesky API error: ${dataObj.error || "Unknown error"}`, 500);
 		}
 
 		const response = new Response(JSON.stringify(data), {
@@ -174,18 +204,13 @@ async function handleBlueskySearch(
 				error.message.includes("InvalidPassword") ||
 				error.message.includes("Authentication Required"))
 		) {
-			const response = new Response(
+			return corsResponse(
+				origin,
 				"Authentication failed. Check your BLUESKY_IDENTIFIER and BLUESKY_APP_PASSWORD secrets/environment variables.",
-				{ status: 401 },
+				401,
 			);
-			setCorsHeaders(response, origin);
-			return response;
 		}
-		const response = new Response("Worker error: Failed to perform search.", {
-			status: 500,
-		});
-		setCorsHeaders(response, origin);
-		return response;
+		return corsResponse(origin, "Worker error: Failed to perform search.", 500);
 	}
 }
 
