@@ -1,6 +1,6 @@
 import type { ArchiveResponse } from '@/api/archive/routes';
 import { apiBase } from '@/src/lib/api-url';
-import { requestArchive } from '@/henry-ink/reader/archive-request';
+import { archiveRequestDependencies, requestArchive } from '@/henry-ink/reader/archive-request';
 import { extractReadableArticle, type ReadableArticle } from '@/henry-ink/reader/readable';
 
 interface Entry {
@@ -31,6 +31,7 @@ declare global {
 }
 
 async function loadArchive(url: string, signal: AbortSignal, onRetry: () => void): Promise<ArchiveResponse> {
+  let failed: Response | undefined;
   if (typeof window !== 'undefined' && window.__henryArchivePreload?.url === url) {
     const preload = window.__henryArchivePreload;
     window.__henryArchivePreload = undefined;
@@ -42,12 +43,19 @@ async function loadArchive(url: string, signal: AbortSignal, onRetry: () => void
         if (data && typeof data === 'object' && typeof data.html === 'string' && typeof data.textContent === 'string') {
           return data as ArchiveResponse;
         }
-      }
+      } else failed = response;
     } catch {
       signal.throwIfAborted();
     }
   }
-  return requestArchive(`${apiBase}/api/archive?${new URLSearchParams({ url })}`, signal, onRetry);
+  return requestArchive(`${apiBase}/api/archive?${new URLSearchParams({ url })}`, signal, onRetry, {
+    ...archiveRequestDependencies,
+    fetch: (input, init) => {
+      const response = failed;
+      failed = undefined;
+      return response ? Promise.resolve(response) : archiveRequestDependencies.fetch(input, init);
+    },
+  });
 }
 
 export function createArchiveCache({

@@ -110,7 +110,7 @@ export function MarkdownSite() {
 				<ReaderLoading key={`${currentUrl.value}:${contentMode}:${contentRevision.value}`} label={contentState.type === "loading" ? contentState.message : undefined} />
 			)}
 			{!videoId && contentState.type === "error" && (
-				<ReaderError message={contentState.message} source={currentUrl.value} onRetry={() => contentRevision.value++} />
+				<ReaderError message={contentState.message} source={currentUrl.value} onRetry={!contentState.retryable ? undefined : () => contentRevision.value++} />
 			)}
 			{videoId && <YouTubePlayer key={videoId} videoId={videoId} title={embedContent?.title} />}
 

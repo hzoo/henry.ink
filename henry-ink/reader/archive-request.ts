@@ -18,13 +18,30 @@ export function retryDelay(value: string | null, now = Date.now()): number | nul
   return delay > 15000 ? null : Math.max(1000, delay);
 }
 
-export async function requestArchive(url: string, signal: AbortSignal, onRetry: () => void, dependencies: {
-  fetch: (url: string, init: RequestInit) => Promise<Response>;
-  wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-} = {
-  fetch: (url, init) => fetch(url, init),
+export class ArchiveLoadError extends Error {
+  constructor(message: string, readonly retryable: boolean) { super(message); }
+}
+
+const FAILURES: Record<number, [message: string, retryable: boolean]> = {
+  403: ['This address can’t be opened here.', false],
+  404: ['This page no longer exists at its source.', false],
+  413: ['This page is too large to show here.', false],
+  415: ['This link isn’t a web page.', false],
+  504: ['The site took too long to respond.', true],
+};
+
+export function archiveFailure(status: number): ArchiveLoadError {
+  const [message, retryable] = FAILURES[status] ?? [`The page could not be loaded (${status}).`, true];
+  return new ArchiveLoadError(message, retryable);
+}
+
+export const archiveRequestDependencies = {
+  fetch: (url: string, init: RequestInit) => fetch(url, init),
   wait: waitForRetry,
-}): Promise<ArchiveResponse> {
+};
+
+export async function requestArchive(url: string, signal: AbortSignal, onRetry: () => void,
+  dependencies: typeof archiveRequestDependencies = archiveRequestDependencies): Promise<ArchiveResponse> {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     const response = await dependencies.fetch(url, { signal });
@@ -38,8 +55,8 @@ export async function requestArchive(url: string, signal: AbortSignal, onRetry: 
         await dependencies.wait(delay, signal);
         continue;
       }
-      throw new Error('The article service is busy. Try again shortly.');
+      throw new ArchiveLoadError('The article service is busy. Try again shortly.', true);
     }
-    throw new Error(`The article could not be loaded (${response.status}). Try again or open the source.`);
+    throw archiveFailure(response.status);
   }
 }

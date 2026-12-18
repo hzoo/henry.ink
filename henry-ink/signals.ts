@@ -36,7 +36,7 @@ export type ContentState =
       bodyAttrs?: any;
       embed?: EmbedContent;
     }
-  | { type: 'error'; message: string; mode: ContentMode };
+  | { type: 'error'; message: string; mode: ContentMode; retryable: boolean };
 
 export type ArticleContent = Extract<ContentState, { type: 'success' }>;
 

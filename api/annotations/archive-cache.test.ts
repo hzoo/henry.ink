@@ -165,3 +165,24 @@ test('failed captures and extraction can be retried without poisoning cache', as
   expect(loads).toBe(2);
   expect(extracts).toBe(2);
 });
+
+test('a failed preload answers the first attempt instead of capturing the page again', async () => {
+  const nativeFetch = globalThis.fetch;
+  const hadWindow = 'window' in globalThis;
+  const requests: string[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+    requests.push(String(input));
+    return new Response('', { status: 404 });
+  }, { preconnect: nativeFetch.preconnect });
+  (globalThis as any).window ??= globalThis;
+  window.__henryArchivePreload = { url, promise: Promise.resolve(new Response('', { status: 404 })) };
+  try {
+    const cache = createArchiveCache({ extract: async () => readable });
+    await expect(cache.read(url, 'archive', signal())).rejects.toMatchObject({ retryable: false });
+    expect(requests).toHaveLength(0);
+    expect(window.__henryArchivePreload).toBeUndefined();
+  } finally {
+    globalThis.fetch = nativeFetch;
+    if (!hadWindow) delete (globalThis as any).window;
+  }
+});
