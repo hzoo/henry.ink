@@ -23,8 +23,7 @@ export class ArchiveLoadError extends Error {
 }
 
 const FAILURES: Record<number, [message: string, retryable: boolean]> = {
-  403: ['This address can’t be opened here.', false],
-  404: ['This page no longer exists at its source.', false],
+  404: ['This page wasn’t found at its source.', false],
   413: ['This page is too large to show here.', false],
   415: ['This link isn’t a web page.', false],
   504: ['The site took too long to respond.', true],

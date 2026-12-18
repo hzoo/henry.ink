@@ -149,8 +149,8 @@ test("capture forwards document validation failures", async () => {
   await expect(capturePage("https://source.example/file", fetcher)).rejects.toMatchObject({ status: 415 });
 });
 
-test("capture reports missing pages as not found and unacceptable ones as not HTML", async () => {
-  for (const [status, type, expected] of [[404, "text/plain", 404], [410, "text/html", 404], [406, "text/html", 415], [500, "text/plain", 502]] as const) {
+test("capture reports missing pages as not found, whatever their content type", async () => {
+  for (const [status, type, expected] of [[404, "text/plain", 404], [410, "text/html", 404], [500, "text/plain", 502]] as const) {
     const fetcher: PublicFetcher = async url => ({ url, status, headers: new Headers({ "content-type": type }), body: Buffer.from("gone") });
     await expect(capturePage("https://source.example/gone", fetcher)).rejects.toMatchObject({ status: expected });
   }

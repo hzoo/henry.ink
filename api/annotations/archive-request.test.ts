@@ -58,7 +58,7 @@ test('parses delay and HTTP-date without retrying before the deadline', () => {
 
 test('permanent failures say what happened and are not offered for retry', async () => {
   const cases: Array<[number, string, boolean]> = [
-    [404, 'This page no longer exists at its source.', false],
+    [404, 'This page wasn’t found at its source.', false],
     [413, 'This page is too large to show here.', false],
     [415, 'This link isn’t a web page.', false],
     [504, 'The site took too long to respond.', true],

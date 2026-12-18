@@ -186,3 +186,25 @@ test('a failed preload answers the first attempt instead of capturing the page a
     if (!hadWindow) delete (globalThis as any).window;
   }
 });
+
+test('a preload that was turned away waits out Retry-After, then fetches once', async () => {
+  const nativeFetch = globalThis.fetch;
+  const hadWindow = 'window' in globalThis;
+  const requests: string[] = [];
+  let notices = 0;
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+    requests.push(String(input));
+    return Response.json(archive);
+  }, { preconnect: nativeFetch.preconnect });
+  (globalThis as any).window ??= globalThis;
+  window.__henryArchivePreload = { url, promise: Promise.resolve(new Response('', { status: 429, headers: { 'Retry-After': '1' } })) };
+  try {
+    const cache = createArchiveCache({ extract: async () => readable });
+    expect((await cache.read(url, 'archive', signal(), () => notices++)).html).toBe(archive.html);
+    expect(notices).toBe(1);
+    expect(requests).toHaveLength(1);
+  } finally {
+    globalThis.fetch = nativeFetch;
+    if (!hadWindow) delete (globalThis as any).window;
+  }
+});
