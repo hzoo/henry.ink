@@ -2,7 +2,7 @@ import { render } from "preact";
 import { Sidebar } from "@/src/components/Sidebar";
 import { currentUrl, quotedSelection } from "@/src/lib/messaging";
 import { showQuotePopupOnSelection } from "@/src/lib/settings";
-import { queryClient, appPersister } from "@/src/lib/queryClient";
+import { queryClient } from "@/src/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import "@/src/lib/styles.css";
@@ -13,10 +13,11 @@ let extensionWindowId: number | undefined;
 interface ContentScriptSelectionMessage {
 	type: "SELECTION";
 	from: "content";
+	windowId?: number;
 	data: { selection: string };
 }
 
-export async function setupTabListener() {
+async function setupTabListener() {
 	try {
 		const currentWindow = await browser.windows.getCurrent();
 		extensionWindowId = currentWindow.id;
@@ -60,7 +61,7 @@ export async function setupTabListener() {
 				if (
 					message.from === "content" &&
 					message.type === "SELECTION" &&
-					(!sender?.tab?.windowId || sender.tab.windowId === extensionWindowId)
+					(sender?.tab?.windowId ?? message.windowId) === extensionWindowId
 				) {
 					quotedSelection.value = message.data.selection || null;
 				}
@@ -86,23 +87,19 @@ browser.runtime.onMessage.addListener(
 			type: "PING_SIDEPANEL";
 			from: "content";
 		},
-		sender: any,
+		sender: { tab?: { windowId?: number } },
 		sendResponse: (response?: object) => void,
 	) => {
-		if (message.type === "PING_SIDEPANEL") {
-			if (showQuotePopupOnSelection.value) {
-				sendResponse({
-					type: "PONG_SIDEPANEL",
-					from: "sidepanel",
-					showPopup: true,
-				});
-			} else {
-				sendResponse({
-					type: "PONG_SIDEPANEL",
-					from: "sidepanel",
-					showPopup: false,
-				});
-			}
+		if (
+			message.type === "PING_SIDEPANEL" &&
+			extensionWindowId !== undefined &&
+			sender?.tab?.windowId === extensionWindowId
+		) {
+			sendResponse({
+				type: "PONG_SIDEPANEL",
+				from: "sidepanel",
+				showPopup: showQuotePopupOnSelection.value,
+			});
 			return true;
 		}
 	},
@@ -111,8 +108,6 @@ browser.runtime.onMessage.addListener(
 (async () => {
 	try {
 		await setupTabListener();
-		// Queries are restored lazily via persister.persisterFn, no need for explicit restore
-		// await appPersister.restoreQueries(queryClient);
 	} catch (error) {
 		console.error("Error during initial setup:", error);
 	}
