@@ -269,6 +269,24 @@ describe("Bluesky search proxy", () => {
 		expect(store.puts).toEqual([]);
 	});
 
+	test("caches each spelling of a target under the exact URL that was searched", async () => {
+		const entries = new Map<string, Response>();
+		Object.assign(globalThis, { caches: { default: {
+			match: async (key: Request) => entries.get(key.url)?.clone(),
+			put: async (key: Request, value: Response) => { entries.set(key.url, value); },
+		} } });
+		restores.push(() => { delete (globalThis as { caches?: unknown }).caches; });
+		const api = blueskyApi(account);
+		restores.push(api.restore);
+		const env = makeEnv(undefined, { BLUESKY_SESSION_KV: sessionKv(account).kv });
+		for (const target of ["https://example.com", "https://example.com/", "https://EXAMPLE.com/", "https://example.com"]) {
+			expect((await search(target, env)).status).toBe(200);
+		}
+		expect(api.named("searchPosts").map(url => url.searchParams.get("url"))).toEqual([
+			"https://example.com", "https://example.com/", "https://EXAMPLE.com/",
+		]);
+	});
+
 	test("logs in once, stores the session, and survives a session store outage from memory", async () => {
 		const store = sessionKv();
 		const api = blueskyApi(account);

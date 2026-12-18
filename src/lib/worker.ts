@@ -51,14 +51,13 @@ function setCorsHeaders(response: Response, origin: string | null): void {
 	response.headers.set("Access-Control-Allow-Headers", "Content-Type");
 }
 
-function searchCacheUrl(raw: string | null): string | null {
-	if (!raw || raw.length > MAX_SEARCH_URL_LENGTH) return null;
+function isSearchTarget(raw: string | null): raw is string {
+	if (!raw || raw.length > MAX_SEARCH_URL_LENGTH) return false;
 	try {
-		const parsed = new URL(raw);
-		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-		return parsed.href;
+		const { protocol } = new URL(raw);
+		return protocol === "https:" || protocol === "http:";
 	} catch {
-		return null;
+		return false;
 	}
 }
 
@@ -95,13 +94,12 @@ async function handleBlueskySearch(
 
 	try {
 		const url = new URL(request.url).searchParams.get("url");
-		const cacheUrl = searchCacheUrl(url);
-		if (!url || !cacheUrl) {
+		if (!isSearchTarget(url)) {
 			return corsResponse(origin, "Missing or invalid url query parameter", 400);
 		}
 
 		const cacheKey = new Request(
-			new URL(`/search?url=${encodeURIComponent(cacheUrl)}`, request.url),
+			new URL(`/search?url=${encodeURIComponent(url)}`, request.url),
 		);
 
 		const cachedResponse = cache ? await cache.match(cacheKey) : undefined;

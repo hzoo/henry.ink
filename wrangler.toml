@@ -25,5 +25,5 @@ id = "fc6bf77d77674ff4829a10b06613ef89"
 
 [[ratelimits]]
 name = "SEARCH_RATE_LIMIT"
-namespace_id = "1001"
+namespace_id = "4101"
 simple = { limit = 30, period = 60 }
