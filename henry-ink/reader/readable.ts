@@ -20,11 +20,31 @@ const tags = ['a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const svgTags = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan'];
-const svgAttributes = new Set(['viewbox', 'width', 'height', 'preserveaspectratio', 'd', 'points', 'transform',
-  'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule',
-  'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray',
-  'stroke-dashoffset', 'stroke-miterlimit', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style',
-  'text-anchor', 'dominant-baseline']);
+const NUMBERS = /^[\d\s.,+eE%-]+$/;
+const KEYWORD = /^[a-z-]+$/i;
+const PAINT = /^(?:[a-z]+|#[\da-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d\s.,%+/-]+\))$/i;
+const svgAttributes: Record<string, RegExp> = {
+  viewbox: NUMBERS, width: NUMBERS, height: NUMBERS, x: NUMBERS, y: NUMBERS, x1: NUMBERS, y1: NUMBERS,
+  x2: NUMBERS, y2: NUMBERS, cx: NUMBERS, cy: NUMBERS, r: NUMBERS, rx: NUMBERS, ry: NUMBERS, dx: NUMBERS,
+  dy: NUMBERS, points: NUMBERS, opacity: NUMBERS, 'fill-opacity': NUMBERS, 'stroke-opacity': NUMBERS,
+  'stroke-width': NUMBERS, 'stroke-miterlimit': NUMBERS, 'stroke-dashoffset': NUMBERS,
+  'stroke-dasharray': /^(?:none|[\d\s.,+eE%-]+)$/, 'font-size': /^[\d.]+(?:px|em|%)?$/, 'font-weight': /^(?:\d+|[a-z]+)$/i,
+  d: /^[MmZzLlHhVvCcSsQqTtAa\d\s.,+eE-]+$/,
+  transform: /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d\s.,+eE-]+\)\s*)+$/,
+  fill: PAINT, stroke: PAINT, 'fill-rule': KEYWORD, 'stroke-linecap': KEYWORD, 'stroke-linejoin': KEYWORD,
+  'font-style': KEYWORD, 'text-anchor': KEYWORD, 'dominant-baseline': KEYWORD,
+  preserveaspectratio: /^[a-z]+(?:\s+[a-z]+)?$/i,
+  'font-family': /^[\w\s,'"-]+$/,
+};
+const CSS_VARIABLE = /^var\(\s*--[\w-]+\s*(?:,\s*(.+?)\s*)?\)$/i;
+
+// Source stylesheets never reach Text mode, so their custom properties are unset.
+function resolvedPaint(element: Element, name: string, value: string): string | undefined {
+  const variable = CSS_VARIABLE.exec(value);
+  if (!variable) return PAINT.test(value) ? value : undefined;
+  if (variable[1] && PAINT.test(variable[1])) return variable[1];
+  return name === 'fill' && element.localName !== 'text' && element.localName !== 'tspan' ? 'var(--ink-paper)' : 'currentColor';
+}
 
 function purifierFor(ownerDocument: Document) {
   const purifier = DOMPurify(ownerDocument.defaultView!);
@@ -32,14 +52,15 @@ function purifierFor(ownerDocument: Document) {
     if (attribute.attrName === 'id' || attribute.attrName === 'name') {
       attribute.attrValue = textAnchorId(attribute.attrValue);
     }
-    if (!svgAttributes.has(attribute.attrName)) return;
-    if (node.namespaceURI !== SVG_NAMESPACE || /url\s*\(/i.test(attribute.attrValue)) attribute.keepAttr = false;
-    // Source stylesheets do not reach Text mode, so their custom properties are unset.
-    else if (/var\s*\(/i.test(attribute.attrValue)) {
-      if (attribute.attrName === 'fill') attribute.attrValue = 'var(--ink-paper)';
-      else if (attribute.attrName === 'stroke') attribute.attrValue = 'currentColor';
-      else attribute.keepAttr = false;
-    }
+    const pattern = Object.hasOwn(svgAttributes, attribute.attrName) ? svgAttributes[attribute.attrName] : undefined;
+    if (!pattern) return;
+    const value = attribute.attrValue.trim();
+    const allowed = node.namespaceURI !== SVG_NAMESPACE ? undefined
+      : attribute.attrName === 'fill' || attribute.attrName === 'stroke' ? resolvedPaint(node, attribute.attrName, value)
+      : attribute.attrName === 'transform' && node.localName === 'svg' ? undefined
+      : pattern.test(value) ? value : undefined;
+    if (allowed === undefined) attribute.keepAttr = false;
+    else attribute.attrValue = allowed;
   });
   return purifier;
 }
@@ -48,7 +69,7 @@ function sanitizeReadableDocument(html: string, ownerDocument: Document = docume
   const clean = purifierFor(ownerDocument).sanitize(html, {
     ALLOWED_TAGS: [...tags, ...svgTags],
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'lang', 'dir', 'datetime', 'colspan',
-      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name', ...svgAttributes],
+      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name', ...Object.keys(svgAttributes)],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   });

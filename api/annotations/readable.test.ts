@@ -132,7 +132,9 @@ test('inline SVG illustrations keep static shapes and presentation attributes on
     + `<path d="M0 0L9 9" stroke="#c2255c" fill="var(--bg)" stroke-width="2"/><path d="M1 1" fill="url(#g)" stroke="var(--fg)"/>`
     + `<text x="1" y="5" font-size="3" fill="#123">.doc</text><use href="#x"/><foreignObject><p>inside</p></foreignObject>`
     + `<image href="https://tracker.test/x.png"/><a href="javascript:alert(1)"><circle r="1"/></a><animate attributeName="d"/>`
-    + `<script>alert(1)</script></g></svg>`;
+    + `<rect fill="u\\72l(https://beacon.test/x.svg#g)" stroke="u\\rl(https://beacon.test/y)" width="1" height="1"/>`
+    + `<text fill="var(--fg)">a</text><text fill="var(--fg, #333)">b</text>`
+    + `<script>alert(1)</script></g></svg><svg transform="scale(20)" height="99999"><rect width="1" height="1"/></svg>`;
   const result = await extract(`<article><h1>Files</h1>${body}<figure><img src="a.png" width="900">${svg}</figure>${body}</article>`);
   const figure = result.html.match(/<figure>[\s\S]*?<\/figure>/)![0];
   expect(figure).toContain('<svg viewBox="0 0 10 10" width="800"><g transform="translate(1 1)">');
@@ -140,7 +142,10 @@ test('inline SVG illustrations keep static shapes and presentation attributes on
   expect(figure).toContain('<path d="M1 1" stroke="currentColor">');
   expect(figure).toContain('<text x="1" y="5" font-size="3" fill="#123">.doc</text>');
   expect(figure).toContain('<img src="https://source.test/posts/a.png">');
-  for (const absent of ['onload', 'style', 'url(', 'use', 'foreignObject', 'inside', 'image', 'tracker', 'javascript:', 'animate', 'script', 'alert']) {
+  expect(figure).toContain('<rect width="1" height="1">');
+  expect(figure).toContain('<text fill="currentColor">a</text><text fill="#333">b</text>');
+  expect(figure).toContain('<svg height="99999">');
+  for (const absent of ['onload', 'style', 'url(', 'beacon', '\\', 'scale(20)', 'use', 'foreignObject', 'inside', 'image', 'tracker', 'javascript:', 'animate', 'script', 'alert']) {
     expect(figure).not.toContain(absent);
   }
 });

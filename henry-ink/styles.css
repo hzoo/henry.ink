@@ -56,7 +56,9 @@ html, body {
 
 .reader-prose svg {
   max-width: 100%;
+  max-height: 80vh;
   height: auto;
+  transform: none;
 }
 
 .reader-prose a {
