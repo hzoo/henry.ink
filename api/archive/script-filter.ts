@@ -7,6 +7,8 @@ const enum State {
   Quoted,
   Unquoted,
   MarkupDeclaration,
+  CdataOpen,
+  Cdata,
   CommentOpen,
   CommentStart,
   CommentStartDash,
@@ -37,6 +39,9 @@ const enum State {
 const LT = 0x3c, GT = 0x3e, SLASH = 0x2f, BANG = 0x21, DASH = 0x2d, EQUALS = 0x3d, QUESTION = 0x3f;
 const RAW_TEXT = new Set(["style", "xmp", "iframe", "noembed", "noframes", "textarea", "title"]);
 const SCRIPT = "script";
+const CDATA_OPEN = "[CDATA[";
+const FOREIGN = new Set(["svg", "math"]);
+const MAX_NAME = 16;
 const END_SCRIPT = Buffer.from("</script");
 
 const isSpace = (byte: number) => byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d;
@@ -59,6 +64,10 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
   let rawMatch = -1;
   let buffer = "";
   let dashes = 0;
+  let foreign = 0;
+  let selfClosing = false;
+  let attributeName = false;
+  let match = 0;
 
   return chunk => {
     const kept: Buffer[] = [];
@@ -97,29 +106,42 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           else { state = State.Data; i--; }
           break;
         case State.TagName:
-          if (isSpace(byte) || byte === SLASH) state = State.Attrs;
-          else if (byte === GT) { if (closeTag()) enterScript(i); }
-          else if (name.length < 16) name += lower(byte);
+          if (isSpace(byte) || byte === SLASH) { state = State.Attrs; attributeName = false; selfClosing = byte === SLASH; }
+          else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
+          else if (name.length < MAX_NAME) name += lower(byte);
           break;
         case State.Attrs:
-          if (byte === EQUALS) state = State.AfterEquals;
-          else if (byte === GT && closeTag()) enterScript(i);
+          if (byte === GT) { if (closeTag()) enterScript(i); break; }
+          selfClosing = byte === SLASH;
+          if (byte === EQUALS && attributeName) state = State.AfterEquals;
+          else if (byte === SLASH) attributeName = false;
+          else if (!isSpace(byte)) attributeName = true;
           break;
         case State.AfterEquals:
           if (byte === 0x22 || byte === 0x27) { quote = byte; state = State.Quoted; }
-          else if (byte === GT) { if (closeTag()) enterScript(i); }
+          else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
           else if (!isSpace(byte)) state = State.Unquoted;
           break;
         case State.Quoted:
-          if (byte === quote) state = State.Attrs;
+          if (byte === quote) { state = State.Attrs; attributeName = false; selfClosing = false; }
           break;
         case State.Unquoted:
-          if (isSpace(byte)) state = State.Attrs;
-          else if (byte === GT && closeTag()) enterScript(i);
+          if (isSpace(byte)) { state = State.Attrs; attributeName = false; selfClosing = false; }
+          else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
           break;
         case State.MarkupDeclaration:
           if (byte === DASH) state = State.CommentOpen;
+          else if (foreign && byte === 0x5b) { match = 1; state = State.CdataOpen; }
           else { state = State.Bogus; i--; }
+          break;
+        case State.CdataOpen:
+          if (byte !== CDATA_OPEN.charCodeAt(match)) { state = State.Bogus; i--; }
+          else if (++match === CDATA_OPEN.length) { match = 0; state = State.Cdata; }
+          break;
+        case State.Cdata:
+          if (byte === 0x5d) match = Math.min(match + 1, 2);
+          else if (byte === GT && match === 2) state = State.Data;
+          else match = 0;
           break;
         case State.CommentOpen:
           if (byte === DASH) state = State.CommentStart;
@@ -211,7 +233,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           break;
         case State.ScriptDoubleEscapeStart:
           if (ends(byte)) state = buffer === SCRIPT ? State.ScriptDoubleEscaped : State.ScriptEscaped;
-          else if (isAlpha(byte)) buffer += lower(byte);
+          else if (isAlpha(byte)) { if (buffer.length < MAX_NAME) buffer += lower(byte); }
           else { state = State.ScriptEscaped; i--; }
           break;
         case State.ScriptDoubleEscaped:
@@ -234,7 +256,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           break;
         case State.ScriptDoubleEscapeEnd:
           if (ends(byte)) state = buffer === SCRIPT ? State.ScriptEscaped : State.ScriptDoubleEscaped;
-          else if (isAlpha(byte)) buffer += lower(byte);
+          else if (isAlpha(byte)) { if (buffer.length < MAX_NAME) buffer += lower(byte); }
           else { state = State.ScriptDoubleEscaped; i--; }
           break;
       }
@@ -246,11 +268,16 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
   function closeTag(): boolean {
     const wasEnd = endTag;
     endTag = false;
-    if (wasEnd) { state = State.Data; return false; }
-    if (name === SCRIPT) return true;
+    state = State.Data;
+    if (FOREIGN.has(name)) {
+      if (wasEnd) foreign = Math.max(0, foreign - 1);
+      else if (!selfClosing) foreign++;
+      return false;
+    }
+    if (wasEnd || foreign) return false;
+    if (name === SCRIPT) return !selfClosing;
     if (name === "plaintext") state = State.Plaintext;
     else if (RAW_TEXT.has(name)) { rawName = name; rawMatch = -1; state = State.RawText; }
-    else state = State.Data;
     return false;
   }
 }
