@@ -9,7 +9,8 @@ export interface ReadableArticle {
 }
 
 // Text mode lives in the app document, unlike the sandboxed Original iframe.
-// Use a semantic allowlist: no source CSS, custom elements, forms or namespaces.
+// Use a semantic allowlist: no source CSS, custom elements or forms, and from
+// SVG only static shapes and their presentation attributes.
 const tags = ['a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 'br',
   'caption', 'cite', 'code', 'dd', 'del', 'details', 'dfn', 'div', 'dl', 'dt', 'em',
   'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i',
@@ -17,11 +18,27 @@ const tags = ['a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 
   'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot',
   'th', 'thead', 'time', 'tr', 'u', 'ul', 'var', 'wbr'];
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const svgTags = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan'];
+const svgAttributes = new Set(['viewbox', 'width', 'height', 'preserveaspectratio', 'd', 'points', 'transform',
+  'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule',
+  'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray',
+  'stroke-dashoffset', 'stroke-miterlimit', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style',
+  'text-anchor', 'dominant-baseline']);
+
 function purifierFor(ownerDocument: Document) {
   const purifier = DOMPurify(ownerDocument.defaultView!);
-  purifier.addHook('uponSanitizeAttribute', (_node, attribute) => {
+  purifier.addHook('uponSanitizeAttribute', (node, attribute) => {
     if (attribute.attrName === 'id' || attribute.attrName === 'name') {
       attribute.attrValue = textAnchorId(attribute.attrValue);
+    }
+    if (!svgAttributes.has(attribute.attrName)) return;
+    if (node.namespaceURI !== SVG_NAMESPACE || /url\s*\(/i.test(attribute.attrValue)) attribute.keepAttr = false;
+    // Source stylesheets do not reach Text mode, so their custom properties are unset.
+    else if (/var\s*\(/i.test(attribute.attrValue)) {
+      if (attribute.attrName === 'fill') attribute.attrValue = 'var(--ink-paper)';
+      else if (attribute.attrName === 'stroke') attribute.attrValue = 'currentColor';
+      else attribute.keepAttr = false;
     }
   });
   return purifier;
@@ -29,14 +46,17 @@ function purifierFor(ownerDocument: Document) {
 
 function sanitizeReadableDocument(html: string, ownerDocument: Document = document): Document {
   const clean = purifierFor(ownerDocument).sanitize(html, {
-    ALLOWED_TAGS: tags,
+    ALLOWED_TAGS: [...tags, ...svgTags],
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'lang', 'dir', 'datetime', 'colspan',
-      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name'],
+      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name', ...svgAttributes],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   });
   const doc = ownerDocument.implementation.createHTMLDocument('');
   doc.body.innerHTML = clean;
+  for (const element of doc.body.querySelectorAll('svg *')) {
+    if (element.namespaceURI !== SVG_NAMESPACE || !svgTags.includes(element.localName)) element.remove();
+  }
   const targets = new Set<string>();
   for (const element of doc.body.querySelectorAll('[id], a[name]')) {
     for (const attr of ['id', 'name']) {
@@ -73,8 +93,9 @@ export async function extractReadableArticle(
   const doc = ownerDocument.implementation.createHTMLDocument(archive.title || '');
   // Sanitize before parsing into our detached document, not just after extraction.
   doc.body.innerHTML = purifierFor(ownerDocument).sanitize(archive.html, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: ['script', 'style', 'link', 'base', 'meta', 'iframe', 'object', 'embed', 'form', 'template', 'noscript'],
+    USE_PROFILES: { html: true, svg: true },
+    FORBID_TAGS: ['script', 'style', 'link', 'base', 'meta', 'iframe', 'object', 'embed', 'form', 'template', 'noscript',
+      'foreignObject', 'use', 'image', 'animate', 'animateTransform', 'animateMotion', 'set', 'feImage'],
     FORBID_ATTR: ['style', 'srcdoc', 'is'],
     ALLOW_DATA_ATTR: false,
   });

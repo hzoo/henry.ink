@@ -77,6 +77,8 @@ export const hostileReadableHtml = `<script>window.__sourceExecuted=true</script
   <a href="javascript:evil()">Bad URL</a><img src="x" onerror="window.__sourceExecuted=true">
   <svg><a xlink:href="javascript:evil()">SVG</a><foreignObject><script>evil()</script></foreignObject></svg>
   <math><mtext><table><mglyph><style><!--</style><img title="--><img src=1 onerror=evil()>">
+  <svg></p><style><a id="</style><img src=1 onerror=evil()>"></a></style></svg>
+  <svg><p><style><g title="</style><img src=1 onerror=evil()>"></g></style></p></svg>
   <custom-source onclick="evil()">Passive text</custom-source>`;
 
 test('scripts, CSS, active elements and mXSS stay inert through repeated HTML parsing', async () => {
@@ -86,7 +88,10 @@ test('scripts, CSS, active elements and mXSS stay inert through repeated HTML pa
     let html = result.html;
     for (let round = 0; round < 3; round++) {
       dom.window.document.body.innerHTML = html;
-      expect(dom.window.document.querySelector('script, style, link, base, meta, iframe, object, svg, math, custom-source')).toBeNull();
+      expect(dom.window.document.querySelector('script, style, link, base, meta, iframe, object, img[onerror], math, custom-source')).toBeNull();
+      for (const element of dom.window.document.querySelectorAll('svg *')) {
+        expect(['g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'svg']).toContain(element.localName);
+      }
       for (const element of dom.window.document.querySelectorAll('*')) {
         for (const attr of element.attributes) {
           expect(attr.name).not.toMatch(/^(on|style$|class$|data-)/);
@@ -119,4 +124,23 @@ test('internal footnotes and legacy named anchors stay local, prefixed and idemp
     expect(doc.querySelector('a[href="#missing"]')).toBeNull();
     expect(sanitizeReadableHtml(result.html, doc)).toBe(result.html);
   } finally { dom.window.close(); }
+});
+
+test('inline SVG illustrations keep static shapes and presentation attributes only', async () => {
+  const body = Array.from({ length: 8 }, (_, i) => `<p>Paragraph ${i} has enough words to read like the body of a real article.</p>`).join('');
+  const svg = `<svg viewBox="0 0 10 10" width="800" onload="alert(1)" style="color:red"><g transform="translate(1 1)">`
+    + `<path d="M0 0L9 9" stroke="#c2255c" fill="var(--bg)" stroke-width="2"/><path d="M1 1" fill="url(#g)" stroke="var(--fg)"/>`
+    + `<text x="1" y="5" font-size="3" fill="#123">.doc</text><use href="#x"/><foreignObject><p>inside</p></foreignObject>`
+    + `<image href="https://tracker.test/x.png"/><a href="javascript:alert(1)"><circle r="1"/></a><animate attributeName="d"/>`
+    + `<script>alert(1)</script></g></svg>`;
+  const result = await extract(`<article><h1>Files</h1>${body}<figure><img src="a.png" width="900">${svg}</figure>${body}</article>`);
+  const figure = result.html.match(/<figure>[\s\S]*?<\/figure>/)![0];
+  expect(figure).toContain('<svg viewBox="0 0 10 10" width="800"><g transform="translate(1 1)">');
+  expect(figure).toContain('<path d="M0 0L9 9" stroke="#c2255c" fill="var(--ink-paper)" stroke-width="2">');
+  expect(figure).toContain('<path d="M1 1" stroke="currentColor">');
+  expect(figure).toContain('<text x="1" y="5" font-size="3" fill="#123">.doc</text>');
+  expect(figure).toContain('<img src="https://source.test/posts/a.png">');
+  for (const absent of ['onload', 'style', 'url(', 'use', 'foreignObject', 'inside', 'image', 'tracker', 'javascript:', 'animate', 'script', 'alert']) {
+    expect(figure).not.toContain(absent);
+  }
 });

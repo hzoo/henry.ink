@@ -54,6 +54,11 @@ html, body {
   --tw-prose-td-borders: var(--ink-rule);
 }
 
+.reader-prose svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .reader-prose a {
   text-decoration-color: var(--ink-rule);
   text-underline-offset: 3px;
