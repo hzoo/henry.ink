@@ -19,7 +19,7 @@ import type { AppBskyFeedDefs } from "@atcute/bluesky";
 const MY_AUTH_ERROR_MESSAGE =
 	"Bluesky search sometimes requires login due to high load. See:";
 const AUTH_ERROR_LINK =
-	"https://github.com/hzoo/extension-annotation-sidebar/issues/8";
+	"https://github.com/hzoo/henry.ink/issues/8";
 
 export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 	useAtCute();

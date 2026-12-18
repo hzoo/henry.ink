@@ -272,7 +272,9 @@ function QuoteComposer() {
 					>
 						{isPosting.value ? (
 							<svg
-								className="animate-spin h-4 w-4 text-white"
+								role="img"
+								aria-label="Posting…"
+								className="motion-safe:animate-spin h-4 w-4 text-white"
 								xmlns="http://www.w3.org/2000/svg"
 								fill="none"
 								viewBox="0 0 24 24"
@@ -326,6 +328,7 @@ function QuoteComposer() {
 							{/* Editable textarea styled like a post */}
 							<textarea
 								id="quote-reply-textarea"
+								aria-label={initialQuote ? "Your comment" : "Your thoughts about this page"}
 								autoFocus
 								className="w-full bg-transparent outline-none resize-none text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 whitespace-pre-wrap break-words"
 								rows={4}
@@ -397,6 +400,7 @@ function QuoteComposer() {
 											onClick={() => isQuoteExpanded.value = !isQuoteExpanded.value}
 											className="inline-flex items-center text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
 											aria-label={isQuoteExpanded.value ? "Hide full quote" : "Show full quote"}
+											aria-expanded={isQuoteExpanded.value}
 										>
 											<svg 
 												className={`w-3 h-3 transition-transform ${isQuoteExpanded.value ? 'rotate-90' : ''}`}
@@ -413,7 +417,7 @@ function QuoteComposer() {
 											<div className="flex items-start justify-between gap-2 mb-2">
 												<span className="text-xs font-medium text-gray-700 dark:text-gray-300">Full quote:</span>
 												<button
-													onClick={() => navigator.clipboard.writeText(initialQuote)}
+													onClick={() => navigator.clipboard.writeText(initialQuote).catch(() => {})}
 													className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1 flex-shrink-0"
 													aria-label="Copy full quote"
 												>

@@ -1,4 +1,5 @@
 import { createPortal } from "preact/compat";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "@/src/components/Icon";
 import { domainSettings, setDomainStatus } from "@/src/lib/settings";
 import type { DomainStatus } from "@/src/lib/settings";
@@ -16,10 +17,22 @@ const handleSetDomainStatus = async (
 
 export function DomainManager({ onClose }: Props) {
 	const currentSettingsArray = Object.entries(domainSettings.value || {});
+	const dialogRef = useRef<HTMLDialogElement>(null);
+	useLayoutEffect(() => {
+		const dialog = dialogRef.current;
+		dialog?.showModal();
+		return () => dialog?.close();
+	}, []);
 
 	const modal = (
-		<div
-			className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50"
+		<dialog
+			ref={dialogRef}
+			aria-labelledby="domain-manager-title"
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center backdrop:bg-black/50 dark:backdrop:bg-black/70"
+			onCancel={(e) => {
+				e.preventDefault();
+				onClose();
+			}}
 			onMouseDown={(e) => {
 				e.stopPropagation();
 				if (e.target === e.currentTarget) {
@@ -30,12 +43,12 @@ export function DomainManager({ onClose }: Props) {
 			<div className="bg-white dark:bg-gray-800 rounded-lg w-full max-w-md mx-4 flex flex-col max-h-[min(32rem,90vh)]">
 				{/* Fixed Header */}
 				<div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-					<h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+					<h2 id="domain-manager-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
 						Manage Site Settings
 					</h2>
 					<button
 						onClick={onClose}
-						className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300"
+						className="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:text-gray-500 dark:hover:text-gray-300"
 						aria-label="Close"
 					>
 						<Icon name="xMark" className="h-5 w-5" />
@@ -62,24 +75,27 @@ export function DomainManager({ onClose }: Props) {
 									<div className="flex items-center gap-1 flex-shrink-0">
 										<button
 											title={`Allow ${domain}`}
+											aria-label={`Allow ${domain}`}
 											onClick={() => handleSetDomainStatus(domain, "a")}
 											disabled={status === "a"}
-											className="p-1 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
+											className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
 										>
 											<Icon name="arrowPath" className="w-3 h-3" />
 										</button>
 										<button
 											title={`Block ${domain}`}
+											aria-label={`Block ${domain}`}
 											onClick={() => handleSetDomainStatus(domain, "b")}
 											disabled={status === "b"}
-											className="p-1 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
+											className="p-1.5 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
 										>
 											<Icon name="xMark" className="w-3 h-3" />
 										</button>
 										<button
 											title={`Clear setting for ${domain}`}
+											aria-label={`Clear setting for ${domain}`}
 											onClick={() => handleSetDomainStatus(domain, null)}
-											className="p-1 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
+											className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
 										>
 											<Icon name="funnel" className="w-3 h-3" />
 										</button>
@@ -94,7 +110,7 @@ export function DomainManager({ onClose }: Props) {
 					)}
 				</div>
 			</div>
-		</div>
+		</dialog>
 	);
 
 	return createPortal(modal, document.body);

@@ -73,7 +73,7 @@ function OpenPageForm() {
 					required
 					placeholder="ciechanow.ski/mechanical-watch/"
 					onInput={event => event.currentTarget.setCustomValidity("")}
-					className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-[var(--ink-text)] placeholder:text-[var(--ink-muted)]/70 focus:outline-none sm:pl-1"
+					className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-[var(--ink-text)] placeholder:text-[var(--ink-muted)] focus:outline-none sm:pl-1"
 				/>
 				<button
 					type="submit"

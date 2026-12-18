@@ -1,17 +1,18 @@
 import { useSignal } from "@preact/signals";
 
 export default function Bookmarklet() {
-	const copied = useSignal(false);
+	const copyState = useSignal<"idle" | "copied" | "failed">("idle");
 	const bookmarkletCode = "javascript:location.href='https://henry.ink/'+location.href";
 
 	const copyBookmarklet = async () => {
 		try {
 			await navigator.clipboard.writeText(bookmarkletCode);
-			copied.value = true;
-			setTimeout(() => (copied.value = false), 2000);
+			copyState.value = "copied";
 		} catch (error) {
 			console.error("Failed to copy:", error);
+			copyState.value = "failed";
 		}
+		setTimeout(() => (copyState.value = "idle"), 2000);
 	};
 
 	return (
@@ -57,7 +58,9 @@ export default function Bookmarklet() {
 						onClick={copyBookmarklet}
 						className="mt-3 min-h-10 rounded-md border border-[var(--ink-rule)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-text)] transition-colors hover:bg-[var(--ink-surface)]"
 					>
-						{copied.value ? "Copied" : "Copy"}
+						<span aria-live="polite">
+							{copyState.value === "copied" ? "Copied" : copyState.value === "failed" ? "Copy failed" : "Copy"}
+						</span>
 					</button>
 				</section>
 			</div>

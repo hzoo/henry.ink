@@ -48,12 +48,13 @@ export function BlueskySettings() {
 						<input
 							type="checkbox"
 							id="auto-fetch"
-							className="sr-only"
+							role="switch"
+							className="peer sr-only"
 							checked={autoFetchEnabled.value}
 							onChange={handleAutoFetchToggle}
 						/>
 						<div
-							className={`w-9 h-5 rounded-full transition ${
+							className={`w-9 h-5 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800 ${
 								autoFetchEnabled.value
 									? "bg-green-600"
 									: "bg-gray-300 dark:bg-gray-600"
@@ -101,6 +102,7 @@ export function BlueskySettings() {
 								<div className="flex items-center gap-1 flex-shrink-0">
 									<button
 										title="Allow this site for auto-search"
+										aria-label="Allow this site for auto-search"
 										onClick={() => handleSetCurrentDomainStatus("a")}
 										disabled={isAllowed.value}
 										className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
@@ -109,6 +111,7 @@ export function BlueskySettings() {
 									</button>
 									<button
 										title="Block this site"
+										aria-label="Block this site"
 										onClick={() => handleSetCurrentDomainStatus("b")}
 										disabled={isBlocked.value}
 										className="p-1.5 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
@@ -117,6 +120,7 @@ export function BlueskySettings() {
 									</button>
 									<button
 										title="Clear setting for this site"
+										aria-label="Clear setting for this site"
 										onClick={() => handleSetCurrentDomainStatus(null)}
 										disabled={!domainSettings.value[currentDomain.value]}
 										className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
@@ -155,12 +159,13 @@ export function BlueskySettings() {
 						<input
 							type="checkbox"
 							id="show-quote-popup"
-							className="sr-only"
+							role="switch"
+							className="peer sr-only"
 							checked={showQuotePopupOnSelection.value}
 							onChange={handleShowQuotePopupToggle}
 						/>
 						<div
-							className={`w-9 h-5 rounded-full transition ${
+							className={`w-9 h-5 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800 ${
 								showQuotePopupOnSelection.value
 									? "bg-green-600"
 									: "bg-gray-300 dark:bg-gray-600"

@@ -57,7 +57,7 @@ export function ProfilePage() {
 			)}
 
 				{error && (
-					<div className="mb-6 p-4 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl">
+					<div role="alert" className="mb-6 p-4 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl">
 						<div className="flex items-center">
 							<svg
 								className="w-5 h-5 mr-2"
