@@ -71,6 +71,34 @@ describe("script body filter", () => {
     `<a href=/x/><script>s</script>`,
     `<script/>a = 1;</script><p>after</p>`,
     `<script><!--<${"a".repeat(64)}>--></script>after`,
+    `<svg><foreignObject><div></svg></div></foreignObject><script><p>VIS</p></script></svg>`,
+    `<svg></math><script><!--<script></script>--><p>VIS</p></script>`,
+    `<math></svg><script><p>VIS</p></script></math>`,
+    `<svg><foreignObject></svg><script>s</script>`,
+    `<svg><foreignObject><script>s</script></foreignObject></svg>`,
+    `<svg><desc><span></desc></span></desc><script><p>VIS</p></script></svg>`,
+    `<math><mi><svg></math></svg></mi><script><p>VIS</p></script></math>`,
+    `<math><annotation-xml encoding="text/html"><div></div></annotation-xml><script><p>VIS</p></script></math>`,
+    `<math><annotation-xml encoding=x encoding="text/html"><div></div><script><p>VIS</p></script></math>`,
+    `<math><annotation-xml><svg><script>s</script></svg><script><p>VIS</p></script></math>`,
+    `<svg><font color=red><script>s</script></svg>`,
+    `<svg><font><script><p>VIS</p></script></font></svg>`,
+    `<svg><g></p><script>s</script>`,
+    `<svg><foreignObject><b><svg></b><script><p>VIS</p></script>`,
+    `<table><td><svg><foreignObject></td><script>s</script></svg>`,
+    `<div><svg></div><textarea><p><script>VIS</script></textarea>`,
+    `<details><svg></details><title><script><p>VIS</p></script>`,
+    `<h1><math></h1><plaintext><br><script><p>VIS</p></script>`,
+    `<em><svg></em><math></svg><script><p>VIS</p></script>`,
+    `<select><svg><textarea><i><script><p>VIS</p></script>`,
+    `<frameset><svg><noframes><p><script><p>VIS</p></script>`,
+    `<svg><foreignObject><p><hr></foreignObject><script><p>VIS</p></script></svg>`,
+    `<svg><foreignObject><p><xmp></xmp></foreignObject><script><p>VIS</p></script></svg>`,
+    `<svg><foreignObject><custom-element-aaaaa></custom-element-aaaab></svg></custom-element-aaaaa></foreignObject><script><p>VIS</p></script>`,
+    `<select><style><textarea></style><script><p>VIS</p></script>`,
+    `<select><noembed><textarea></noembed><script><p>VIS</p></script>`,
+    `<frameset><textarea><noframes></textarea><script><p>VIS</p></script>`,
+    `<select><option><script>s</script></select><p>after</p><script>s</script>`,
   ])("matches the HTML parser: %s", html => {
     expectSameDocument(html);
     expectSameDocument(html, [1]);
@@ -89,6 +117,25 @@ describe("script body filter", () => {
       for (let n = random(24) + 1; n > 0; n--) html += parts[random(parts.length)];
       expectSameDocument(html);
       expectSameDocument(html, [random(5) + 1, random(3) + 1]);
+    }
+  });
+
+  test("matches the HTML parser on generated foreign content in any chunking", () => {
+    const parts = ["<svg>", "</svg>", "<math>", "</math>", "<foreignObject>", "</foreignObject>", "<desc>", "</desc>",
+      "<title>", "</title>", "<mi>", "</mi>", "<annotation-xml>", "<annotation-xml encoding='text/html'>",
+      "</annotation-xml>", "<mglyph>", "<g>", "</g>", "<div>", "</div>", "<span>", "</span>", "<p>", "</p>", "<b>",
+      "</b>", "<font color=x>", "<font>", "</font>", "<br>", "</br>", "<li>", "<table>", "<td>", "</td>", "<template>",
+      "</template>", "<style>", "</style>", "<textarea>", "</textarea>", "<![CDATA[", "]]>", "<!--", "-->", "/>",
+      "<script>", "</script>", "<p>VIS</p>", "x", " ", "<a>", "</a>", "<select>", "</select>", "<image>", "<img>",
+      "<em>", "</em>", "<details>", "</details>", "<h1>", "</h1>", "<hr>", "<xmp>", "</xmp>", "<plaintext>", "<noframes>",
+      "<frameset>", "<option>", "<input>", "<custom-element-aaaaa>", "</custom-element-aaaab>", "<noembed>", "</noembed>"];
+    let seed = 11;
+    const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let run = 0; run < 4000; run++) {
+      let html = "";
+      for (let n = random(30) + 1; n > 0; n--) html += parts[random(parts.length)];
+      expectSameDocument(html);
+      expectSameDocument(html, [random(7) + 1, random(3) + 1]);
     }
   });
 

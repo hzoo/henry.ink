@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, requestResource } from "@/api/archive/public-fetch";
 import { isPublicAddress, resolvePublicAddress, validateArchiveUrl } from "@/api/archive/url-validation";
+import { htmlScriptBodyFilter } from "@/api/archive/script-filter";
 
 const publicDns = async () => [{ address: "93.184.216.34", family: 4 }];
 function response(body: Buffer | string, headers: Record<string, string> = {}, status = 200): IncomingMessage {
@@ -150,6 +151,19 @@ describe("bounded public transport", () => {
     const unfiltered = await fetcher("x".repeat(100))("https://example.com", { ...filtered, maxBytes: 100, filter: () => undefined });
     expect(unfiltered.body.length).toBe(100);
     await expect(fetcher("x".repeat(100))("https://example.com", { ...filtered, filter: () => undefined })).rejects.toMatchObject({ status: 413 });
+  });
+
+  test("a filter applies only once the body passes maxBytes, from its first byte", async () => {
+    const html = `<p>a</p><script>${"x".repeat(40)}</script><p>b</p>`;
+    const chunked = (size: number) => createPublicFetcher(publicDns, async () => Object.assign(
+      Readable.from(Array.from({ length: Math.ceil(html.length / size) }, (_, i) => Buffer.from(html.slice(i * size, (i + 1) * size)))),
+      { headers: { "content-type": "text/html" }, statusCode: 200 }) as unknown as IncomingMessage);
+    const withFilter = (maxBytes: number) => ({ ...options, maxBytes, maxInputBytes: 1000, filter: htmlScriptBodyFilter });
+    expect((await chunked(7)("https://example.com", withFilter(html.length))).body.toString()).toBe(html);
+    let reported = 0;
+    const result = await chunked(7)("https://example.com", { ...withFilter(html.length - 1), onBytes(bytes) { reported += bytes; } });
+    expect(result.body.toString()).toBe("<p>a</p><script></script><p>b</p>");
+    expect(reported).toBeLessThan(html.length);
   });
 
   test("decodes content before returning it", async () => {
