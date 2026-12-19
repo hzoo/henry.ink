@@ -9,7 +9,8 @@ export interface ReadableArticle {
 }
 
 // Text mode lives in the app document, unlike the sandboxed Original iframe.
-// Use a semantic allowlist: no source CSS, custom elements, forms or namespaces.
+// Use a semantic allowlist: no source CSS, custom elements or forms, and from
+// SVG only static shapes and their presentation attributes.
 const tags = ['a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 'br',
   'caption', 'cite', 'code', 'dd', 'del', 'details', 'dfn', 'div', 'dl', 'dt', 'em',
   'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i',
@@ -17,26 +18,69 @@ const tags = ['a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 
   'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot',
   'th', 'thead', 'time', 'tr', 'u', 'ul', 'var', 'wbr'];
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const svgTags = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan'];
+const NUMBERS = /^[\d\s.,+eE%-]+$/;
+const KEYWORD = /^[a-z-]+$/i;
+const PAINT = /^(?:[a-z]+|#[\da-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d\s.,%+/-]+\))$/i;
+const svgAttributes: Record<string, RegExp> = {
+  viewbox: NUMBERS, width: NUMBERS, height: NUMBERS, x: NUMBERS, y: NUMBERS, x1: NUMBERS, y1: NUMBERS,
+  x2: NUMBERS, y2: NUMBERS, cx: NUMBERS, cy: NUMBERS, r: NUMBERS, rx: NUMBERS, ry: NUMBERS, dx: NUMBERS,
+  dy: NUMBERS, points: NUMBERS, opacity: NUMBERS, 'fill-opacity': NUMBERS, 'stroke-opacity': NUMBERS,
+  'stroke-width': NUMBERS, 'stroke-miterlimit': NUMBERS, 'stroke-dashoffset': NUMBERS,
+  'stroke-dasharray': /^(?:none|[\d\s.,+eE%-]+)$/, 'font-size': /^[\d.]+(?:px|em|%)?$/, 'font-weight': /^(?:\d+|[a-z]+)$/i,
+  d: /^[MmZzLlHhVvCcSsQqTtAa\d\s.,+eE-]+$/,
+  transform: /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d\s.,+eE-]+\)\s*)+$/,
+  fill: PAINT, stroke: PAINT, 'fill-rule': KEYWORD, 'stroke-linecap': KEYWORD, 'stroke-linejoin': KEYWORD,
+  'font-style': KEYWORD, 'text-anchor': KEYWORD, 'dominant-baseline': KEYWORD,
+  preserveaspectratio: /^[a-z]+(?:\s+[a-z]+)?$/i,
+  'font-family': /^[\w\s,'"-]+$/,
+};
+const CSS_VARIABLE = /^var\(\s*--[\w-]+\s*(?:,\s*(.+?)\s*)?\)$/i;
+
+// Source stylesheets never reach Text mode, so their custom properties are unset.
+function resolvedPaint(element: Element, name: string, value: string): string | undefined {
+  const variable = CSS_VARIABLE.exec(value);
+  if (!variable) return PAINT.test(value) ? value : undefined;
+  if (variable[1] && PAINT.test(variable[1])) return variable[1];
+  return name === 'fill' && element.localName !== 'text' && element.localName !== 'tspan' ? 'var(--ink-paper)' : 'currentColor';
+}
+
 function purifierFor(ownerDocument: Document) {
   const purifier = DOMPurify(ownerDocument.defaultView!);
-  purifier.addHook('uponSanitizeAttribute', (_node, attribute) => {
+  purifier.addHook('uponSanitizeAttribute', (node, attribute) => {
     if (attribute.attrName === 'id' || attribute.attrName === 'name') {
       attribute.attrValue = textAnchorId(attribute.attrValue);
     }
+    const pattern = Object.hasOwn(svgAttributes, attribute.attrName) ? svgAttributes[attribute.attrName] : undefined;
+    if (!pattern) {
+      if (node.namespaceURI === SVG_NAMESPACE && attribute.attrName !== 'id') attribute.keepAttr = false;
+      return;
+    }
+    const value = attribute.attrValue.trim();
+    const allowed = node.namespaceURI !== SVG_NAMESPACE ? undefined
+      : attribute.attrName === 'fill' || attribute.attrName === 'stroke' ? resolvedPaint(node, attribute.attrName, value)
+      : attribute.attrName === 'transform' && node.localName === 'svg' ? undefined
+      : pattern.test(value) ? value : undefined;
+    if (allowed === undefined) attribute.keepAttr = false;
+    else attribute.attrValue = allowed;
   });
   return purifier;
 }
 
 function sanitizeReadableDocument(html: string, ownerDocument: Document = document): Document {
   const clean = purifierFor(ownerDocument).sanitize(html, {
-    ALLOWED_TAGS: tags,
+    ALLOWED_TAGS: [...tags, ...svgTags],
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'lang', 'dir', 'datetime', 'colspan',
-      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name'],
+      'rowspan', 'scope', 'start', 'reversed', 'value', 'id', 'name', ...Object.keys(svgAttributes)],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   });
   const doc = ownerDocument.implementation.createHTMLDocument('');
   doc.body.innerHTML = clean;
+  for (const element of doc.body.querySelectorAll('svg *')) {
+    if (element.namespaceURI !== SVG_NAMESPACE || !svgTags.includes(element.localName)) element.remove();
+  }
   const targets = new Set<string>();
   for (const element of doc.body.querySelectorAll('[id], a[name]')) {
     for (const attr of ['id', 'name']) {
@@ -73,8 +117,9 @@ export async function extractReadableArticle(
   const doc = ownerDocument.implementation.createHTMLDocument(archive.title || '');
   // Sanitize before parsing into our detached document, not just after extraction.
   doc.body.innerHTML = purifierFor(ownerDocument).sanitize(archive.html, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: ['script', 'style', 'link', 'base', 'meta', 'iframe', 'object', 'embed', 'form', 'template', 'noscript'],
+    USE_PROFILES: { html: true, svg: true },
+    FORBID_TAGS: ['script', 'style', 'link', 'base', 'meta', 'iframe', 'object', 'embed', 'form', 'template', 'noscript',
+      'foreignObject', 'use', 'image', 'animate', 'animateTransform', 'animateMotion', 'set', 'feImage'],
     FORBID_ATTR: ['style', 'srcdoc', 'is'],
     ALLOW_DATA_ATTR: false,
   });
