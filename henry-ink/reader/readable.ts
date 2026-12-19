@@ -53,7 +53,10 @@ function purifierFor(ownerDocument: Document) {
       attribute.attrValue = textAnchorId(attribute.attrValue);
     }
     const pattern = Object.hasOwn(svgAttributes, attribute.attrName) ? svgAttributes[attribute.attrName] : undefined;
-    if (!pattern) return;
+    if (!pattern) {
+      if (node.namespaceURI === SVG_NAMESPACE && attribute.attrName !== 'id') attribute.keepAttr = false;
+      return;
+    }
     const value = attribute.attrValue.trim();
     const allowed = node.namespaceURI !== SVG_NAMESPACE ? undefined
       : attribute.attrName === 'fill' || attribute.attrName === 'stroke' ? resolvedPaint(node, attribute.attrName, value)

@@ -134,6 +134,7 @@ test('inline SVG illustrations keep static shapes and presentation attributes on
     + `<image href="https://tracker.test/x.png"/><a href="javascript:alert(1)"><circle r="1"/></a><animate attributeName="d"/>`
     + `<rect fill="u\\72l(https://beacon.test/x.svg#g)" stroke="u\\rl(https://beacon.test/y)" width="1" height="1"/>`
     + `<text fill="var(--fg)">a</text><text fill="var(--fg, #333)">b</text>`
+    + `<path id="shape" d="M2 2" href="https://tracker.test/p" src="https://tracker.test/s" title="t" name="n" lang="en"/>`
     + `<script>alert(1)</script></g></svg><svg transform="scale(20)" height="99999"><rect width="1" height="1"/></svg>`;
   const result = await extract(`<article><h1>Files</h1>${body}<figure><img src="a.png" width="900">${svg}</figure>${body}</article>`);
   const figure = result.html.match(/<figure>[\s\S]*?<\/figure>/)![0];
@@ -145,6 +146,7 @@ test('inline SVG illustrations keep static shapes and presentation attributes on
   expect(figure).toContain('<rect width="1" height="1">');
   expect(figure).toContain('<text fill="currentColor">a</text><text fill="#333">b</text>');
   expect(figure).toContain('<svg height="99999">');
+  expect(figure).toContain('<path id="henry-text-shape" d="M2 2">');
   for (const absent of ['onload', 'style', 'url(', 'beacon', '\\', 'scale(20)', 'use', 'foreignObject', 'inside', 'image', 'tracker', 'javascript:', 'animate', 'script', 'alert']) {
     expect(figure).not.toContain(absent);
   }
