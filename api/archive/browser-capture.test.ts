@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capturePage, createCaptureDownloader } from "@/api/archive/browser-capture";
+import { capturePage, createCaptureDownloader, MAX_CSS_BYTES, MAX_PAGE_BYTES } from "@/api/archive/browser-capture";
 import { flattenCapturedStylesheets } from "@/api/archive/captured-css";
 import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, type PublicFetcher, type PublicFetchOptions, type PublicResource } from "@/api/archive/public-fetch";
 import { chromium } from "playwright";
@@ -65,7 +65,7 @@ test("capture budget overflow aborts active downloads and rejects queued ones wi
 test("capture charges returned buffers from mock fetchers and keeps per-resource limits", async () => {
   for (const kind of ["document", "stylesheet"] as const) {
     const controller = new AbortController();
-    const download = createCaptureDownloader(async url => resource(url, 2 * 1024 * 1024 + 1), controller);
+    const download = createCaptureDownloader(async url => resource(url, (kind === "document" ? MAX_PAGE_BYTES : MAX_CSS_BYTES) + 1), controller);
     await expect(download("https://source.example/resource", kind)).rejects.toMatchObject({ status: 413, message: "Resource too large" });
     expect(controller.signal.aborted).toBe(true);
   }
@@ -78,7 +78,7 @@ test("capture charges returned buffers from mock fetchers and keeps per-resource
 test("capture charges initial HTML toward the shared total and does not double-charge chunks", async () => {
   const controller = new AbortController();
   const download = createCaptureDownloader(async (url, options) => {
-    const bytes = url.endsWith("overflow.css") ? 1 : 2 * 1024 * 1024;
+    const bytes = url.endsWith("overflow.css") ? 1 : (MAX_PAGE_BYTES + MAX_CSS_BYTES) / 2;
     options.onBytes!(bytes / 2);
     // Only half was reported: the returned buffer must charge the remainder.
     return resource(url, bytes);
@@ -407,4 +407,17 @@ test("capturePage reports whether executable scripts or interactive embeds were 
     body: Buffer.from("<!doctype html><html><body><canvas width='100' height='100'></canvas></body></html>"),
   }));
   expect(canvasPage.pageData.strippedScripts).toBe(true);
+});
+
+test("pages whose size is mostly inline script data still capture, with script tags kept", async () => {
+  const payload = `self.__next_f.push([1,"${"x".repeat(1024 * 1024)}"])`;
+  const html = `<!doctype html><title>Long</title><p>Article</p>${`<script>${payload}</script>`.repeat(6)}<p>End</p>`;
+  const serve = (body: string) => createPublicFetcher(async () => [{ address: "93.184.216.34", family: 4 }], async () =>
+    Object.assign(Readable.from([Buffer.from(body)]), { statusCode: 200, headers: { "content-type": "text/html" } }) as unknown as IncomingMessage);
+  const result = await capturePage("https://source.example/article", serve(html));
+  expect(result.fullHTMLContent.length).toBeLessThan(1024);
+  expect(result.fullHTMLContent).toContain("<script></script><p>End</p>");
+  expect(result.pageData.strippedScripts).toBe(true);
+  await expect(capturePage("https://source.example/article", serve(`<p>${"x".repeat(MAX_PAGE_BYTES)}</p>`))).rejects.toMatchObject({ status: 413 });
+  await expect(capturePage("https://source.example/article", serve(`<script>${"x".repeat(17 * 1024 * 1024)}</script>`))).rejects.toMatchObject({ status: 413 });
 });

@@ -25,8 +25,12 @@ export interface PublicFetchOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   accept?: string;
-  // Called with each decoded chunk before retention; throwing stops the read.
+  // Called with each retained chunk; throwing stops the read.
   onBytes?: (bytes: number) => void;
+  // Chooses a filter for the decoded body; maxBytes then bounds what it keeps
+  // and maxInputBytes bounds what it reads.
+  filter?: (contentType: string | undefined) => ((chunk: Buffer) => Buffer) | undefined;
+  maxInputBytes?: number;
 }
 
 export type PublicFetcher = (url: string, options: PublicFetchOptions) => Promise<PublicResource>;
@@ -57,9 +61,12 @@ function responseHeaders(response: IncomingMessage): Headers {
   return headers;
 }
 
-async function readBody(response: IncomingMessage, maxBytes: number, signal: AbortSignal, onBytes?: (bytes: number) => void): Promise<Buffer> {
+async function readBody(response: IncomingMessage, options: PublicFetchOptions, signal: AbortSignal): Promise<Buffer> {
+  const { maxBytes, onBytes } = options;
+  const filter = options.filter?.(response.headers["content-type"]);
+  const maxInputBytes = filter ? Math.max(maxBytes, options.maxInputBytes ?? maxBytes) : maxBytes;
   const length = Number(response.headers["content-length"]);
-  if (Number.isFinite(length) && length > maxBytes) {
+  if (Number.isFinite(length) && length > maxInputBytes) {
     response.destroy();
     throw new ArchiveFetchError("Resource too large", 413);
   }
@@ -75,10 +82,11 @@ async function readBody(response: IncomingMessage, maxBytes: number, signal: Abo
   const abort = () => { response.destroy(signal.reason); stream.destroy(signal.reason); };
   const chunks: Buffer[] = [];
   let decodedBytes = 0;
+  let keptBytes = 0;
   let wireBytes = 0;
   const limitWire = (chunk: Buffer) => {
     wireBytes += chunk.length;
-    if (wireBytes > maxBytes) {
+    if (wireBytes > maxInputBytes) {
       const error = new ArchiveFetchError("Resource too large", 413);
       response.destroy(error);
       stream.destroy(error);
@@ -91,14 +99,17 @@ async function readBody(response: IncomingMessage, maxBytes: number, signal: Abo
   try {
     if (signal.aborted) throw signal.reason;
     for await (const value of stream) {
-      const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
-      decodedBytes += chunk.length;
-      if (decodedBytes > maxBytes) throw new ArchiveFetchError("Resource too large", 413);
+      const decoded = Buffer.isBuffer(value) ? value : Buffer.from(value);
+      decodedBytes += decoded.length;
+      if (decodedBytes > maxInputBytes) throw new ArchiveFetchError("Resource too large", 413);
+      const chunk = filter ? filter(decoded) : decoded;
+      keptBytes += chunk.length;
+      if (keptBytes > maxBytes) throw new ArchiveFetchError("Resource too large", 413);
       onBytes?.(chunk.length);
       signal.throwIfAborted();
       chunks.push(chunk);
     }
-    return Buffer.concat(chunks, decodedBytes);
+    return Buffer.concat(chunks, keptBytes);
   } finally {
     signal.removeEventListener("abort", abort);
     response.removeListener("data", limitWire);
@@ -159,7 +170,7 @@ export function createPublicFetcher(
           current = new URL(location, url).href;
           continue;
         }
-        const body = await readBody(response, options.maxBytes, signal, options.onBytes);
+        const body = await readBody(response, options, signal);
         headers.delete("content-encoding");
         headers.delete("transfer-encoding");
         headers.set("content-length", String(body.length));

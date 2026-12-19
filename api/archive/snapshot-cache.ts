@@ -209,6 +209,7 @@ const CAPTURE_SEMANTIC_FILES = [
   "embedded-svg.ts",
   "html-dom.ts",
   "processor.ts",
+  "script-filter.ts",
   "srcset.ts",
 ] as const;
 
