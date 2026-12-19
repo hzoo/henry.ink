@@ -207,11 +207,12 @@ export async function capturePage(
 
   const capture = async () => {
     const initial = await download(url, "document");
+    if (initial.status === 404 || initial.status === 410) throw new ArchiveFetchError("Page not found", 404);
+    if (initial.status < 200 || initial.status >= 300) throw new ArchiveFetchError("Page upstream returned an error");
     const initialMime = initial.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     if (initialMime !== "text/html" && initialMime !== "application/xhtml+xml") {
       throw new ArchiveFetchError("URL did not return an HTML document", 415);
     }
-    if (initial.status < 200 || initial.status >= 300) throw new ArchiveFetchError("Page upstream returned an error");
     controller.signal.throwIfAborted();
 
     const decodedHtml = decodeHtmlBytes(initial.body, initial.headers.get("content-type"), initialMime);

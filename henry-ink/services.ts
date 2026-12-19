@@ -2,6 +2,7 @@ import { useSignalEffect } from "@preact/signals";
 import { useLocation } from "preact-iso";
 import { contentStateSignal, contentModeSignal, contentRevision, type ContentMode } from "@/henry-ink/signals";
 import { archiveCache } from "@/henry-ink/reader/archive-cache";
+import { ArchiveLoadError } from "@/henry-ink/reader/archive-request";
 import { currentUrl } from "@/src/lib/messaging";
 import { useEffect } from "preact/hooks";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
@@ -23,6 +24,7 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 			type: "error",
 			message: "Invalid URL provided for fetching. Please enter a valid domain (e.g., example.com).",
 			mode,
+			retryable: false,
 		};
 		return;
 	}
@@ -83,6 +85,7 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 			type: "error",
 			message: e instanceof Error ? e.message : "An unexpected error occurred while fetching content.",
 			mode,
+			retryable: !(e instanceof ArchiveLoadError) || e.retryable,
 		};
 	}
 }

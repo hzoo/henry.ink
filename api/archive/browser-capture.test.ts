@@ -149,6 +149,13 @@ test("capture forwards document validation failures", async () => {
   await expect(capturePage("https://source.example/file", fetcher)).rejects.toMatchObject({ status: 415 });
 });
 
+test("capture reports missing pages as not found, whatever their content type", async () => {
+  for (const [status, type, expected] of [[404, "text/plain", 404], [410, "text/html", 404], [500, "text/plain", 502]] as const) {
+    const fetcher: PublicFetcher = async url => ({ url, status, headers: new Headers({ "content-type": type }), body: Buffer.from("gone") });
+    await expect(capturePage("https://source.example/gone", fetcher)).rejects.toMatchObject({ status: expected });
+  }
+});
+
 function stylesheetFixture(sizes: number[]) {
   const cssPrefix = 'p{color:blue}/*';
   const sheets = sizes.map(bytes => Buffer.from(cssPrefix + 'x'.repeat(bytes - cssPrefix.length - 2) + '*/'));

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { requestArchive, retryDelay } from '@/henry-ink/reader/archive-request';
+import { ArchiveLoadError, requestArchive, retryDelay } from '@/henry-ink/reader/archive-request';
 
 const busy = () => new Response('private upstream details', { status: 429, headers: { 'Retry-After': '5' } });
 
@@ -54,4 +54,23 @@ test('parses delay and HTTP-date without retrying before the deadline', () => {
   expect(retryDelay('0')).toBe(1000);
   expect(retryDelay('60')).toBeNull();
   expect(retryDelay('Mon, 12 Oct 2026 16:00:05 GMT', Date.parse('2026-10-12T16:00:00Z'))).toBe(5000);
+});
+
+test('permanent failures say what happened and are not offered for retry', async () => {
+  const cases: Array<[number, string, boolean]> = [
+    [404, 'This page wasn’t found at its source.', false],
+    [413, 'This page is too large to show here.', false],
+    [415, 'This link isn’t a web page.', false],
+    [504, 'The site took too long to respond.', true],
+    [502, 'The page could not be loaded (502).', true],
+  ];
+  for (const [status, message, retryable] of cases) {
+    let calls = 0;
+    const failure = requestArchive('https://api.example.test/archive', new AbortController().signal, () => {}, {
+      fetch: async () => { calls++; return new Response('', { status }); }, wait: async () => {},
+    });
+    await expect(failure).rejects.toMatchObject({ message, retryable });
+    await expect(failure).rejects.toBeInstanceOf(ArchiveLoadError);
+    expect(calls).toBe(1);
+  }
 });
