@@ -25,10 +25,10 @@ export interface PublicFetchOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   accept?: string;
-  // Called with each retained chunk; throwing stops the read.
+  // Called as the retained body grows; throwing stops the read.
   onBytes?: (bytes: number) => void;
-  // Chooses a filter for the decoded body; maxBytes then bounds what it keeps
-  // and maxInputBytes bounds what it reads.
+  // Chooses a filter for a decoded body larger than maxBytes; maxBytes then
+  // bounds what it keeps and maxInputBytes bounds what it reads.
   filter?: (contentType: string | undefined) => ((chunk: Buffer) => Buffer) | undefined;
   maxInputBytes?: number;
 }
@@ -80,9 +80,11 @@ async function readBody(response: IncomingMessage, options: PublicFetchOptions, 
   }
   const stream = decoder ? response.pipe(decoder) : response;
   const abort = () => { response.destroy(signal.reason); stream.destroy(signal.reason); };
-  const chunks: Buffer[] = [];
+  let chunks: Buffer[] = [];
   let decodedBytes = 0;
   let keptBytes = 0;
+  let reportedBytes = 0;
+  let filtering = false;
   let wireBytes = 0;
   const limitWire = (chunk: Buffer) => {
     wireBytes += chunk.length;
@@ -102,12 +104,19 @@ async function readBody(response: IncomingMessage, options: PublicFetchOptions, 
       const decoded = Buffer.isBuffer(value) ? value : Buffer.from(value);
       decodedBytes += decoded.length;
       if (decodedBytes > maxInputBytes) throw new ArchiveFetchError("Resource too large", 413);
-      const chunk = filter ? filter(decoded) : decoded;
-      keptBytes += chunk.length;
+      chunks.push(filtering ? filter!(decoded) : decoded);
+      keptBytes += chunks.at(-1)!.length;
+      if (filter && !filtering && keptBytes > maxBytes) {
+        chunks = chunks.map(filter);
+        keptBytes = chunks.reduce((total, chunk) => total + chunk.length, 0);
+        filtering = true;
+      }
       if (keptBytes > maxBytes) throw new ArchiveFetchError("Resource too large", 413);
-      onBytes?.(chunk.length);
+      if (keptBytes > reportedBytes) {
+        onBytes?.(keptBytes - reportedBytes);
+        reportedBytes = keptBytes;
+      }
       signal.throwIfAborted();
-      chunks.push(chunk);
     }
     return Buffer.concat(chunks, keptBytes);
   } finally {
