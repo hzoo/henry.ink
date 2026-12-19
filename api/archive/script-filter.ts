@@ -40,8 +40,26 @@ const LT = 0x3c, GT = 0x3e, SLASH = 0x2f, BANG = 0x21, DASH = 0x2d, EQUALS = 0x3
 const RAW_TEXT = new Set(["style", "xmp", "iframe", "noembed", "noframes", "textarea", "title"]);
 const SCRIPT = "script";
 const CDATA_OPEN = "[CDATA[";
-const FOREIGN = new Set(["svg", "math"]);
 const MAX_NAME = 16;
+const MAX_DEPTH = 512;
+const VOID = new Set(["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "image", "img", "input",
+  "keygen", "link", "meta", "param", "source", "track", "wbr"]);
+const EXITS_FOREIGN = new Set(["b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em",
+  "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol",
+  "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var"]);
+const CLOSES_P = new Set(["address", "article", "aside", "blockquote", "center", "details", "dialog", "dir", "div", "dl",
+  "fieldset", "figcaption", "figure", "footer", "header", "hgroup", "main", "menu", "nav", "ol", "p", "search", "section",
+  "summary", "ul", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "listing", "form", "plaintext", "table", "hr", "xmp"]);
+const TABLE = new Set(["caption", "col", "colgroup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "template"]);
+const UNTRACKED = new Set([...TABLE, "select", "frameset", "body", "html", "head", "form", "option", "optgroup", "rb",
+  "rp", "rt", "rtc", "li", "dd", "dt", "a", "nobr", "button", "h1", "h2", "h3", "h4", "h5", "h6"]);
+const MATHML_TEXT = new Set(["mi", "mo", "mn", "ms", "mtext"]);
+const SVG_HTML = new Set(["foreignobject", "desc", "title"]);
+const FONT_EXIT = new Set(["color", "face", "size"]);
+
+const enum Ns { Html, Svg, Math }
+const enum Point { None, Html, Text }
+type Frame = { ns: Ns; name: string; point: Point };
 const END_SCRIPT = Buffer.from("</script");
 
 const isSpace = (byte: number) => byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d;
@@ -64,9 +82,20 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
   let rawMatch = -1;
   let buffer = "";
   let dashes = 0;
-  let foreign = 0;
   let selfClosing = false;
+  let rawEnd = false;
   let attributeName = false;
+  let attribute = "";
+  let inAttributeName = false;
+  let fontExit = false;
+  let encodingSeen = false;
+  let encodingPending = false;
+  let encoding: string | undefined;
+  let capture = false;
+  let unsure = false;
+  let longName = false;
+  let inSelect = false;
+  const open: Frame[] = [];
   let match = 0;
 
   return chunk => {
@@ -96,6 +125,8 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           break;
         }
         case State.TagOpen:
+          if (isAlpha(byte)) startTag();
+          longName = false;
           if (endTag) {
             if (isAlpha(byte)) { name = lower(byte); state = State.TagName; }
             else { endTag = false; state = byte === GT ? State.Data : State.Bogus; if (byte !== GT) i--; }
@@ -109,29 +140,43 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           if (isSpace(byte) || byte === SLASH) { state = State.Attrs; attributeName = false; selfClosing = byte === SLASH; }
           else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
           else if (name.length < MAX_NAME) name += lower(byte);
+          else longName = true;
           break;
         case State.Attrs:
-          if (byte === GT) { if (closeTag()) enterScript(i); break; }
+          if (byte === GT) { endAttributeName(); if (closeTag()) enterScript(i); break; }
           selfClosing = byte === SLASH;
-          if (byte === EQUALS && attributeName) state = State.AfterEquals;
-          else if (byte === SLASH) attributeName = false;
-          else if (!isSpace(byte)) attributeName = true;
+          if (byte === EQUALS && attributeName) {
+            endAttributeName();
+            capture = encodingPending;
+            encodingPending = false;
+            if (capture) encoding = "";
+            state = State.AfterEquals;
+          } else if (byte === SLASH || isSpace(byte)) {
+            endAttributeName();
+            if (byte === SLASH) attributeName = false;
+          } else {
+            if (!inAttributeName) { encodingPending = false; attribute = ""; inAttributeName = true; }
+            if (attribute.length < MAX_NAME) attribute += lower(byte);
+            attributeName = true;
+          }
           break;
         case State.AfterEquals:
           if (byte === 0x22 || byte === 0x27) { quote = byte; state = State.Quoted; }
-          else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
-          else if (!isSpace(byte)) state = State.Unquoted;
+          else if (byte === GT) { selfClosing = false; capture = false; if (closeTag()) enterScript(i); }
+          else if (!isSpace(byte)) { state = State.Unquoted; captureValue(byte); }
           break;
         case State.Quoted:
-          if (byte === quote) { state = State.Attrs; attributeName = false; selfClosing = false; }
+          if (byte === quote) { state = State.Attrs; attributeName = false; selfClosing = false; capture = false; }
+          else captureValue(byte);
           break;
         case State.Unquoted:
-          if (isSpace(byte)) { state = State.Attrs; attributeName = false; selfClosing = false; }
-          else if (byte === GT) { selfClosing = false; if (closeTag()) enterScript(i); }
+          if (isSpace(byte)) { state = State.Attrs; attributeName = false; selfClosing = false; capture = false; }
+          else if (byte === GT) { selfClosing = false; capture = false; if (closeTag()) enterScript(i); }
+          else captureValue(byte);
           break;
         case State.MarkupDeclaration:
           if (byte === DASH) state = State.CommentOpen;
-          else if (foreign && byte === 0x5b) { match = 1; state = State.CdataOpen; }
+          else if (inForeignNode() && byte === 0x5b) { match = 1; state = State.CdataOpen; }
           else { state = State.Bogus; i--; }
           break;
         case State.CdataOpen:
@@ -178,6 +223,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           } else if (ends(byte)) {
             name = rawName;
             endTag = true;
+            rawEnd = true;
             state = State.TagName;
             rawMatch = -1;
             i--;
@@ -265,20 +311,131 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
     return kept.length === 1 ? kept[0] : Buffer.concat(kept);
   };
 
+  function startTag() {
+    attribute = "";
+    inAttributeName = false;
+    fontExit = false;
+    encodingSeen = false;
+    encodingPending = false;
+    encoding = undefined;
+    capture = false;
+  }
+
+  function endAttributeName() {
+    if (!inAttributeName) return;
+    inAttributeName = false;
+    if (FONT_EXIT.has(attribute)) fontExit = true;
+    if (attribute === "encoding" && !encodingSeen) { encodingSeen = true; encodingPending = true; encoding = ""; }
+  }
+
+  function captureValue(byte: number) {
+    if (capture && encoding!.length < 32) encoding += lower(byte);
+  }
+
   function closeTag(): boolean {
     const wasEnd = endTag;
     endTag = false;
     state = State.Data;
-    if (FOREIGN.has(name)) {
-      if (wasEnd) foreign = Math.max(0, foreign - 1);
-      else if (!selfClosing) foreign++;
+    if (longName && open.length) unsure = true;
+    if (rawEnd) { rawEnd = false; return false; }
+    if (inSelect) return selectToken(wasEnd);
+    if (wasEnd) { endTagToken(); return false; }
+    return startTagToken();
+  }
+
+  function inForeignNode(): boolean {
+    const top = open.at(-1);
+    return !!top && top.ns !== Ns.Html && top.point === Point.None;
+  }
+
+  function push(frame: Frame) {
+    if (open.length >= MAX_DEPTH) unsure = true;
+    else open.push(frame);
+  }
+
+  function popToHtmlOrIntegrationPoint() {
+    while (inForeignNode()) open.pop();
+  }
+
+  function startTagToken(): boolean {
+    const top = open.at(-1);
+    const foreign = top && top.ns !== Ns.Html && (
+      top.point === Point.Text ? name === "mglyph" || name === "malignmark"
+      : top.point === Point.None && !(name === "svg" && top.name === "annotation-xml"));
+    if (foreign) {
+      if (!EXITS_FOREIGN.has(name) && !(name === "font" && fontExit)) {
+        if (!selfClosing) push(foreignFrame(top.ns));
+        return false;
+      }
+      popToHtmlOrIntegrationPoint();
+    }
+    if (name === "svg" || name === "math") {
+      if (!selfClosing) push({ ns: name === "svg" ? Ns.Svg : Ns.Math, name, point: Point.None });
       return false;
     }
-    if (wasEnd || foreign) return false;
-    if (name === SCRIPT) return !selfClosing;
+    if (name === "frameset") unsure = true;
+    if (open.length) {
+      if (UNTRACKED.has(name) || (CLOSES_P.has(name) && zoneHas("p"))) unsure = true;
+      else if (name !== SCRIPT && name !== "plaintext" && !RAW_TEXT.has(name) && !VOID.has(name)) {
+        push({ ns: Ns.Html, name, point: Point.None });
+      }
+    } else if (name === "select") inSelect = true;
+    if (name === SCRIPT) return !unsure;
     if (name === "plaintext") state = State.Plaintext;
     else if (RAW_TEXT.has(name)) { rawName = name; rawMatch = -1; state = State.RawText; }
     return false;
+  }
+
+  function selectToken(wasEnd: boolean): boolean {
+    if (TABLE.has(name)) unsure = true;
+    if (wasEnd) {
+      if (name === "select") inSelect = false;
+      return false;
+    }
+    if (name === "select") { inSelect = false; return false; }
+    if (name === "input" || name === "keygen" || name === "textarea") { inSelect = false; return startTagToken(); }
+    return name === SCRIPT && !unsure;
+  }
+
+  function foreignFrame(ns: Ns): Frame {
+    const point = ns === Ns.Svg ? (SVG_HTML.has(name) ? Point.Html : Point.None)
+      : MATHML_TEXT.has(name) ? Point.Text
+      : name === "annotation-xml" && (encoding === "text/html" || encoding === "application/xhtml+xml") ? Point.Html
+      : Point.None;
+    return { ns, name, point };
+  }
+
+  function zoneHas(tag: string): boolean {
+    for (let i = open.length - 1; i >= 0 && open[i].ns === Ns.Html; i--) if (open[i].name === tag) return true;
+    return false;
+  }
+
+  function endTagToken() {
+    const top = open.at(-1);
+    if (!top) return;
+    if (TABLE.has(name)) { unsure = true; return; }
+    if (top.ns === Ns.Html) return htmlEndTag();
+    if (name === "p" || name === "br") { popToHtmlOrIntegrationPoint(); return htmlEndTag(); }
+    for (let i = open.length - 1; i >= 0; i--) {
+      if (open[i].ns === Ns.Html) return htmlEndTag();
+      if (open[i].name === name) { open.length = i; return; }
+    }
+    unsure = true;
+  }
+
+  function htmlEndTag() {
+    for (let i = open.length - 1; i >= 0; i--) {
+      const frame = open[i];
+      if (frame.ns === Ns.Html) {
+        if (frame.name === name) open.length = i;
+        else {
+          for (let j = i - 1; j >= 0 && open[j].ns === Ns.Html; j--) if (open[j].name === name) unsure = true;
+        }
+        return;
+      }
+      if (frame.point !== Point.None) return;
+    }
+    if (open.length) unsure = true;
   }
 }
 
