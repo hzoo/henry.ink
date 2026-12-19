@@ -83,6 +83,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
   let buffer = "";
   let dashes = 0;
   let selfClosing = false;
+  let rawEnd = false;
   let attributeName = false;
   let attribute = "";
   let inAttributeName = false;
@@ -222,6 +223,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
           } else if (ends(byte)) {
             name = rawName;
             endTag = true;
+            rawEnd = true;
             state = State.TagName;
             rawMatch = -1;
             i--;
@@ -335,6 +337,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
     endTag = false;
     state = State.Data;
     if (longName && open.length) unsure = true;
+    if (rawEnd) { rawEnd = false; return false; }
     if (inSelect) return selectToken(wasEnd);
     if (wasEnd) { endTagToken(); return false; }
     return startTagToken();
@@ -377,7 +380,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
         push({ ns: Ns.Html, name, point: Point.None });
       }
     } else if (name === "select") inSelect = true;
-    if (name === SCRIPT) return !selfClosing && !unsure;
+    if (name === SCRIPT) return !unsure;
     if (name === "plaintext") state = State.Plaintext;
     else if (RAW_TEXT.has(name)) { rawName = name; rawMatch = -1; state = State.RawText; }
     return false;
@@ -391,7 +394,7 @@ export function createScriptBodyFilter(): (chunk: Uint8Array) => Buffer {
     }
     if (name === "select") { inSelect = false; return false; }
     if (name === "input" || name === "keygen" || name === "textarea") { inSelect = false; return startTagToken(); }
-    return name === SCRIPT && !selfClosing && !unsure;
+    return name === SCRIPT && !unsure;
   }
 
   function foreignFrame(ns: Ns): Frame {

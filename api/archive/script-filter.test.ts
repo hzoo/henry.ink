@@ -99,6 +99,8 @@ describe("script body filter", () => {
     `<select><noembed><textarea></noembed><script><p>VIS</p></script>`,
     `<frameset><textarea><noframes></textarea><script><p>VIS</p></script>`,
     `<select><option><script>s</script></select><p>after</p><script>s</script>`,
+    `<script src=a.js /><select></script><plaintext><script>visible text`,
+    `<svg><title><title></title><plaintext></svg><script><p>VIS</p></script>`,
   ])("matches the HTML parser: %s", html => {
     expectSameDocument(html);
     expectSameDocument(html, [1]);
@@ -111,7 +113,7 @@ describe("script body filter", () => {
       "</style>", "<", "/", ">", "!", "-", "x", "<div class=\"", "<!DOCTYPE html>", "</", "<noscript>", "&lt;", "script",
       "<svg>", "</svg>", "<math>", "</math>", "/>", "<![CDATA[", "]]>", "<a ==", "<foreignObject>"];
     let seed = 7;
-    const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const random = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % n;
     for (let run = 0; run < 3000; run++) {
       let html = "";
       for (let n = random(24) + 1; n > 0; n--) html += parts[random(parts.length)];
@@ -126,11 +128,11 @@ describe("script body filter", () => {
       "</annotation-xml>", "<mglyph>", "<g>", "</g>", "<div>", "</div>", "<span>", "</span>", "<p>", "</p>", "<b>",
       "</b>", "<font color=x>", "<font>", "</font>", "<br>", "</br>", "<li>", "<table>", "<td>", "</td>", "<template>",
       "</template>", "<style>", "</style>", "<textarea>", "</textarea>", "<![CDATA[", "]]>", "<!--", "-->", "/>",
-      "<script>", "</script>", "<p>VIS</p>", "x", " ", "<a>", "</a>", "<select>", "</select>", "<image>", "<img>",
+      "<script>", "<script/>", "<script src=a.js />", "</script>", "<p>VIS</p>", "x", " ", "<a>", "</a>", "<select>", "</select>", "<image>", "<img>",
       "<em>", "</em>", "<details>", "</details>", "<h1>", "</h1>", "<hr>", "<xmp>", "</xmp>", "<plaintext>", "<noframes>",
       "<frameset>", "<option>", "<input>", "<custom-element-aaaaa>", "</custom-element-aaaab>", "<noembed>", "</noembed>"];
     let seed = 11;
-    const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const random = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % n;
     for (let run = 0; run < 4000; run++) {
       let html = "";
       for (let n = random(30) + 1; n > 0; n--) html += parts[random(parts.length)];
