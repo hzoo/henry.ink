@@ -32,8 +32,11 @@ export function rewriteSrcset(input: string, rewriteUrl: RewriteUrl): string {
     let url = input.slice(start, position);
     if (!url) break;
     const descriptors: string[] = [];
-    if (url.endsWith(",")) url = url.replace(/,+$/, "");
-    else {
+    if (url.endsWith(",")) {
+      let end = url.length;
+      while (url[end - 1] === ",") end--;
+      url = url.slice(0, end);
+    } else {
       let descriptor = "";
       let inParens = false;
       while (position < input.length) {

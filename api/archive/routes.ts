@@ -1,4 +1,5 @@
-import { createArchive, type ArchiveResponse } from "@/api/archive/processor";
+import type { ArchiveResponse } from "@/api/archive/processor";
+import { createArchive } from "@/api/archive/service";
 import { getCorsHeaders } from "@/api/cors";
 import { validateArchiveUrl } from "@/api/archive/url-validation";
 import { clientIp, RateLimiter } from "@/api/rate-limit";
@@ -9,7 +10,8 @@ import { assetKey, isSignedAsset } from "@/api/archive/asset-signature";
 
 const archiveReadLimiter = new RateLimiter(30, 5);
 const archiveCaptureLimiter = new RateLimiter(6, 0.5);
-const assetLimiter = new RateLimiter(120, 25);
+const assetLimiter = new RateLimiter(600, 50);
+const MAX_CAPTURES_PER_CLIENT = 2;
 
 export type { ArchiveResponse };
 
@@ -23,11 +25,13 @@ function errorResponse(error: unknown, cors: Record<string, string>, retryAfter 
 
 
 export function createArchiveHandler(service: typeof createArchive = createArchive) {
+  const capturing = new Map<string, number>();
   return async (req: Request): Promise<Response> => {
     const cors = getCorsHeaders(req.headers.get("Origin") || "");
     if (req.signal.aborted) return errorResponse(new ArchiveFetchError('Archive request cancelled', 499), cors);
     const ip = clientIp(req);
     if (!archiveReadLimiter.consume(ip)) return errorResponse(new ArchiveFetchError("Too many requests", 429), cors, 1);
+    let admitted = false;
     try {
       const requestUrl = new URL(req.url);
       const url = requestUrl.searchParams.get("url");
@@ -35,8 +39,11 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
       const error = validateArchiveUrl(url);
       if (error) return errorResponse(new ArchiveFetchError(error, 403), cors);
       const archive = await service(url, () => {
-        if (!archiveCaptureLimiter.consume(ip)) throw new ArchiveFetchError('Too many captures', 429);
-      });
+        const active = capturing.get(ip) ?? 0;
+        if (active >= MAX_CAPTURES_PER_CLIENT || !archiveCaptureLimiter.consume(ip)) throw new ArchiveFetchError('Too many captures', 429);
+        capturing.set(ip, active + 1);
+        admitted = true;
+      }, req.signal);
       const parsedTarget = new URL(url);
       const headers: Record<string, string> = {
         ...cors,
@@ -50,6 +57,13 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
       };
       return Response.json(archive, { headers });
     } catch (error) { return errorResponse(error, cors, 2); }
+    finally {
+      if (admitted) {
+        const active = capturing.get(ip)! - 1;
+        if (active) capturing.set(ip, active);
+        else capturing.delete(ip);
+      }
+    }
   };
 }
 
@@ -95,7 +109,7 @@ interface DeliveredAsset {
 
 export function createAssetProxyHandler(
   fetcher: PublicFetcher = fetchPublicResource,
-  { now = Date.now, concurrency = 16, maxPending = 64 }: { now?: () => number; concurrency?: number; maxPending?: number } = {},
+  { now = Date.now, concurrency = 16, maxPending = 512 }: { now?: () => number; concurrency?: number; maxPending?: number } = {},
 ) {
   const cache = new SnapshotCache<DeliveredAsset>({
     maxEntries: 128, maxBytes: 32 * 1024 * 1024, ttlMs: ASSET_CACHE_TTL,
@@ -103,11 +117,9 @@ export function createAssetProxyHandler(
     size: value => value.body.length + Buffer.byteLength(value.contentType),
     shouldCache: value => value.cacheable,
   });
-  const pending = new Map<string, { readers: number; promise: Promise<DeliveredAsset> }>();
   return async (req: Request): Promise<Response> => {
     const cors = getCorsHeaders(req.headers.get("Origin") || "");
-    const cancelled = () => new ArchiveFetchError("Asset request cancelled", 499);
-    if (req.signal.aborted) return errorResponse(cancelled(), cors);
+    if (req.signal.aborted) return errorResponse(new ArchiveFetchError("Asset request cancelled", 499), cors);
     if (!assetLimiter.consume(clientIp(req))) return errorResponse(new ArchiveFetchError("Too many requests", 429), cors);
     try {
       const input = new URL(req.url).searchParams.get("url");
@@ -120,33 +132,13 @@ export function createAssetProxyHandler(
       if (!isSignedAsset(key, new URL(req.url).searchParams.get("sig"))) {
         throw new ArchiveFetchError("Asset address was not issued by this service", 403);
       }
-      let job = pending.get(key);
-      if (!job) {
-        const shared = { readers: 1 };
-        const promise = cache.getOrCreate(key, async () => {
-          // Orphaned queued work must not contact the origin. Active work remains
-          // shared and bounded by the fetcher's deadline, even if one reader leaves.
-          if (!shared.readers) throw cancelled();
-          const resource = await fetcher(key, { maxBytes: MAX_ASSET_BYTES, timeoutMs: 5000, accept: "image/*,font/*,application/octet-stream;q=0.8" });
-          if (resource.status !== 200) throw new ArchiveFetchError("Asset upstream returned an error", 502);
-          const contentType = validateAsset(resource);
-          const completedAt = now();
-          return { body: resource.body, contentType, cacheable: canCacheAsset(resource.headers, completedAt), expiresAt: completedAt + ASSET_CACHE_TTL };
-        });
-        job = Object.assign(shared, { promise });
-        pending.set(key, job);
-        void job.promise.finally(() => { pending.delete(key); }).catch(() => {});
-      } else job.readers++;
-      let asset: DeliveredAsset;
-      try {
-        asset = await new Promise<DeliveredAsset>((resolve, reject) => {
-          const abort = () => reject(cancelled());
-          if (req.signal.aborted) return abort();
-          req.signal.addEventListener("abort", abort, { once: true });
-          job.promise.then(resolve, reject).finally(() => req.signal.removeEventListener("abort", abort));
-        });
-      } finally { job.readers--; }
-      if (req.signal.aborted) throw cancelled();
+      const asset = await cache.getOrCreate(key, async () => {
+        const resource = await fetcher(key, { maxBytes: MAX_ASSET_BYTES, timeoutMs: 5000, accept: "image/*,font/*,application/octet-stream;q=0.8" });
+        if (resource.status !== 200) throw new ArchiveFetchError("Asset upstream returned an error", 502);
+        const contentType = validateAsset(resource);
+        const completedAt = now();
+        return { body: resource.body, contentType, cacheable: canCacheAsset(resource.headers, completedAt), expiresAt: completedAt + ASSET_CACHE_TTL };
+      }, undefined, req.signal);
       const maxAge = Math.max(0, Math.min(ASSET_CACHE_TTL / 1000, Math.floor((asset.expiresAt - now()) / 1000)));
       return new Response(new Uint8Array(asset.body.buffer as ArrayBuffer, asset.body.byteOffset, asset.body.byteLength), {
         headers: {

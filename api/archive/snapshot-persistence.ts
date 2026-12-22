@@ -28,10 +28,13 @@ function validTimes(entry: Omit<PersistedSnapshot, "value">): boolean {
     && entry.freshUntil <= entry.expires && entry.retryAt >= 0;
 }
 
-/** Best-effort, synchronous storage. Database failures disable persistence, not capture. */
+const REOPEN_AFTER_MS = 60_000;
+
+/** Best-effort, synchronous storage. Database failures pause persistence, not capture. */
 export class SnapshotPersistence {
   private db?: Database;
-  private disabled = false;
+  private closed = false;
+  private retryAt = 0;
   private lastPrunedAt = -Infinity;
 
   constructor(private options: SnapshotPersistenceOptions) {
@@ -42,7 +45,7 @@ export class SnapshotPersistence {
   }
 
   private withDatabase<T>(action: (db: Database) => T): T | undefined {
-    if (this.disabled) return;
+    if (this.closed || Date.now() < this.retryAt) return;
     try {
       if (!this.db) {
         this.db = new Database(this.options.path, { create: true });
@@ -50,7 +53,6 @@ export class SnapshotPersistence {
           PRAGMA busy_timeout = 50;
           PRAGMA journal_mode = WAL;
           PRAGMA synchronous = NORMAL;
-          PRAGMA auto_vacuum = INCREMENTAL;
           CREATE TABLE IF NOT EXISTS snapshots_v1 (
             key TEXT PRIMARY KEY,
             payload TEXT NOT NULL,
@@ -65,13 +67,19 @@ export class SnapshotPersistence {
         `);
       }
       return action(this.db);
-    } catch {
-      this.close();
+    } catch (error) {
+      console.error("Snapshot storage failed; retrying in a minute:", error);
+      this.retryAt = Date.now() + REOPEN_AFTER_MS;
+      this.release();
     }
   }
 
   close(): void {
-    this.disabled = true;
+    this.closed = true;
+    this.release();
+  }
+
+  private release(): void {
     try { this.db?.close(); } catch { /* Best effort after an I/O failure. */ }
     this.db = undefined;
   }

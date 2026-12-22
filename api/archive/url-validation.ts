@@ -42,6 +42,10 @@ export function validateArchiveUrl(url: string): string | null {
   return null;
 }
 
+export class AddressError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 export type ResolveAddresses = (hostname: string) => Promise<LookupAddress[]>;
 export const resolveAddresses: ResolveAddresses = hostname => lookup(hostname, { all: true, verbatim: true });
 
@@ -49,9 +53,14 @@ export async function resolvePublicAddress(
   hostname: string,
   resolve: ResolveAddresses = resolveAddresses,
 ): Promise<LookupAddress> {
-  const addresses = await resolve(hostname);
+  let addresses: LookupAddress[];
+  try { addresses = await resolve(hostname); }
+  catch (error) {
+    const missing = ["ENOTFOUND", "ENODATA"].includes((error as NodeJS.ErrnoException).code ?? "");
+    throw new AddressError(missing ? "Site address was not found" : "Site address lookup failed", missing ? 404 : 502);
+  }
   if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
-    throw new Error("Destination does not resolve exclusively to public addresses");
+    throw new AddressError("Destination does not resolve exclusively to public addresses", 403);
   }
   return addresses.find(address => address.family === 4) || addresses[0];
 }

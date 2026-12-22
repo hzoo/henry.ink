@@ -82,6 +82,16 @@ describe("archive processing", () => {
     expect(result.html).toContain(`srcset="${proxied('https://example.com/wide.jpg')} 900w"`);
     expect(result.html).not.toMatch(/\ssrc="javascript:/);
   });
+  test("shows the real picture when a lazy image ships a placeholder", async () => {
+    const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    const service = createArchiveService(async () => ({ ...fixture,
+      fullHTMLContent: `<img src="${gif}" data-src="/a.jpg"><img src="/img/blank.gif" data-lazy-src="/b.jpg"><img src="${gif}"><img src="/unblanketed.jpg" data-src="/no.jpg"><picture><source srcset="${gif}" data-srcset="/c.jpg 2x"></picture>`,
+    }));
+    const { html } = await service("https://example.com/article");
+    for (const path of ["a.jpg", "b.jpg", "c.jpg", "unblanketed.jpg"]) expect(html).toContain(proxied(`https://example.com/${path}`));
+    expect(html.split(gif)).toHaveLength(2);
+    expect(html).not.toContain(proxied("https://example.com/no.jpg"));
+  });
   test("retains article text nested in legacy forms without submission controls", async () => {
     const service = createArchiveService(async () => ({
       ...fixture,

@@ -73,6 +73,29 @@ describe("snapshot cache", () => {
     expect(unauthorizedCaptures).toBe(0);
   });
 
+  test('abandoned queued work frees its place at once, and is kept while anyone still waits', async () => {
+    const subject = cache({ concurrency: 1, maxPending: 3 });
+    const blocked = deferred<string>();
+    const busy = subject.getOrCreate('busy', () => blocked.promise);
+    const ran: string[] = [];
+    const queue = (key: string, signal: AbortSignal) => subject.getOrCreate(key, async () => { ran.push(key); return key; }, undefined, signal);
+    const [left, stayed, both] = [new AbortController(), new AbortController(), new AbortController()];
+    const abandoned = queue('abandoned', left.signal).catch(error => error.status);
+    const sharedLeaver = queue('shared', both.signal).catch(error => error.status);
+    const sharedReader = queue('shared', stayed.signal);
+    left.abort();
+    both.abort();
+    expect(await abandoned).toBe(499);
+    expect(await sharedLeaver).toBe(499);
+    const next = queue('next', stayed.signal);
+    blocked.resolve('done');
+    expect(await busy).toBe('done');
+    expect(await sharedReader).toBe('shared');
+    expect(await next).toBe('next');
+    expect(ran).toEqual(['shared', 'next']);
+    expect(await subject.getOrCreate('abandoned', async () => 'again')).toBe('again');
+  });
+
   test('hits and coalesced readers do not require a capture admission', async () => {
     const subject = cache();
     const blocked = deferred<string>();
