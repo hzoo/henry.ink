@@ -1,4 +1,3 @@
-import { rewriteAssetUrlsInCSS } from "@/api/archive/processor";
 import type { CaptureReply, CaptureRequest } from "@/api/archive/capture-pool";
 
 const reply = (message: CaptureReply) => { process.send!(message); };
@@ -6,7 +5,7 @@ const reply = (message: CaptureReply) => { process.send!(message); };
 process.on("disconnect", () => process.exit());
 process.on("message", ({ url }: CaptureRequest) => {
   const { pathname } = new URL(url);
-  if (pathname === "/crash") rewriteAssetUrlsInCSS("a{".repeat(200_000), url, "https://api.henry.ink");
+  if (pathname === "/crash") process.exit(1);
   if (pathname === "/hang") for (;;);
   if (pathname === "/memory") process.kill(process.pid, "SIGKILL");
   if (pathname === "/refused") return reply({ type: "failed", message: "Page not found", status: 404, rss: 1 });

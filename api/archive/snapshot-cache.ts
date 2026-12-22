@@ -252,6 +252,7 @@ export class SnapshotCache<T> {
 const CAPTURE_SEMANTIC_FILES = [
   "browser-capture.ts",
   "captured-css.ts",
+  "css-parser.ts",
   "embedded-svg.ts",
   "html-dom.ts",
   "processor.ts",

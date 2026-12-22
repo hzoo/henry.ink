@@ -6,7 +6,7 @@ const pool = new CapturePool({ command, timeoutMs: 5_000 });
 const pid = async (path: string) => (await pool.run(`https://example.com${path}`)).title;
 afterAll(() => pool.close());
 
-test("a page that crashes the CSS parser fails alone and the next page still works", async () => {
+test("a page that ends its process fails alone and the next page still works", async () => {
   await pool.warm();
   const first = await pid("/page");
   expect(await pid("/page")).toBe(first);

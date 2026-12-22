@@ -92,6 +92,16 @@ describe("archive processing", () => {
     expect(html.split(gif)).toHaveLength(2);
     expect(html).not.toContain(proxied("https://example.com/no.jpg"));
   });
+  test("a stylesheet nested deeply enough to overflow the parser is dropped, not the article", async () => {
+    const deep = "a{".repeat(50_000);
+    const service = createArchiveService(async () => ({ ...fixture,
+      fullHTMLContent: `<style>${deep}</style><p style="color:red;x:${"(".repeat(50_000)}">Article</p>`,
+      cssSources: [{ content: deep, baseUrl: "https://example.com/", media: "" }, { content: "p{color:blue}", baseUrl: "https://example.com/", media: "" }],
+    }));
+    const { html, css } = await service("https://example.com/article");
+    expect(html).toContain("Article");
+    expect(css).toContain("#00f");
+  });
   test("a crafted image address cannot stall placeholder detection", async () => {
     const service = createArchiveService(async () => ({ ...fixture, fullHTMLContent: `<img src="${"-lazy.".repeat(80_000)}"><p>Article</p>` }));
     const started = performance.now();

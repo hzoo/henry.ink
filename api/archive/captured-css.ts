@@ -1,4 +1,5 @@
-import { bundleAsync, transform, type Image, type Url } from "lightningcss";
+import { bundleAsync, type Image, type Url } from "lightningcss";
+import { transform } from "@/api/archive/css-parser";
 import { decodeCssBytes } from "@/api/archive/html-dom";
 import type { PublicResource } from "@/api/archive/public-fetch";
 

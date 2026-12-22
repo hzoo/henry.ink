@@ -1,4 +1,5 @@
-import { transform, transformStyleAttribute, type Url } from "lightningcss";
+import type { Url } from "lightningcss";
+import { transform, transformStyleAttribute } from "@/api/archive/css-parser";
 import { readerHtmlPolicy, READER_ROOT_ATTRIBUTES } from "@/src/lib/reader-html-policy";
 import { readerDocumentMode, READER_DOCTYPES } from "@/src/lib/archive-document-mode";
 import { assetProxyUrl } from "@/api/archive/asset-signature";
