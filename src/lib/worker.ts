@@ -1,4 +1,4 @@
-import { Client } from "@atcute/client";
+import { Client, ClientResponseError } from "@atcute/client";
 import { PasswordSession, type PasswordSessionData } from "@atcute/password-session";
 import { parsePastedSchemePath } from "./reader-url";
 
@@ -71,13 +71,69 @@ async function storedSession(kv: KVNamespace): Promise<PasswordSessionData | und
 	}
 }
 
-function forgetSession(env: Env, ctx: ExecutionContext): void {
-	isolateSession = undefined;
-	ctx.waitUntil(
-		env.BLUESKY_SESSION_KV.delete(SESSION_KV_KEY).catch(
-			(deleteError: Error) => console.error("Error deleting session from KV:", deleteError),
-		),
+function temporarilyUnavailable(origin: string | null): Response {
+	return corsResponse(origin, "Search is temporarily unavailable.", 503, { "Retry-After": "60" });
+}
+
+function upstreamFailure(origin: string | null, status: number, headers: Headers, error: string): Response {
+	if (status === 429) {
+		return corsResponse(origin, "Too many searches. Try again in a minute.", 429, {
+			"Retry-After": headers.get("Retry-After") || "60",
+		});
+	}
+	if (status === 401) {
+		return corsResponse(origin, "Authentication failed. Check credentials or try again.", 401);
+	}
+	if (status >= 500) return temporarilyUnavailable(origin);
+	return corsResponse(origin, `Bluesky API error: ${error}`, 500);
+}
+
+// A dead session is replaced by the next login, never deleted: another isolate
+// may already have written a newer one to the same key.
+async function searchAsBot(
+	env: Env,
+	ctx: ExecutionContext,
+	url: string,
+	saved: PasswordSessionData | undefined,
+) {
+	let refreshFailure: unknown;
+	const options = {
+		onUpdate(data: PasswordSessionData) {
+			isolateSession = data;
+			ctx.waitUntil(
+				env.BLUESKY_SESSION_KV.put(SESSION_KV_KEY, JSON.stringify(data)).catch(
+					(saveError: Error) => console.error("Error saving session to KV:", saveError),
+				),
+			);
+		},
+		onUpdateFailure(_data: PasswordSessionData, error: unknown) {
+			refreshFailure = error;
+		},
+		onDelete() {
+			isolateSession = undefined;
+		},
+	};
+	const search = (session: PasswordSession) =>
+		new Client({ handler: session }).get("app.bsky.feed.searchPosts", {
+			params: { q: "*", url: url as `https://${string}`, sort: "top", limit: 100 },
+		});
+
+	if (saved) {
+		const result = await search(new PasswordSession(saved, options));
+		const rejected = !result.ok &&
+			(result.status === 401 || result.data.error === "ExpiredToken" || result.data.error === "InvalidToken");
+		if (!rejected) return result;
+		if (refreshFailure) throw refreshFailure;
+	}
+	const session = await PasswordSession.login(
+		{
+			service: "https://bsky.social",
+			identifier: env.BLUESKY_IDENTIFIER,
+			password: env.BLUESKY_APP_PASSWORD,
+		},
+		options,
 	);
+	return search(session);
 }
 
 async function handleBlueskySearch(
@@ -122,63 +178,15 @@ async function handleBlueskySearch(
 			stored = await storedSession(env.BLUESKY_SESSION_KV);
 		} catch (kvError: unknown) {
 			console.error("Error loading session from KV:", kvError);
-			if (!isolateSession) {
-				return corsResponse(origin, "Search is temporarily unavailable.", 503, {
-					"Retry-After": "60",
-				});
-			}
+			if (!isolateSession) return temporarilyUnavailable(origin);
 		}
 
-		const session = await PasswordSession.login(
-			{
-				service: "https://bsky.social",
-				identifier: env.BLUESKY_IDENTIFIER,
-				password: env.BLUESKY_APP_PASSWORD,
-			},
-			{
-				session: stored ?? isolateSession,
-				onUpdate(data) {
-					isolateSession = data;
-					if (data.accessJwt === stored?.accessJwt && data.refreshJwt === stored.refreshJwt) return;
-					stored = data;
-					ctx.waitUntil(
-						env.BLUESKY_SESSION_KV.put(SESSION_KV_KEY, JSON.stringify(data)).catch(
-							(saveError: Error) => console.error("Error saving session to KV:", saveError),
-						),
-					);
-				},
-				onDelete() {
-					forgetSession(env, ctx);
-				},
-			},
-		);
-
-		const rpc = new Client({ handler: session });
-		const { ok, data } = await rpc.get("app.bsky.feed.searchPosts", {
-			params: {
-				q: "*",
-				url: url as `https://${string}`,
-				sort: "top",
-				limit: 100,
-			},
-		});
-
-		if (!ok) {
-			console.error("Bluesky API error:", data);
-			const dataObj = data as { error?: string };
-			if (
-				dataObj.error?.includes("AuthRequired") ||
-				dataObj.error?.includes("AuthInvalid") ||
-				dataObj.error?.includes("ExpiredToken")
-			) {
-				console.error(
-					"Authentication failed after refresh. Clearing session from KV.",
-				);
-				forgetSession(env, ctx);
-				return corsResponse(origin, "Authentication failed. Check credentials or try again.", 401);
-			}
-			return corsResponse(origin, `Bluesky API error: ${dataObj.error || "Unknown error"}`, 500);
+		const result = await searchAsBot(env, ctx, url, stored ?? isolateSession);
+		if (!result.ok) {
+			console.error("Bluesky API error:", result.status, result.data.error);
+			return upstreamFailure(origin, result.status, result.headers, result.data.error);
 		}
+		const { data } = result;
 
 		const response = new Response(JSON.stringify(data), {
 			headers: {
@@ -196,19 +204,9 @@ async function handleBlueskySearch(
 		return response;
 	} catch (error: unknown) {
 		console.error("Worker error:", error);
-		if (
-			error instanceof Error &&
-			(error.message.includes("InvalidIdentifier") ||
-				error.message.includes("InvalidPassword") ||
-				error.message.includes("Authentication Required"))
-		) {
-			return corsResponse(
-				origin,
-				"Authentication failed. Check your BLUESKY_IDENTIFIER and BLUESKY_APP_PASSWORD secrets/environment variables.",
-				401,
-			);
-		}
-		return corsResponse(origin, "Worker error: Failed to perform search.", 500);
+		return error instanceof ClientResponseError
+			? upstreamFailure(origin, error.status, error.headers, error.error)
+			: temporarilyUnavailable(origin);
 	}
 }
 
@@ -252,6 +250,10 @@ export default {
 		}
 
 		const assetResponse = await env.ASSETS.fetch(request);
+		// Only a missing build file reaches the Worker, where the SPA fallback would answer with HTML.
+		if (url.pathname.startsWith("/assets/") && assetResponse.headers.get("Content-Type")?.startsWith("text/html")) {
+			return new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
+		}
 		if (url.pathname === "/") {
 			const response = new Response(assetResponse.body, assetResponse);
 			response.headers.delete("X-Robots-Tag");

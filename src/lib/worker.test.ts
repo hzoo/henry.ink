@@ -263,7 +263,7 @@ describe("Bluesky search proxy", () => {
 		await Bun.sleep(0);
 		expect(res.status).toBe(200);
 		expect(api.named("createSession")).toHaveLength(0);
-		expect(api.named("getSession")).toHaveLength(1);
+		expect(api.calls).toHaveLength(1);
 		expect(api.named("searchPosts")[0].searchParams.get("limit")).toBe("100");
 		expect(api.named("searchPosts")[0].searchParams.get("url")).toBe("https://example.com/article");
 		expect(store.puts).toEqual([]);
@@ -310,5 +310,107 @@ describe("Bluesky search proxy", () => {
 		const res = await search("https://example.com/cold", makeEnv(undefined, { BLUESKY_SESSION_KV: store.kv }), undefined, await coldWorker());
 		expect(res.status).toBe(503);
 		expect(api.calls).toEqual([]);
+	});
+
+	// Scripted upstream: the stored access token is accepted only while `expired` is false.
+	function scripted(options: {
+		expired?: boolean;
+		refresh?: () => Response;
+		login?: () => Response;
+		searchFailure?: () => Response;
+	}) {
+		const fresh = { ...account, accessJwt: jwt(7200), refreshJwt: jwt(90000) };
+		const calls: string[] = [];
+		const spy = spyOn(globalThis, "fetch").mockImplementation(Object.assign(
+			async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+				const name = new URL(input instanceof Request ? input.url : String(input)).pathname.split(".").at(-1)!;
+				calls.push(name);
+				if (name === "refreshSession") return options.refresh ? options.refresh() : Response.json(fresh);
+				if (name === "createSession") return options.login ? options.login() : Response.json(fresh);
+				if (name === "searchPosts") {
+					if (options.searchFailure) return options.searchFailure();
+					const token = new Headers(init?.headers).get("authorization");
+					return options.expired && token === `Bearer ${account.accessJwt}`
+						? Response.json({ error: "ExpiredToken", message: "Token has expired" }, { status: 400 })
+						: Response.json({ posts: [] });
+				}
+				throw new Error(`Unexpected request: ${name}`);
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		));
+		restores.push(() => spy.mockRestore());
+		const errors = spyOn(console, "error").mockImplementation(() => {});
+		restores.push(() => errors.mockRestore());
+		return { calls, fresh };
+	}
+
+	async function run(store: ReturnType<typeof sessionKv>) {
+		const res = await search("https://example.com/session", makeEnv(undefined, { BLUESKY_SESSION_KV: store.kv }), undefined, await coldWorker());
+		await Bun.sleep(0);
+		return res;
+	}
+	const stored = async (store: ReturnType<typeof sessionKv>) =>
+		JSON.parse((await store.kv.get("bluesky_bot_session")) ?? "null") as PasswordSessionData | null;
+
+	test("refreshes an expired session and stores the new tokens", async () => {
+		const api = scripted({ expired: true });
+		const store = sessionKv(account);
+		expect((await run(store)).status).toBe(200);
+		expect(api.calls).toEqual(["searchPosts", "refreshSession", "searchPosts"]);
+		expect((await stored(store))?.refreshJwt).toBe(api.fresh.refreshJwt);
+	});
+
+	test("keeps the session and answers 503 when a refresh fails temporarily", async () => {
+		for (const refresh of [
+			() => Response.json({ error: "InternalServerError" }, { status: 500 }),
+			(): Response => { throw new TypeError("network down"); },
+		]) {
+			const api = scripted({ expired: true, refresh });
+			const store = sessionKv(account);
+			const res = await run(store);
+			expect(res.status).toBe(503);
+			expect(res.headers.get("Retry-After")).toBe("60");
+			expect(api.calls).toEqual(["searchPosts", "refreshSession"]);
+			expect(await stored(store)).toEqual(account);
+		}
+	});
+
+	test("logs in again when Bluesky says the session is dead", async () => {
+		const api = scripted({ expired: true, refresh: () => Response.json({ error: "ExpiredToken", message: "Token has been revoked" }, { status: 400 }) });
+		const store = sessionKv(account);
+		expect((await run(store)).status).toBe(200);
+		expect(api.calls).toEqual(["searchPosts", "refreshSession", "createSession", "searchPosts"]);
+		expect((await stored(store))?.refreshJwt).toBe(api.fresh.refreshJwt);
+	});
+
+	test("passes on upstream rate limits and reports upstream outages as temporary", async () => {
+		const limited = () => Response.json({ error: "RateLimitExceeded" }, { status: 429, headers: { "Retry-After": "17" } });
+		const down = () => Response.json({ error: "UpstreamFailure" }, { status: 502 });
+		for (const [options, status, retry] of [
+			[{ searchFailure: limited }, 429, "17"],
+			[{ expired: true, refresh: limited }, 429, "17"],
+			[{ searchFailure: down }, 503, "60"],
+		] as const) {
+			scripted(options);
+			const store = sessionKv(account);
+			const res = await run(store);
+			expect([res.status, res.headers.get("Retry-After")]).toEqual([status, retry]);
+			expect(await stored(store)).toEqual(account);
+		}
+		scripted({ login: limited });
+		expect((await run(sessionKv())).status).toBe(429);
+		scripted({ login: down });
+		expect((await run(sessionKv())).status).toBe(503);
+		scripted({ login: () => Response.json({ error: "AuthenticationRequired" }, { status: 401 }) });
+		expect((await run(sessionKv())).status).toBe(401);
+	});
+
+	test("answers 404 for a missing build file instead of the app shell", async () => {
+		const env = makeEnv(() => new Response("<!doctype html>", { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=31536000, immutable" } }));
+		const res = await worker.fetch(new Request("https://henry.ink/assets/gone-abc123.js"), env, ctx);
+		expect(res.status).toBe(404);
+		expect(res.headers.get("Cache-Control")).toBe("no-store");
+		const present = makeEnv(() => new Response("export {}", { headers: { "Content-Type": "text/javascript" } }));
+		expect((await worker.fetch(new Request("https://henry.ink/assets/here.js"), present, ctx)).status).toBe(200);
 	});
 });
