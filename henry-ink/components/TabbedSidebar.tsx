@@ -48,7 +48,7 @@ export function TabbedSidebar({ autoAllowDomain }: TabbedSidebarProps) {
 
 	return (
 		<div className="relative flex h-full flex-col bg-[var(--ink-paper)] text-[var(--ink-text)]">
-			<div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-3">
+			<div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-3 max-lg:pr-11">
 				<div
 					ref={tabsRef}
 					role="tablist"

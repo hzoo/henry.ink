@@ -83,7 +83,7 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 		console.error("Fetch error:", e);
 		contentStateSignal.value = {
 			type: "error",
-			message: e instanceof Error ? e.message : "An unexpected error occurred while fetching content.",
+			message: e instanceof ArchiveLoadError ? e.message : "This page couldn’t be loaded.",
 			mode,
 			retryable: !(e instanceof ArchiveLoadError) || e.retryable,
 		};

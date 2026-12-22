@@ -199,9 +199,9 @@ async function websiteFlows(width: number) {
     }
     await page.getByRole('tab', { name: 'Bluesky', exact: true }).click();
     assert.equal(postRequests, 0, 'Manual mode must not search before the user asks');
-    await page.getByRole('button', { name: 'Search for Bluesky posts', exact: true }).click();
+    await page.getByRole('button', { name: 'Search Bluesky', exact: true }).click();
     releasePosts();
-    const searchError = page.getByRole('alert').filter({ hasText: 'Search unavailable' });
+    const searchError = page.getByRole('alert').filter({ hasText: 'Bluesky discussions couldn’t be loaded.' });
     await searchError.waitFor();
     postsUnavailable = false;
     await searchError.getByRole('button', { name: 'Try again', exact: true }).click();
@@ -225,6 +225,12 @@ async function websiteFlows(width: number) {
     assert.equal(await page.locator('[data-post-rkey="plain2"]').getByRole('link').filter({ hasText: 'Distinct case article' }).getAttribute('href'), caseSource);
     assert.equal(await page.locator('[data-post-rkey="plain3"]').getByRole('link', { name: 'Watch video on Bluesky', exact: true }).getAttribute('href'), 'https://bsky.app/profile/did:plc:fixture/post/plain3');
     assert.equal(threadRequests, 0, 'Search results must not eagerly fetch threads');
+    for (const [name, label] of [['Reply', 'Reply on Bluesky, 1'], ['Repost', 'Repost on Bluesky'], ['Like', 'Like on Bluesky']]) {
+      const action = discussion.getByRole('link', { name: label, exact: true });
+      assert.equal(await action.getAttribute('href'), 'https://bsky.app/profile/did:plc:fixture/post/shared', `Signed-out ${name} must open the post`);
+      const size = (await action.boundingBox())!;
+      assert(size.width >= 40 && size.height >= 40);
+    }
     await discussion.getByRole('button', { name: 'Load replies', exact: true }).click();
     await discussion.getByText('Loading replies…', { exact: true }).waitFor();
     releaseThread();
@@ -385,6 +391,195 @@ async function websiteFlows(width: number) {
     await page.screenshot({ path: `test-results/website-flows-${width}-failed.png`, timeout: 5000 }).catch(() => {});
     throw error;
   } finally { releasePosts(); releaseArchive(); releaseThread(); await context.close(); }
+}
+async function readingFlows(width: number) {
+  const first = 'https://reader-fixtures.example/long-read';
+  const second = 'https://reader-fixtures.example/second-read';
+  const line = (i: number) => `Passage number ${i} is a sentence that only appears once in this long article about reading.`;
+  const article = (title: string) => `<h1>${title}</h1><nav><p>Site navigation that Text mode may drop.</p></nav><img src="${api}/api/asset-proxy?url=late" alt="Late figure">`
+    + Array.from({ length: 60 }, (_, i) => `<p id="p${i}">${line(i)}</p>`).join('')
+    + `<p><a href="${title === 'First' ? '/second-read' : '/long-read'}">Continue reading</a></p>`;
+  const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  await context.addInitScript(() => localStorage.setItem('site-annotations-autoFetchEnabled', 'false'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const failures: string[] = [];
+  let offline = false;
+  let imageDelay = 0;
+  page.on('pageerror', error => failures.push(error.message));
+  reportPolicyViolations(page, failures);
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
+    if (offline) return route.abort('internetdisconnected');
+    if (url.origin === api && url.pathname === '/api/archive') {
+      const target = url.searchParams.get('url')!;
+      const title = target === second ? 'Second' : 'First';
+      return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { html: article(title), title, textContent: line(0),
+        css: 'body{margin:0;padding:16px;font:18px/1.6 serif}img{width:100%;height:auto}', strippedScripts: true, url: target, resolvedUrl: target } });
+    }
+    if (url.href === `${api}/api/asset-proxy?url=late`) {
+      if (imageDelay) await new Promise(resolve => setTimeout(resolve, imageDelay));
+      return route.fulfill({ contentType: 'image/svg+xml', headers: { 'Cache-Control': 'no-store' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="#ddd"/></svg>' });
+    }
+    failures.push(`Unexpected request: ${url.href}`);
+    return route.abort();
+  });
+  // Distance of a passage from the top of whichever document is being read; null while it is not shown.
+  const passageTop = (index: number) => page.evaluate(text => {
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title]');
+    const doc = frame ? frame.contentDocument : document;
+    const node = [...doc?.querySelectorAll(frame ? 'p' : '.reader-prose p') ?? []].find(p => p.textContent === text);
+    if (!node) return null;
+    return node.getBoundingClientRect().top - (frame ? 0 : document.querySelector('.reader-prose')!.closest('[data-reader-scroll]')!.getBoundingClientRect().top);
+  }, line(index));
+  const atPassage = (index: number, label: string) => until(async () => {
+    const top = await passageTop(index);
+    return top !== null && Math.abs(top) < 60;
+  }, async () => `${label}: passage ${index} is at ${await passageTop(index)}`);
+  const atStart = (label: string) => until(async () => {
+    const top = await passageTop(0);
+    return top !== null && top > 60;
+  }, async () => `${label}: expected the start of the article, first passage is at ${await passageTop(0)}`);
+  const scrollToPassage = async (index: number) => {
+    await page.mouse.move(100, 400);
+    await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(50);
+    await page.evaluate(text => {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[title]');
+      const doc = frame ? frame.contentDocument! : document;
+      [...doc.querySelectorAll('p')].find(p => p.textContent === text)!.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }, line(index));
+    await page.waitForTimeout(400);
+  };
+  const mode = (name: 'Page' | 'Text') => page.getByRole('button', { name, exact: true }).click();
+  const link = () => page.locator('iframe[title]').count().then(count => count
+    ? page.frameLocator('iframe[title]').getByRole('link', { name: 'Continue reading' }) : page.locator('main').getByRole('link', { name: 'Continue reading' }));
+  try {
+    await page.goto(origin);
+    const address = page.getByLabel('Web address', { exact: true });
+    await address.waitFor();
+    assert((await address.boundingBox())!.x >= 16, 'The landing page needs side padding');
+
+    await page.goto(`${origin}/${first}`);
+    await atStart('Fresh load');
+    await page.waitForTimeout(300);
+    if (width < 640) {
+      const host = page.getByRole('button', { name: /reader-fixtures\.example/ });
+      const header = page.locator('header');
+      const height = (await header.boundingBox())!.height;
+      const notesLeft = (await page.getByRole('button', { name: 'Open notes' }).boundingBox())!.x;
+      await host.click();
+      const input = page.getByLabel('Current page URL');
+      assert((await input.boundingBox())!.width > 250, 'Address editing needs room on a phone');
+      assert.equal((await header.boundingBox())!.height, height);
+      await input.press('Escape');
+      await host.waitFor();
+      assert.equal((await page.getByRole('button', { name: 'Open notes' }).boundingBox())!.x, notesLeft);
+      await page.getByRole('button', { name: 'Open notes' }).click();
+      const notes = page.getByRole('dialog', { name: 'Notes and discussions', exact: true });
+      const tab = await notes.getByRole('tab', { name: 'Notes', exact: true }).boundingBox();
+      const close = await notes.getByRole('button', { name: 'Close notes' }).boundingBox();
+      assert(Math.abs((tab!.y + tab!.height / 2) - (close!.y + close!.height / 2)) < 4, 'Close must share the tab row');
+      await notes.getByRole('button', { name: 'Close notes' }).click();
+      assert(await page.getByRole('button', { name: 'Open notes' }).evaluate(el => el === document.activeElement));
+    }
+
+    await scrollToPassage(30);
+    await mode('Text');
+    await atPassage(30, 'Page to Text');
+    await mode('Page');
+    await atPassage(30, 'Text to Page');
+    await (await link()).click();
+    await page.waitForFunction(() => location.pathname === '/reader-fixtures.example/second-read');
+    await atStart('Fresh navigation');
+    await page.waitForTimeout(300);
+    await scrollToPassage(12);
+    imageDelay = 700;
+    await page.goBack();
+    await atPassage(30, 'Back');
+    await page.waitForTimeout(1000);
+    await atPassage(30, 'Back, after late images');
+    await page.goForward();
+    await atPassage(12, 'Forward');
+    imageDelay = 0;
+    await (await link()).click();
+    await page.waitForFunction(() => location.pathname === '/reader-fixtures.example/long-read');
+    await atStart('A link to an article read earlier');
+    await page.waitForTimeout(300);
+
+    // A reader who starts scrolling keeps their place.
+    await scrollToPassage(40);
+    await mode('Text');
+    await atPassage(40, 'Page to Text again');
+    await page.mouse.move(100, 400);
+    await page.mouse.wheel(0, -1200);
+    await page.waitForTimeout(300);
+    const moved = (await passageTop(40))!;
+    await page.locator('.reader-prose').evaluate(el => { (el as HTMLElement).style.paddingBottom = '40px'; });
+    await page.waitForTimeout(300);
+    assert(Math.abs((await passageTop(40))! - moved) < 30, 'Restoring must not fight the reader');
+
+    // A real mouse drag over Text mode offers the quote.
+    const box = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-reader-scroll]')!.getBoundingClientRect();
+      const p = [...document.querySelectorAll('.reader-prose p')].find(p => { const r = p.getBoundingClientRect(); return r.top > scroller.top + 60 && r.bottom < scroller.bottom; })!;
+      const r = p.getClientRects()[0];
+      return { x: r.x, y: r.y, width: r.width };
+    });
+    await page.mouse.move(box.x + 2, box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + Math.min(box.width, 300) - 2, box.y + 10, { steps: 8 });
+    await page.mouse.up();
+    const selected = await page.evaluate(() => getSelection()!.toString().trim());
+    assert(selected.length > 5, 'The drag must select article text');
+    await page.getByRole('button', { name: 'Quote selection', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Quote this page', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    if (width < 1024) await page.keyboard.press('Escape');
+    await mode('Page');
+
+    offline = true;
+    await page.goto(`${origin}/`).catch(() => {});
+    await page.getByLabel('Web address', { exact: true }).fill('reader-fixtures.example/offline');
+    await page.getByRole('button', { name: 'Open page', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: 'This page couldn’t be loaded.' }).waitFor();
+    assert.equal(await page.getByText('Failed to fetch').count(), 0);
+    offline = false;
+
+    // A frame that never exposes its document must not be polled forever.
+    const stuck = await context.newPage();
+    await stuck.addInitScript(() => {
+      Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', { get: () => null });
+      const request = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = callback => {
+        document.documentElement.dataset.frames = String(Number(document.documentElement.dataset.frames || 0) + 1);
+        return request(callback);
+      };
+    });
+    await stuck.goto(`${origin}/${first}`);
+    await stuck.locator('iframe[title]').waitFor();
+    await stuck.waitForTimeout(500);
+    const frames = () => stuck.evaluate(() => Number(document.documentElement.dataset.frames || 0));
+    const settled = await frames();
+    await stuck.waitForTimeout(500);
+    assert(await frames() - settled < 5, 'Article attachment must stop polling after load');
+    await stuck.close();
+    assert.deepEqual(failures, []);
+    console.info(`PASS Reading ${width}px: reading position, Text mode quoting, landing and header layout, offline copy`);
+  } catch (error) {
+    await page.screenshot({ path: `test-results/reading-${width}-failed.png` }).catch(() => {});
+    console.error('Reading flow failure', { width, url: page.url(), failures });
+    throw error;
+  } finally { await context.close(); }
+}
+
+async function until(check: () => Promise<boolean>, message: () => Promise<string>) {
+  const deadline = Date.now() + 8000;
+  while (!await check()) {
+    if (Date.now() > deadline) assert.fail(await message());
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
 }
 try {
   for (const width of [1280, 390]) {
@@ -660,6 +855,7 @@ try {
       } finally { releaseArena(); await context.close(); }
     }
     await websiteFlows(width);
+    await readingFlows(width);
   }
 } finally {
   await browser.close();

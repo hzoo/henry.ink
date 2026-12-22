@@ -56,8 +56,9 @@ function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path
 		input.select();
 	}, [editing.value]);
 
-	if (!editing.value) {
-		return (
+	return (
+		<div class="flex min-w-0 max-w-md flex-1 items-center">
+		{!editing.value ? (
 			<button
 				type="button"
 				onClick={() => {
@@ -65,16 +66,14 @@ function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path
 					editing.value = true;
 				}}
 				title={`Edit URL: ${url}`}
-				class="hidden min-w-0 max-w-md flex-1 items-center truncate rounded px-2 py-1 text-left font-mono text-xs text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] sm:inline-flex"
+				class="inline-flex min-h-10 min-w-0 flex-1 items-center rounded text-left font-mono text-xs text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] sm:min-h-0 sm:px-2 sm:py-1"
 			>
-				<span class="truncate">{displayUrl(url)}</span>
+				<span class="truncate sm:hidden">{displayUrl(url).split("/")[0].replace(/^www\./, "")}</span>
+				<span class="truncate max-sm:hidden">{displayUrl(url)}</span>
 			</button>
-		);
-	}
-
-	return (
+		) : (
 		<form
-			class="hidden min-w-0 max-w-md flex-1 items-center sm:flex"
+			class="flex min-w-0 flex-1 items-center max-sm:absolute max-sm:inset-x-3 max-sm:z-10"
 			onSubmit={event => {
 				event.preventDefault();
 				const parsed = parseReaderTarget(draft.value);
@@ -110,9 +109,11 @@ function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path
 				onBlur={() => {
 					editing.value = false;
 				}}
-				class="h-8 w-full min-w-0 rounded border border-[var(--ink-rule)] bg-[var(--ink-surface)] px-2 font-mono text-xs text-[var(--ink-text)] focus:border-[var(--ink-accent)] focus:outline-none"
+				class="h-8 w-full min-w-0 rounded border border-[var(--ink-rule)] bg-[var(--ink-surface)] px-2 font-mono text-xs text-[var(--ink-text)] focus:border-[var(--ink-accent)] focus:outline-none max-sm:h-10"
 			/>
 		</form>
+		)}
+		</div>
 	);
 }
 
@@ -153,7 +154,7 @@ function NoJsCue({ url }: { url: string }) {
 				ref={triggerRef}
 				type="button"
 				aria-expanded={open.value}
-				aria-label="Scripts paused on this page"
+				aria-label="No JS: scripts paused on this page"
 				title="Scripts are paused on this page"
 				onClick={() => { open.value = !open.value; }}
 				class="inline-flex min-h-10 items-center rounded px-1.5 font-mono text-[11px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
@@ -393,13 +394,13 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	};
 
 	const modeButtonClass = (active: boolean) =>
-		`relative inline-flex h-11 items-center justify-center px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-accent)] disabled:opacity-40 ${
+		`relative inline-flex h-11 items-center justify-center px-1.5 text-xs sm:px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-accent)] disabled:opacity-40 ${
 			active
 				? "font-medium text-[var(--ink-text)] after:absolute after:inset-x-1.5 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink-accent)]"
 				: "text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 		}`;
 
-	const fullBleed = contentModeSignal.value === "archive";
+	const fullBleed = showHeader && contentModeSignal.value === "archive";
 
 	return (
 		<div class="flex h-dvh flex-col overflow-hidden bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
@@ -423,7 +424,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					inert={mobileOpen}
 					class="relative z-20 shrink-0 border-b border-[var(--ink-rule)] bg-[var(--ink-paper)] px-3 sm:px-4"
 				>
-					<div class="flex h-11 items-center gap-1.5 sm:gap-2">
+					<div class="flex h-11 items-center gap-1 sm:gap-2">
 						<a
 							href="/"
 							class="shrink-0 font-serif text-[15px] font-medium tracking-tight text-[var(--ink-text)] transition-colors hover:text-[var(--ink-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
@@ -517,6 +518,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 				>
 					<div
 						ref={scrollContainerRef}
+						data-reader-scroll
 						class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
 					>
 						<div
@@ -588,8 +590,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 						isDesktop.value ? { width: `${sidebarWidth.value}px` } : undefined
 					}
 				>
-					<div ref={mobileSidebarHeaderRef} class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-4 lg:hidden">
-						<span class="font-serif text-sm font-medium text-[var(--ink-text)]">Notes</span>
+					<div ref={mobileSidebarHeaderRef} class="absolute right-1 top-0 z-10 flex h-11 items-center lg:hidden">
 						<button
 							type="button"
 							class="inline-flex min-h-10 min-w-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"

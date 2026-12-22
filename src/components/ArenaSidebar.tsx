@@ -21,7 +21,7 @@ export function ArenaSidebar() {
   for (const page of query.data?.pages ?? []) for (const block of page.blocks) blocks.set(block.id, block);
   const incomplete = [...blocks.values()].filter(block => block.channels.state === 'error' || block.channels.hasMore);
 
-  if (!isSearchableUrl.value) return <p class="p-4 text-sm text-gray-500">Open a web page to find its Are.na saves.</p>;
+  if (!isSearchableUrl.value) return <p class="p-4 text-sm text-gray-500 dark:text-gray-400">Open a web page to find its Are.na saves.</p>;
   if (query.isLoading) return <LoadingItemList length={3} />;
   if (query.isError && !query.data) return <div class="p-4" role="alert">
     <p class="text-sm text-gray-600 dark:text-gray-400">Couldn’t load Are.na saves.</p>
@@ -33,13 +33,13 @@ export function ArenaSidebar() {
     {!!blocks.size && <ArenaResults blocks={[...blocks.values()]} hasMore={!!query.hasNextPage} />}
     {!!incomplete.length && <div class="px-4 py-2">
       {incomplete.some(block => block.channels.state === 'error') && <>
-        <p class="text-xs text-gray-500" role="status">Some channels couldn’t be loaded.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400" role="status">Some channels couldn’t be loaded.</p>
         <button type="button" class={buttonClass} onClick={() => query.refetch()}>Try again</button>
       </>}
       {incomplete.filter(block => block.channels.state === 'ready').map(block => <a key={block.id} href={arenaBlockUrl(block.id)} target="_blank" rel="noopener noreferrer" class={linkClass}>More channels for #{block.id} on Are.na</a>)}
     </div>}
     {query.hasNextPage && <div class="p-2">
-      {query.isFetchNextPageError && <p class="px-3 text-xs text-gray-500" role="alert">More results couldn’t be loaded.</p>}
+      {query.isFetchNextPageError && <p class="px-3 text-xs text-gray-500 dark:text-gray-400" role="alert">More results couldn’t be loaded.</p>}
       <button type="button" class={buttonClass} disabled={query.isFetching} onClick={() => query.fetchNextPage()}>
         {query.isFetchingNextPage ? 'Loading…' : query.isFetchNextPageError ? 'Try again' : 'Load more results'}
       </button>

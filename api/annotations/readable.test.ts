@@ -151,3 +151,13 @@ test('inline SVG illustrations keep static shapes and presentation attributes on
     expect(figure).not.toContain(absent);
   }
 });
+
+test('extraction never points an image anywhere the server did not', async () => {
+  const prose = Array.from({ length: 6 }, () => `<p>${'A detailed account of a small project and the people who built it. '.repeat(4)}</p>`).join('');
+  const proxied = 'https://archive.test/api/image?url=photo';
+  const tracker = 'https://third-party.test/pixel.jpg';
+  const result = await extract(`<article><h1>Images</h1>${prose}<img class="lazy" alt="Proxied" src="${proxied}" title="${tracker}">`
+    + `<figure><img alt="Untouched" title="${tracker}?second"></figure>${prose}</article>`);
+  expect(result.html).not.toContain('src="https://third-party.test');
+  expect(result.html).toContain(`src="${proxied.replace('&', '&amp;')}"`);
+});

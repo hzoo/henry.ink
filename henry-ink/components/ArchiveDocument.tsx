@@ -8,6 +8,7 @@ import { quotedSelection } from '@/src/lib/messaging';
 import type { ArticleContent } from '@/henry-ink/signals';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
 import { followReaderLink } from '@/henry-ink/reader/link-navigation';
+import { keepReadingPosition } from '@/henry-ink/reader/position';
 
 interface Props {
   html: string; css: string; url: string; title?: string;
@@ -24,6 +25,10 @@ export function ArchiveDocument(props: Props) {
   const location = useLocation();
   useEffect(() => {
     if (loaded.value?.article === props.article) return observeSourceFragment(loaded.value.root);
+  }, [loaded.value, props.article]);
+  useEffect(() => {
+    if (loaded.value?.article !== props.article) return;
+    return keepReadingPosition({ url: props.article.url, mode: 'archive', root: loaded.value.root, scroller: null });
   }, [loaded.value, props.article]);
   useEffect(() => {
     loaded.value = null;
@@ -75,7 +80,11 @@ export function ArchiveDocument(props: Props) {
       if (!attachedDoc) rafId = requestAnimationFrame(pollReady);
     };
 
-    iframe.addEventListener('load', attach, { signal: controller.signal });
+    iframe.addEventListener('load', () => {
+      attach();
+      // Polling only attaches ahead of subresources; after load, this listener is enough.
+      cancelAnimationFrame(rafId);
+    }, { signal: controller.signal });
     iframe.src = documentUrl;
     rafId = requestAnimationFrame(pollReady);
     return () => { clearTimeout(clearTimer); controller.abort(); cancelAnimationFrame(rafId); loaded.value = null; URL.revokeObjectURL(documentUrl); };

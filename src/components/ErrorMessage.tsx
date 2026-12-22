@@ -13,7 +13,8 @@ export const ErrorMessage = memo(
 		if (!message) return null;
 
 		// Determine message text and link (if any)
-		const messageText = typeof message === "string" ? message : message.message;
+		// A bare string is a raw request failure; only ErrorState carries reader copy.
+		const messageText = typeof message === "string" ? "Bluesky discussions couldn’t be loaded." : message.message;
 		const messageLink =
 			typeof message === "object" && message?.link ? message.link : null;
 

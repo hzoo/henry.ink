@@ -62,7 +62,7 @@ test('permanent failures say what happened and are not offered for retry', async
     [413, 'This page is too large to show here.', false],
     [415, 'This link isn’t a web page.', false],
     [504, 'The site took too long to respond.', true],
-    [502, 'The page could not be loaded (502).', true],
+    [502, 'This page couldn’t be loaded.', true],
   ];
   for (const [status, message, retryable] of cases) {
     let calls = 0;

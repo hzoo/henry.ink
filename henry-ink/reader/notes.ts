@@ -7,7 +7,7 @@ import type { AnnotationView } from '@/src/lib/annotations/margin';
 type NotesState =
   | { status: 'idle'; url: string }
   | { status: 'loading'; url: string }
-  | { status: 'error'; url: string; message: string }
+  | { status: 'error'; url: string }
   | { status: 'ready'; url: string; items: AnnotationView[]; skipped: number };
 
 export const readerNotes = signal<NotesState>({ status: 'idle', url: '' });
@@ -35,7 +35,9 @@ export function useReaderNotes() {
         status: 'ready', url, items: data.items, skipped: data.skipped ?? 0,
       };
     }).catch(error => {
-      if (!controller.signal.aborted) readerNotes.value = { status: 'error', url, message: error.message };
+      if (controller.signal.aborted) return;
+      console.error('Notes lookup failed:', error);
+      readerNotes.value = { status: 'error', url };
     });
     return () => controller.abort();
   });

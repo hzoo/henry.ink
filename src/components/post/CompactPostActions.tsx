@@ -1,5 +1,6 @@
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
+import type { ComponentProps, JSX, Ref } from "preact";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 import { useMutation } from "@tanstack/react-query";
 
@@ -12,6 +13,7 @@ import { submitReply } from "@/src/lib/postActions";
 
 import { useLike } from "@/src/hooks/useLike";
 import { useRepost } from "@/src/hooks/useRepost";
+import { getPost } from "@/src/lib/utils/postUrls";
 
 interface CompactPostActionsProps {
 	post: AppBskyFeedDefs.PostView;
@@ -28,6 +30,30 @@ interface ReplyMutationResult {
 export function CompactPostActions({ post }: CompactPostActionsProps) {
 	const did = atCuteState.value?.session.info.sub ?? null;
 	return <PostActions key={`${did}:${post.uri}`} post={post} />;
+}
+
+interface ActionProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "name" | "icon"> {
+	name: string;
+	icon: ComponentProps<typeof Icon>["name"];
+	count: number;
+	signedOutHref?: string;
+	buttonRef?: Ref<HTMLButtonElement>;
+	className: string;
+}
+
+function Action({ name, icon, count, signedOutHref, buttonRef, className, ...button }: ActionProps) {
+	const content = <>
+		<Icon name={icon} className="w-3.5 h-3.5" />
+		<span style={{ visibility: count === 0 ? "hidden" : "visible" }}>{formatCount(count)}</span>
+	</>;
+	const layout = `flex min-h-10 min-w-10 items-center gap-1 ${className}`;
+	if (signedOutHref) {
+		const label = `${name} on Bluesky${count ? `, ${formatCount(count)}` : ""}`;
+		return <a href={signedOutHref} target="_blank" rel="noopener noreferrer" aria-label={label} title={`${name} on Bluesky`}
+			onClick={event => event.stopPropagation()} className={layout}>{content}</a>;
+	}
+	return <button {...button} ref={buttonRef} type="button" aria-label={name} title={name}
+		className={`${layout} disabled:opacity-50 disabled:cursor-not-allowed`}>{content}</button>;
 }
 
 function PostActions({ post }: CompactPostActionsProps) {
@@ -85,7 +111,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 		},
 	});
 
-	const submitError = replyMutation.error?.message || null;
+	const submitError = replyMutation.error ? "Your reply couldn’t be sent. Try again." : null;
 
 	const handleReplyClick = (e: MouseEvent) => {
 		e.stopPropagation();
@@ -111,14 +137,14 @@ function PostActions({ post }: CompactPostActionsProps) {
 
 	const handleLikeClick = (e: MouseEvent) => {
 		e.stopPropagation();
-		if (!isLoggedIn || isLikePending) return;
+		if (isLikePending) return;
 		actionError.value = null;
 		toggleLike();
 	};
 
 	const handleRepostClick = (e: MouseEvent) => {
 		e.stopPropagation();
-		if (!isLoggedIn || isRepostPending) return;
+		if (isRepostPending) return;
 		actionError.value = null;
 		toggleRepost();
 	};
@@ -130,63 +156,38 @@ function PostActions({ post }: CompactPostActionsProps) {
 
 	return (
 		<div className="mt-1">
-			<div className="flex justify-between gap-4 text-gray-500 text-sm">
-				<button
-					ref={replyButtonRef}
+			<div className="flex justify-between gap-4 text-gray-600 dark:text-gray-400 text-sm">
+				<Action
+					buttonRef={replyButtonRef}
+					name="Reply"
+					icon="comment"
+					count={displayedReplyCount}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleReplyClick}
-					className="flex min-h-10 min-w-10 items-center gap-1 hover:text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-					aria-label="Reply"
+					className="hover:text-blue-700 dark:hover:text-blue-400"
 					aria-expanded={isReplying.value}
-					title="Reply"
-					disabled={!isLoggedIn || replyMutation.isPending}
-				>
-					<Icon name="comment" className="w-3.5 h-3.5" />
-					<span
-						style={{
-							visibility:
-								displayedReplyCount === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(displayedReplyCount)}
-					</span>
-				</button>
-				<button
+					disabled={replyMutation.isPending}
+				/>
+				<Action
+					name="Repost"
+					icon="arrowPath"
+					count={repostCount ?? 0}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleRepostClick}
-					className={`flex min-h-10 min-w-10 items-center gap-1 ${reposted ? "text-green-500" : "hover:text-green-500"} ${isRepostPending ? "opacity-75" : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
-					aria-label="Repost"
+					className={`${reposted ? "text-green-700 dark:text-green-400" : "hover:text-green-700 dark:hover:text-green-400"} ${isRepostPending ? "opacity-75" : ""}`}
 					aria-pressed={reposted}
-					title="Repost"
-					disabled={!isLoggedIn || isRepostPending}
-				>
-					<Icon name="arrowPath" className="w-3.5 h-3.5" />
-					<span
-						style={{
-							visibility: (repostCount ?? 0) === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(repostCount ?? 0)}
-					</span>
-				</button>
-				<button
+					disabled={isRepostPending}
+				/>
+				<Action
+					name="Like"
+					icon={liked ? "heartFilled" : "heart"}
+					count={likeCount ?? 0}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleLikeClick}
-					className={`flex min-h-10 min-w-10 items-center gap-1 ${liked ? "text-[#ec4899]" : "hover:text-[#ec4899]"} ${isLikePending ? "opacity-75" : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
-					aria-label="Like"
+					className={`${liked ? "text-pink-700 dark:text-pink-400" : "hover:text-pink-700 dark:hover:text-pink-400"} ${isLikePending ? "opacity-75" : ""}`}
 					aria-pressed={liked}
-					title="Like"
-					disabled={!isLoggedIn || isLikePending}
-				>
-					<Icon
-						name={liked ? "heartFilled" : "heart"}
-						className={"w-3.5 h-3.5"}
-					/>
-					<span
-						style={{
-							visibility: (likeCount ?? 0) === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(likeCount ?? 0)}
-					</span>
-				</button>
+					disabled={isLikePending}
+				/>
 				<div />
 			</div>
 			{isLoggedIn && isReplying.value && (
@@ -199,7 +200,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 				/>
 			)}
 			{actionError.value && !submitError && (
-				<p className="text-red-500 text-xs mt-1">{actionError.value}</p>
+				<p role="alert" className="text-red-700 dark:text-red-400 text-xs mt-1">That didn’t go through. Try again.</p>
 			)}
 		</div>
 	);
