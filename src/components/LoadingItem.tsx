@@ -14,7 +14,7 @@ const LoadingItem = memo(() => (
 ));
 
 const LoadingItemList = memo(({ length = 3 }: { length?: number }) => (
-	<div>
+	<div role="status" aria-label="Loading">
 		{Array.from({ length }).map((_, index) => (
 			<LoadingItem key={index} />
 		))}

@@ -229,7 +229,7 @@ function QuoteComposer() {
 			if (dialogRef.current?.open) handleClose();
 		} catch (err) {
 			console.error("Failed to create post:", err);
-			postError.value = `Failed to post: ${err instanceof Error ? err.message : "Unknown error"}`;
+			postError.value = "Your post couldn’t be sent. Try again.";
 		} finally {
 			isPosting.value = false;
 		}
@@ -364,7 +364,7 @@ function QuoteComposer() {
 				
 				
 				{postError.value && (
-					<div className="px-4 pb-2 text-xs">
+					<div role="alert" className="px-4 pb-2 text-xs">
 						{postError.value === "You must be logged in to post." ? (
 							<div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
 								<span>Not logged in</span>
@@ -395,7 +395,7 @@ function QuoteComposer() {
 										<span>Quote truncated ({quotePreview.length}→{MAX_QUOTE_DISPLAY} chars)</span>
 										<button
 											onClick={() => isQuoteExpanded.value = !isQuoteExpanded.value}
-											className="inline-flex items-center text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+											className="inline-flex size-6 items-center justify-center text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
 											aria-label={isQuoteExpanded.value ? "Hide full quote" : "Show full quote"}
 											aria-expanded={isQuoteExpanded.value}
 										>
@@ -415,8 +415,9 @@ function QuoteComposer() {
 												<span className="text-xs font-medium text-gray-700 dark:text-gray-300">Full quote:</span>
 												<button
 													onClick={() => navigator.clipboard.writeText(initialQuote).catch(() => {})}
-													className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1 flex-shrink-0"
+													className="min-h-6 min-w-6 text-xs text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1 flex-shrink-0"
 													aria-label="Copy full quote"
+													title="Copy full quote"
 												>
 													<svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 														<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -444,7 +445,7 @@ function QuoteComposer() {
 						{/* Character count */}
 						<div className="ml-3">
 							<span
-								className={`text-sm ${remainingChars.value < 0 || remainingBytes.value < 0 ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-500 dark:text-gray-400"}`}
+								className={`text-sm ${remainingChars.value < 0 || remainingBytes.value < 0 ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-600 dark:text-gray-400"}`}
 							>
 								{remainingBytes.value < 0 ? `${-remainingBytes.value} bytes over limit` : remainingChars.value}
 							</span>

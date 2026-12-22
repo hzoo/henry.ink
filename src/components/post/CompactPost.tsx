@@ -65,7 +65,7 @@ export function CompactPost({
 
 	return (
 		<article className="relative min-w-0" data-post-rkey={getPostId(post.uri)}>
-			<div className="flex-1 min-w-0 pb-1 text-gray-500">
+			<div className="flex-1 min-w-0 pb-1 text-gray-600 dark:text-gray-400">
 				<div className="flex items-center gap-x-1.5 flex-wrap text-sm">
 					<ExpandButton isExpanded={isExpanded} />
 					{isExpanded.value && (
@@ -102,13 +102,13 @@ export function CompactPost({
 					)}
 					{displayItems.includes("handle") &&
 						(op === post.author.handle || timeAgo) && (
-							<span className="text-gray-400">·</span>
+							<span aria-hidden="true">·</span>
 						)}
 					<a
 						href={postUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="text-gray-400 hover:underline"
+						className="hover:underline"
 						title={getFormattedDate(post.indexedAt)}
 					>
 						{timeAgo}

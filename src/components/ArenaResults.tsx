@@ -21,7 +21,7 @@ function ChannelRow({ channel }: { channel: ArenaChannel }) {
       title={channel.visibility === 'public' ? 'Open channel — anyone can add' : 'Closed channel — collaborators can add'}
       class={`${rowLink} flex items-start gap-2 text-sm font-medium leading-snug text-gray-900 dark:text-gray-100`}>
       <span aria-hidden="true" class={`mt-1.5 size-2 shrink-0 rounded-[2px] border ${channel.visibility === 'public'
-        ? 'border-green-600 bg-green-600/20 dark:border-green-400' : 'border-gray-400 dark:border-gray-500'}`} />
+        ? 'border-green-600 bg-green-600/20 dark:border-green-400' : 'border-gray-500'}`} />
       <span class="min-w-0 break-words">{title}</span>
     </a>
     {(channel.owner || channel.blockCount !== undefined) && <p class="mt-0.5 flex min-w-0 items-center pl-4 text-xs text-gray-500 dark:text-gray-400">

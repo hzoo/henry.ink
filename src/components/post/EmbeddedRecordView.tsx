@@ -25,7 +25,7 @@ export function EmbeddedRecordView({ record }: EmbeddedRecordViewProps) {
 	return (
 		<article className="relative min-w-0 pl-3 mt-2 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 p-2">
 			<div className="flex-1 min-w-0 pb-1">
-				<div className="flex items-center gap-x-1.5 flex-wrap text-gray-500 text-sm">
+				<div className="flex items-center gap-x-1.5 flex-wrap text-gray-600 dark:text-gray-400 text-sm">
 					<a
 						href={postAuthorUrl}
 						target="_blank"
@@ -35,12 +35,12 @@ export function EmbeddedRecordView({ record }: EmbeddedRecordViewProps) {
 					>
 						{record.author.handle}
 					</a>
-					<span className="text-gray-400">·</span>
+					<span aria-hidden="true">·</span>
 					<a
 						href={postUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="text-gray-400 hover:underline"
+						className="hover:underline"
 						title={getFormattedDate(record.indexedAt)}
 					>
 						{timeAgo}
