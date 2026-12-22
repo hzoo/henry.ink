@@ -1,10 +1,11 @@
 import { useSignal, type Signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
+import { isEditable } from "./watchSelection";
 
 export interface PopupAction {
 	title: string;
 	shortcut: string;
-	onClick: () => void;
+	onClick: (selection: string) => void;
 	icon?: string;
 }
 
@@ -16,12 +17,23 @@ interface MultiButtonSelectionPopupProps {
 const MultiButtonSelectionPopup = ({ position, actions }: MultiButtonSelectionPopupProps) => {
 	const animatingIndex = useSignal<number | null>(null);
 
+	// Takes the text at the moment of the press, before the page can change it.
+	const run = (index: number) => {
+		const selection = window.getSelection()?.toString();
+		if (!selection) return;
+		animatingIndex.value = index;
+		setTimeout(() => {
+			actions[index]?.onClick(selection);
+			animatingIndex.value = null;
+		}, 150);
+	};
+
 	useEffect(() => {
 		const controller = new AbortController();
 		const onKeyDown = (event: KeyboardEvent) => {
-			const target = event.target;
-			if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
-				(target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select')))) {
+			// composedPath sees the real target inside a shadow root; event.target is only its host.
+			if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+				isEditable(event.composedPath()[0])) {
 				return;
 			}
 		
@@ -32,11 +44,7 @@ const MultiButtonSelectionPopup = ({ position, actions }: MultiButtonSelectionPo
 			if (actionIndex !== -1) {
 				event.preventDefault();
 				event.stopPropagation();
-				animatingIndex.value = actionIndex;
-				setTimeout(() => {
-					actions[actionIndex]?.onClick();
-					animatingIndex.value = null;
-				}, 150);
+				run(actionIndex);
 			}
 		};
 
@@ -53,6 +61,7 @@ const MultiButtonSelectionPopup = ({ position, actions }: MultiButtonSelectionPo
 				transform: `translate(${position.value.left}px, ${position.value.top}px)`,
 				userSelect: "none",
 			}}
+			onMouseDown={(e) => e.preventDefault()}
 		>
 			{actions.map((action, index) => (
 				<div key={action.title} className="contents">
@@ -63,11 +72,7 @@ const MultiButtonSelectionPopup = ({ position, actions }: MultiButtonSelectionPo
 						onClick={(e) => {
 							e.preventDefault();
 							e.stopPropagation();
-							animatingIndex.value = index;
-							setTimeout(() => {
-								action.onClick();
-								animatingIndex.value = null;
-							}, 150);
+							if (e.isTrusted) run(index);
 						}}
 					>
 						{action.icon && <span className="text-sm">{action.icon}</span>}

@@ -30,7 +30,7 @@ export default defineConfig({
 		],
 		action: {}, // Required for sidepanel to open on action click
 		commands: {
-			_execute_sidebar_action: {
+			[env.browser === "firefox" ? "_execute_sidebar_action" : "_execute_action"]: {
 				suggested_key: {
 					default: "Ctrl+Shift+Space",
 					mac: "Command+Shift+Space",

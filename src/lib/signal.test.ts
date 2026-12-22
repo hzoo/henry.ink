@@ -84,3 +84,71 @@ describe("persistBrowserSignal", () => {
 		}
 	});
 });
+
+const sharedStorage = <T>(initial: Record<string, T> = {}) => {
+	const stored = new Map(Object.entries(initial));
+	const listeners: Array<(changes: Record<string, unknown>) => void> = [];
+	const writes: Array<Record<string, T>> = [];
+	return {
+		writes,
+		read: (key: string) => stored.get(key),
+		get: async (key: string) => (stored.has(key) ? { [key]: structuredClone(stored.get(key)!) } : {}),
+		set: async (items: Record<string, T>) => {
+			writes.push(items);
+			for (const [key, value] of Object.entries(items)) stored.set(key, structuredClone(value));
+			queueMicrotask(() => { for (const listener of listeners) listener(items); });
+		},
+		onChanged: { addListener: (listener: (changes: Record<string, unknown>) => void) => { listeners.push(listener); } },
+	};
+};
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+describe("persistBrowserSignal across side panels", () => {
+	test("follows a change made elsewhere without writing it back", async () => {
+		const storage = sharedStorage<boolean>();
+		const first = persistBrowserSignal("autoFetch", true, storage);
+		const second = persistBrowserSignal("autoFetch", true, storage);
+		await settled();
+
+		first.value = false;
+		await settled();
+		expect(second.value).toBe(false);
+		expect(storage.writes).toEqual([{ autoFetch: false }]);
+	});
+
+	test("keeps both changes when two panels write at once", async () => {
+		type Sites = Record<string, string>;
+		const storage = sharedStorage<Sites>();
+		const first = persistBrowserSignal<Sites>("sites", {}, storage);
+		const second = persistBrowserSignal<Sites>("sites", {}, storage);
+		await settled();
+
+		await Promise.all([
+			first.update(sites => ({ ...sites, "one.example": "b" })),
+			second.update(sites => ({ ...sites, "two.example": "b" })),
+		]);
+		await settled();
+		const both = { "one.example": "b", "two.example": "b" };
+		expect(storage.read("sites")).toEqual(both);
+		expect(first.value).toEqual(both);
+		expect(second.value).toEqual(both);
+		expect(storage.writes).toHaveLength(2);
+	});
+
+	test("applies a change to the stored value, not to a stale copy", async () => {
+		type Sites = Record<string, string>;
+		const storage = sharedStorage<Sites>({ sites: { "blocked.example": "b" } });
+		const stale = persistBrowserSignal<Sites>("sites", {}, { get: storage.get, set: storage.set });
+
+		await stale.update(sites => ({ ...sites, "other.example": "a" }));
+		expect(storage.read("sites")).toEqual({ "blocked.example": "b", "other.example": "a" });
+	});
+
+	test("does not overwrite stored data that cannot be read", async () => {
+		const storage = sharedStorage<number>();
+		const sig = persistBrowserSignal("count", 0, { get: () => Promise.reject(new Error("offline")), set: storage.set });
+		await expect(sig.update(n => n + 1)).rejects.toThrow("offline");
+		expect(sig.value).toBe(1);
+		expect(storage.writes).toEqual([]);
+	});
+});

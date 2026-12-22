@@ -105,7 +105,7 @@ export function BlueskySettings() {
 										aria-label="Allow this site for auto-search"
 										onClick={() => handleSetCurrentDomainStatus("a")}
 										disabled={isAllowed.value}
-										className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
+										className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-600"
 									>
 										<Icon name="arrowPath" className="w-3 h-3" />
 									</button>
@@ -123,7 +123,7 @@ export function BlueskySettings() {
 										aria-label="Clear setting for this site"
 										onClick={() => handleSetCurrentDomainStatus(null)}
 										disabled={!domainSettings.value[currentDomain.value]}
-										className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
+										className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-500"
 									>
 										<Icon name="funnel" className="w-3 h-3" />
 									</button>
