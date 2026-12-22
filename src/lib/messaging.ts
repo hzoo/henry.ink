@@ -10,6 +10,12 @@ function extractBaseDomain(url: string): string {
 	}
 }
 
+/** Drops in-page anchors, which name the same page. Hash routes (#/, #!) name different ones. */
+export function pageUrl(url: string): string {
+	const hash = url.indexOf("#");
+	return hash < 0 || /^#[/!]/.test(url.slice(hash)) ? url : url.slice(0, hash);
+}
+
 // --- Signals for Sidepanel State ---
 
 export const currentUrl = signal<string>("");

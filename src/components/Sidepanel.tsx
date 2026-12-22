@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { Sidebar } from "@/src/components/Sidebar";
-import { currentUrl, quotedSelection } from "@/src/lib/messaging";
+import { currentUrl, pageUrl, quotedSelection } from "@/src/lib/messaging";
 import { showQuotePopupOnSelection } from "@/src/lib/settings";
 import { queryClient } from "@/src/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -13,6 +13,10 @@ let extensionWindowId: number | undefined;
 type SidepanelMessage =
 	| { type: "SELECTION"; from: "content"; data: { selection: string } }
 	| { type: "SELECTION_PENDING"; windowId: number };
+
+const showPage = (url: string) => {
+	currentUrl.value = pageUrl(url);
+};
 
 // The background holds a context menu selection until this window's panel takes it.
 async function takePendingSelection() {
@@ -38,7 +42,7 @@ async function setupTabListener() {
 		});
 		if (tab?.id && tab.url) {
 			activeTabId = tab.id;
-			currentUrl.value = tab.url;
+			showPage(tab.url);
 		}
 
 		browser.tabs.onActivated.addListener(
@@ -47,7 +51,7 @@ async function setupTabListener() {
 					activeTabId = activeInfo.tabId;
 					const tab = await browser.tabs.get(activeInfo.tabId);
 					if (activeTabId !== activeInfo.tabId) return;
-					currentUrl.value = tab.url || tab.pendingUrl || "";
+					showPage(tab.url || tab.pendingUrl || "");
 				}
 			},
 		);
@@ -55,7 +59,7 @@ async function setupTabListener() {
 		browser.tabs.onUpdated.addListener(
 			(tabId: number, changeInfo: { url: string }) => {
 				if (tabId === activeTabId && changeInfo.url) {
-					currentUrl.value = changeInfo.url;
+					showPage(changeInfo.url);
 				}
 			},
 		);
