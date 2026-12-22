@@ -63,7 +63,7 @@ function preview(value: unknown): string | undefined {
 }
 
 async function arenaJson(path: string, signal: AbortSignal, fetcher: Fetcher): Promise<JsonObject> {
-  const response = await fetcher(`https://api.are.na/v2/${path}`, {
+  const response = await fetcher(`https://api.are.na/${path}`, {
     signal, redirect: 'error',
     headers: { Accept: 'application/json', 'User-Agent': 'HenryInk/0.0.11 (+https://henry.ink)' },
   });
@@ -92,24 +92,25 @@ async function arenaJson(path: string, signal: AbortSignal, fetcher: Fetcher): P
 function channel(value: unknown): ArenaChannel | null {
   const item = object(value);
   if (typeof item.slug !== 'string' || !item.slug || typeof item.title !== 'string' ||
-      !['public', 'closed'].includes(String(item.status)) || item.state === 'deleted') return null;
-  const owner = person(item.group || item.user);
-  const description = text(object(item.metadata).description);
+      !['public', 'closed'].includes(String(item.visibility)) || item.state !== 'available') return null;
+  const owner = person(item.owner);
+  const description = text(object(item.description).plain);
+  const blockCount = object(item.counts).blocks;
   return {
-    slug: item.slug.slice(0, 256), title: item.title.slice(0, 512), visibility: item.status as ArenaChannel['visibility'],
+    slug: item.slug.slice(0, 256), title: item.title.slice(0, 512), visibility: item.visibility as ArenaChannel['visibility'],
     ...(owner ? { owner } : {}), ...(description ? { description } : {}),
-    ...(Number.isSafeInteger(item.length) && Number(item.length) >= 0 ? { blockCount: Number(item.length) } : {}),
+    ...(Number.isSafeInteger(blockCount) && Number(blockCount) >= 0 ? { blockCount: Number(blockCount) } : {}),
   };
 }
 
 type ArenaChannels = Extract<ArenaUrlBlock['channels'], { state: 'ready' }>;
 
 async function blockChannels(id: number, signal: AbortSignal, fetcher: Fetcher): Promise<ArenaChannels> {
-  const result = await arenaJson(`blocks/${id}/channels?per=${PAGE_SIZE}&page=1`, signal, fetcher);
-  if (!Array.isArray(result.channels)) throw new Error('Missing Are.na channels');
+  const result = await arenaJson(`v3/blocks/${id}/connections?per=${PAGE_SIZE}&page=1`, signal, fetcher);
+  if (!Array.isArray(result.data)) throw new Error('Missing Are.na channels');
   return {
-    state: 'ready', items: result.channels.slice(0, PAGE_SIZE).map(channel).filter((item): item is ArenaChannel => !!item),
-    hasMore: Number(result.total_pages) > 1,
+    state: 'ready', items: result.data.slice(0, PAGE_SIZE).map(channel).filter((item): item is ArenaChannel => !!item),
+    hasMore: object(result.meta).has_more_pages === true,
   };
 }
 
@@ -122,7 +123,7 @@ async function lookup(url: string, page: number, fetcher: Fetcher,
   // General v2 search remains public. Its results also include mentions, so only
   // a matching source URL is evidence that the page itself was saved.
   const params = new URLSearchParams({ q: url, per: String(PAGE_SIZE), page: String(page) });
-  const result = await arenaJson(`search?${params}`, signal, fetcher);
+  const result = await arenaJson(`v2/search?${params}`, signal, fetcher);
   if (!Array.isArray(result.blocks)) throw new Error('Missing Are.na search results');
   const blocks: ArenaUrlBlock[] = [];
   const seen = new Set<number>();
@@ -180,7 +181,8 @@ export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: s
   });
   // A page with one failed block is not kept, so keep the blocks that did succeed.
   const channels = new SnapshotCache<ArenaChannels>({
-    maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, concurrency: 6, maxPending: 6,
+    maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, staleWhileRevalidateMs: KEEP_MS - FRESH_MS,
+    concurrency: 6, maxPending: 6,
   });
   return async (request: Request): Promise<Response> => {
     const headers = { ...getCorsHeaders(request.headers.get('Origin') || ''), 'Cache-Control': 'no-store' };

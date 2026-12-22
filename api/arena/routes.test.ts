@@ -5,7 +5,8 @@ import type { ArenaLookupPage } from '@/src/lib/arena-types';
 const target = 'https://source.example/Case?key=a%2Fb&tag=one+two';
 const request = (source = target, page = 1) => new Request(`https://api.henry.ink/api/arena/lookup?${new URLSearchParams({ url: source, page: String(page) })}`, { headers: { Origin: 'https://henry.ink' } });
 const block = (id: number, url: unknown = target) => ({ id, title: `Save ${id}`, source: { url } });
-const channel = (slug: string, status = 'closed') => ({ slug, title: slug, status, user: { slug: 'reader', full_name: 'Reader' } });
+const channel = (slug: string, visibility = 'closed') => ({ slug, title: slug, visibility, state: 'available', owner: { slug: 'reader', name: 'Reader' } });
+const connections = (data: unknown[], more = false) => Response.json({ data, meta: { has_more_pages: more } });
 
 test('finds saved source URLs, excludes mere mentions, and only exposes public channel provenance', async () => {
   const calls: string[] = [];
@@ -26,9 +27,9 @@ test('finds saved source URLs, excludes mere mentions, and only exposes public c
         block(3, target.replace('/Case', '/case')), block(4, target.replace('one+two', 'other')),
         { id: 5, content: target }, block(6, 'https://other.example/Case'), block(-1), block(7, 42)], total_pages: 1 });
     }
-    return Response.json({ channels: [{ ...channel('shared'), metadata: { description: 'Tools for thinking together.' }, length: 214,
-      added_to_at: '2025-01-17T15:11:08.954Z' }, channel('open', 'public'), channel('private', 'private'), channel('unknown', ''),
-      { ...channel('group'), group: { slug: 'reading-group', name: 'Reading group' } }], total_pages: 2 });
+    return connections([{ ...channel('shared'), description: { plain: 'Tools for thinking together.' }, counts: { blocks: 214 },
+      created_at: '2025-01-17T15:11:08.954Z' }, channel('open', 'public'), channel('private', 'private'), channel('unknown', ''),
+      { ...channel('deleted'), state: 'deleted' }, { ...channel('group'), owner: { slug: 'reading-group', name: 'Reading group' } }], true);
   });
   const response = await route(request(`${target}#quote`));
   expect(response.status).toBe(200);
@@ -46,7 +47,7 @@ test('finds saved source URLs, excludes mere mentions, and only exposes public c
   ] });
   expect(result.nextPage).toBeNull();
   await route(request(`${target}#different`));
-  expect(calls.sort()).toEqual(['/v2/blocks/1/channels', '/v2/blocks/2/channels', '/v2/search']);
+  expect(calls.sort()).toEqual(['/v2/search', '/v3/blocks/1/connections', '/v3/blocks/2/connections']);
 });
 
 test('keeps search pagination and partial saves recoverable without caching failed channel reads', async () => {
@@ -58,8 +59,8 @@ test('keeps search pagination and partial saves recoverable without caching fail
       searches++;
       return Response.json({ blocks: url.searchParams.get('page') === '1' ? [{ id: 9, content: target }] : [block(1), block(2)], total_pages: 2 });
     }
-    if (url.pathname === '/v2/blocks/1/channels' && unavailable) return Response.json({}, { status: 503 });
-    return Response.json({ channels: [channel('shared')], total_pages: 1 });
+    if (url.pathname === '/v3/blocks/1/connections' && unavailable) return Response.json({}, { status: 503 });
+    return connections([channel('shared')]);
   });
   expect(await (await route(request())).json()).toEqual({ blocks: [], nextPage: 2 });
   const partial: ArenaLookupPage = await (await route(request(target, 2))).json();
@@ -90,7 +91,7 @@ test('coalesces repeated URL requests and limits concurrent channel lookups', as
     if (active === 3) started();
     await gate;
     active--;
-    return Response.json({ channels: [channel('shared')], total_pages: 1 });
+    return connections([channel('shared')]);
   });
   const pending = [route(request()), route(request())];
   await ready;
@@ -132,7 +133,7 @@ test('serves one shared copy until a reader refreshes, and a failed refresh keep
     const url = new URL(input);
     if (url.pathname === '/v2/search') { searches++; return Response.json({ blocks: [block(1)], total_pages: 1 }); }
     if (channelsDown) return Response.json({}, { status: 503 });
-    return Response.json({ channels: [channel(`seen-${searches}`)], total_pages: 1 });
+    return connections([channel(`seen-${searches}`)]);
   });
   const refresh = (source = target) => new Request(`${request(source).url}&refresh=1`);
   const titles = async (response: Response) => ((await response.json()) as ArenaLookupPage).blocks
@@ -154,7 +155,7 @@ test('per-IP rate limits protect reads and refresh=1 bypasses', async () => {
   const route = createArenaLookupRoute(async input => {
     const url = new URL(input);
     if (url.pathname === '/v2/search') { searches++; return Response.json({ blocks: [], total_pages: 1 }); }
-    return Response.json({ channels: [], total_pages: 1 });
+    return connections([]);
   });
   const reqFor = (ip: string, suffix = '') =>
     new Request(`http://localhost:3000/api/arena/lookup?url=${encodeURIComponent(target)}${suffix}`, {
@@ -203,7 +204,7 @@ test('a retry after a failed channel read only fetches what is missing', async (
     const id = Number(url.pathname.split('/')[3]);
     channelCalls.push(id);
     if (id === 2 && unavailable) return Response.json({}, { status: 503 });
-    return Response.json({ channels: [channel('shared')], total_pages: 1 });
+    return connections([channel('shared')]);
   });
   try {
     await route(request());
@@ -219,7 +220,7 @@ test('matches a saved source that differs only by a trailing slash', async () =>
   const route = createArenaLookupRoute(async input => new URL(input).pathname === '/v2/search'
     ? Response.json({ blocks: [block(1, 'https://source.example/a/?q=1'), block(2, 'https://source.example/a?q=1'),
       block(3, 'https://source.example/a//?q=1'), block(4, 'https://source.example/a?q=1/'), block(5, 'https://source.example/a/b?q=1')], total_pages: 1 })
-    : Response.json({ channels: [], total_pages: 1 }));
+    : connections([]));
   for (const source of ['https://source.example/a?q=1', 'https://source.example/a/?q=1']) {
     const result: ArenaLookupPage = await (await route(request(source))).json();
     expect(result.blocks.map(item => item.id)).toEqual([1, 2]);
