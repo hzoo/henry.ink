@@ -218,13 +218,6 @@ export function MarkdownSite() {
 								→ henry.ink
 							</a>
 							<span>drag to bookmarks bar</span>
-							<span aria-hidden="true" className="text-[var(--ink-rule)]">·</span>
-							<a
-								href="/tools/bookmarklet"
-								className="hover:text-[var(--ink-text)] hover:underline underline-offset-4"
-							>
-								bookmarklet
-							</a>
 							<a
 								href="https://henryzoo.com"
 								target="_blank"

@@ -7,7 +7,6 @@ import { queryClient } from "@/src/lib/queryClient";
 import "@/henry-ink/styles.css";
 
 const ProfilePage = lazy(() => import("@/henry-ink/components/ProfilePage").then(module => module.ProfilePage));
-const Bookmarklet = lazy(() => import("@/henry-ink/routes/tools/bookmarklet"));
 
 const RELOADED_AT = "henry:reloaded-for-new-build";
 // A deploy removes the chunks an open page was built with.
@@ -27,7 +26,6 @@ render(
 			<ErrorBoundary>
 				<Router>
 					<Route path="/profile/:username" component={ProfilePage} />
-					<Route path="/tools/bookmarklet" component={Bookmarklet} />
 					<Route path="/:params*" component={App} />
 				</Router>
 			</ErrorBoundary>
