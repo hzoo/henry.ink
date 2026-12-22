@@ -1,7 +1,7 @@
 import { useSignal, useComputed } from "@preact/signals";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { now as generateRkey } from '@atcute/tid';
-import { quotedSelection, currentUrl, showCommentDialog } from "@/src/lib/messaging";
+import { quotedSelection, currentUrl, pageUrl, showCommentDialog } from "@/src/lib/messaging";
 import { atCuteState } from "@/src/lib/oauth";
 import { contentStateSignal } from '@/henry-ink/signals';
 import { pageMetadata } from '@/src/lib/page-metadata';
@@ -73,7 +73,7 @@ const fetchPageMetadata = async (originalUrl: string) => {
 	if (typeof browser !== 'undefined' && browser.tabs) {
 		try {
 			const tabs: { url?: string; title?: string }[] = await browser.tabs.query({ active: true, currentWindow: true });
-			const tab = tabs.find(tab => tab.url === originalUrl);
+			const tab = tabs.find(tab => tab.url && pageUrl(tab.url) === originalUrl);
 			if (tab?.url) return pageMetadata(originalUrl, { url: tab.url, title: tab.title });
 		} catch { /* Metadata must not prevent posting. */ }
 	}
