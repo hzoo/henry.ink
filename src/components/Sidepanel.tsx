@@ -10,11 +10,21 @@ import "@/src/lib/styles.css";
 let activeTabId: number | undefined;
 let extensionWindowId: number | undefined;
 
-interface ContentScriptSelectionMessage {
-	type: "SELECTION";
-	from: "content";
-	windowId?: number;
-	data: { selection: string };
+type SidepanelMessage =
+	| { type: "SELECTION"; from: "content"; data: { selection: string } }
+	| { type: "SELECTION_PENDING"; windowId: number };
+
+// The background holds a context menu selection until this window's panel takes it.
+async function takePendingSelection() {
+	try {
+		const selection: string | null | undefined = await browser.runtime.sendMessage({
+			type: "TAKE_SELECTION",
+			windowId: extensionWindowId,
+		});
+		if (selection) quotedSelection.value = selection;
+	} catch (error) {
+		console.error("Error reading the pending selection:", error);
+	}
 }
 
 async function setupTabListener() {
@@ -37,13 +47,7 @@ async function setupTabListener() {
 					activeTabId = activeInfo.tabId;
 					const tab = await browser.tabs.get(activeInfo.tabId);
 					if (activeTabId !== activeInfo.tabId) return;
-					if (tab.url) {
-						currentUrl.value = tab.url;
-					} else if (tab.pendingUrl) {
-						currentUrl.value = tab.pendingUrl;
-					} else {
-						currentUrl.value = "";
-					}
+					currentUrl.value = tab.url || tab.pendingUrl || "";
 				}
 			},
 		);
@@ -57,16 +61,19 @@ async function setupTabListener() {
 		);
 
 		browser.runtime.onMessage.addListener(
-			(message: ContentScriptSelectionMessage, sender: { tab?: { windowId?: number } }) => {
-				if (
-					message.from === "content" &&
+			(message: SidepanelMessage, sender: { tab?: { windowId?: number } }) => {
+				if (message.type === "SELECTION_PENDING") {
+					if (message.windowId === extensionWindowId) void takePendingSelection();
+				} else if (
 					message.type === "SELECTION" &&
-					(sender?.tab?.windowId ?? message.windowId) === extensionWindowId
+					message.from === "content" &&
+					sender.tab?.windowId === extensionWindowId
 				) {
 					quotedSelection.value = message.data.selection || null;
 				}
 			},
 		);
+		await takePendingSelection();
 	} catch (error) {
 		console.error("Error setting up tab listener:", error);
 	}
