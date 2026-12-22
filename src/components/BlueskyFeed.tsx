@@ -13,7 +13,7 @@ import { PostList } from "@/src/components/PostList";
 import { searchBskyPosts } from "@/src/lib/bsky";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "preact/hooks";
-import { atCuteState, useAtCute } from "@/src/lib/oauth";
+import { atCuteState, awaitingStoredLogin, useAtCute } from "@/src/lib/oauth";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 
 const MY_AUTH_ERROR_MESSAGE =
@@ -31,6 +31,9 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 			? true
 			: isAllowed.value;
 
+	const wanted = isSearchableUrl.value && autoFetchEnabled.value && isAllowedWithOverride;
+	const restoring = awaitingStoredLogin.value;
+
 	const {
 		data: fetchedPostsData,
 		isLoading: queryIsLoading,
@@ -45,8 +48,7 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 			if (!url) return [];
 			return (await searchBskyPosts(url, { signal, rpc })) || [];
 		},
-		enabled:
-			isSearchableUrl.value && autoFetchEnabled.value && isAllowedWithOverride,
+		enabled: wanted && !restoring,
 	});
 
 	useEffect(() => {
@@ -74,7 +76,7 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 				<button type="button" disabled={isFetching} onClick={handleSearch}
 					className="mx-3 mb-3 min-h-10 rounded px-3 text-sm underline focus-visible:outline-2 focus-visible:outline-gray-500 disabled:opacity-50">Try again</button>
 			</div>}
-			{queryIsLoading ? (
+			{queryIsLoading || (wanted && restoring) ? (
 				<LoadingItemList />
 			) : fetchedPostsData?.length ? (
 				<PostList posts={fetchedPostsData} />

@@ -27,6 +27,7 @@ interface OAuthRuntime {
 	finalizeAuthorization: typeof import("@atcute/oauth-browser-client").finalizeAuthorization;
 	getSession: typeof import("@atcute/oauth-browser-client").getSession;
 	deleteStoredSession: typeof import("@atcute/oauth-browser-client").deleteStoredSession;
+	TokenRefreshError: typeof import("@atcute/oauth-browser-client").TokenRefreshError;
 }
 
 let oauthRuntimePromise: Promise<OAuthRuntime> | null = null;
@@ -63,6 +64,7 @@ function loadOAuthRuntime(): Promise<OAuthRuntime> {
 				finalizeAuthorization: oauthMod.finalizeAuthorization,
 				getSession: oauthMod.getSession,
 				deleteStoredSession: oauthMod.deleteStoredSession,
+				TokenRefreshError: oauthMod.TokenRefreshError,
 			};
 		}).catch(error => {
 			oauthRuntimePromise = null;
@@ -80,6 +82,31 @@ export interface AtCuteState {
 
 export const atCuteState = signal<AtCuteState | null>(null);
 export const isLoadingSession = signal(true);
+// Hold signed-out reads only while a stored login might still come back.
+export const awaitingStoredLogin = signal(readLocal(DID_KEY) !== null);
+const RESTORE_WAIT_MS = 4_000;
+
+export async function waitForStoredLogin(restore: Promise<unknown>, limit = RESTORE_WAIT_MS): Promise<void> {
+	const release = () => { awaitingStoredLogin.value = false; };
+	const timer = setTimeout(release, limit);
+	try { await restore; }
+	finally {
+		clearTimeout(timer);
+		release();
+	}
+}
+
+export async function restoreSession(did: string, runtime: OAuthRuntime): Promise<AtCuteState | null> {
+	try {
+		const session = await runtime.getSession(did as `did:${string}:${string}`, { allowStale: false });
+		const agent = new runtime.OAuthUserAgent(session);
+		return { agent, rpc: new runtime.Client({ handler: agent }), session };
+	} catch (error) {
+		if (error instanceof runtime.TokenRefreshError) removeLocal(DID_KEY);
+		else console.error("Session restoration error:", error);
+		return null;
+	}
+}
 
 const storeReturnUrl = (url: string) => {
 	try {
@@ -140,30 +167,13 @@ export const useAtCute = () => {
 			} else {
 				const persistedDid = readLocal(DID_KEY);
 				if (persistedDid) {
-					// Keep loadOAuthRuntime outside the session-eviction catch so transient network/chunk errors never log the user out.
-					const runtime = await loadOAuthRuntime();
-					try {
-						const session = await runtime.getSession(
-							persistedDid as `did:${string}:${string}`,
-							{ allowStale: false }
-						);
-						if (!isMounted) return;
-
-						if (session) {
-							const agent = new runtime.OAuthUserAgent(session);
-							const rpc = new runtime.Client({ handler: agent });
-							atCuteState.value = { agent, rpc, session };
-						} else {
-							removeLocal(DID_KEY);
-						}
-					} catch {
-						if (isMounted) removeLocal(DID_KEY);
-					}
+					const restored = await restoreSession(persistedDid, await loadOAuthRuntime());
+					if (isMounted && restored) atCuteState.value = restored;
 				}
 			}
 		};
 
-		void loadSession().catch(error => {
+		void waitForStoredLogin(loadSession()).catch(error => {
 			console.error("Session restoration error:", error);
 		}).finally(() => {
 			if (isMounted) isLoadingSession.value = false;

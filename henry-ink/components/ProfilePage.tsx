@@ -5,7 +5,7 @@ import { getProfile, getAuthorFeed } from "@/src/lib/bsky";
 import { filterProfilePosts } from "@/src/lib/profileFilters";
 import { ProfilePost } from "@/henry-ink/components/ProfilePost";
 import { ProfileHeader } from "@/src/components/ProfileHeader";
-import { atCuteState, useAtCute } from "@/src/lib/oauth";
+import { atCuteState, awaitingStoredLogin, useAtCute } from "@/src/lib/oauth";
 
 export function ProfilePage() {
 	const routeInfo = useRoute();
@@ -14,6 +14,8 @@ export function ProfilePage() {
 	const rpc = state?.rpc ?? null;
 
 	useAtCute();
+
+	const restoring = awaitingStoredLogin.value;
 
 	// Update page title reactively
 	useEffect(() => {
@@ -25,7 +27,7 @@ export function ProfilePage() {
 	const profileQuery = useQuery({
 		queryKey: ["profile", username, state?.session.info.sub ?? null],
 		queryFn: ({ signal }) => getProfile(username, { signal, rpc }),
-		enabled: !!username,
+		enabled: !!username && !restoring,
 		staleTime: 60 * 1000,
 	});
 
@@ -33,7 +35,7 @@ export function ProfilePage() {
 	const feedQuery = useQuery({
 		queryKey: ["authorFeed", username, state?.session.info.sub ?? null],
 		queryFn: ({ signal }) => getAuthorFeed(username, { signal, rpc }),
-		enabled: !!username,
+		enabled: !!username && !restoring,
 		staleTime: 60 * 1000,
 	});
 
@@ -43,7 +45,7 @@ export function ProfilePage() {
 		: [];
 
 	const profile = profileQuery.data;
-	const isLoading = profileQuery.isLoading || feedQuery.isLoading;
+	const isLoading = restoring || profileQuery.isLoading || feedQuery.isLoading;
 	const error = profileQuery.error || feedQuery.error;
 
 	return (
