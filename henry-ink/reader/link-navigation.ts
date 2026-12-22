@@ -8,6 +8,12 @@ interface ReaderLinkContext {
   route: (path: string) => void;
 }
 
+const OWN_SITE = /(^|\.)(bsky\.app|x\.com|twitter\.com|are\.na)$/;
+
+function opensOnOwnSite({ hostname, pathname }: URL): boolean {
+  return OWN_SITE.test(hostname) && !(hostname.endsWith('are.na') && /^\/(editorial|blog)(\/|$)/.test(pathname));
+}
+
 export function followReaderLink(event: MouseEvent, { doc, url, resolvedUrl, route }: ReaderLinkContext): void {
   const target = event.target as Element | null;
   const link = target?.closest?.<HTMLAnchorElement | HTMLAreaElement>('a, area');
@@ -21,8 +27,9 @@ export function followReaderLink(event: MouseEvent, { doc, url, resolvedUrl, rou
     const destHash = destination.hash;
     destination.hash = '';
     const readerPath = readerPathForUrl(destination.href);
-    if (event.ctrlKey || event.metaKey || link.target === '_blank') {
-      const sameSite = destination.origin === new URL(resolvedUrl || url).origin;
+    const ownSite = opensOnOwnSite(destination) && !sameArticle(destination.href, resolvedUrl || url);
+    if (ownSite || event.ctrlKey || event.metaKey || link.target === '_blank') {
+      const sameSite = !ownSite && destination.origin === new URL(resolvedUrl || url).origin;
       window.open(sameSite ? `${window.location.origin}${readerPath}${destHash}` : destination.href + destHash, '_blank', 'noopener,noreferrer');
     } else if (href.startsWith('#') || (destHash && (sameArticle(destination.href, url) || (!!resolvedUrl && sameArticle(destination.href, resolvedUrl))))) {
       window.location.hash = destHash;

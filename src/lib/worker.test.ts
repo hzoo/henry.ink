@@ -56,7 +56,7 @@ function sessionKv(initial?: PasswordSessionData) {
 	return { kv, puts, fail: (state: boolean) => { failing = state; } };
 }
 
-function blueskyApi(session: PasswordSessionData) {
+function blueskyApi(session: PasswordSessionData, posts: object[] = []) {
 	const calls: URL[] = [];
 	const spy = spyOn(globalThis, "fetch").mockImplementation(Object.assign(
 		async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -69,7 +69,7 @@ function blueskyApi(session: PasswordSessionData) {
 			if (url.pathname.endsWith("com.atproto.server.getSession")) {
 				return json({ did: session.did, handle: session.handle, active: true });
 			}
-			if (url.pathname.endsWith("app.bsky.feed.searchPosts")) return json({ posts: [] });
+			if (url.pathname.endsWith("app.bsky.feed.searchPosts")) return json({ posts });
 			throw new Error(`Unexpected request: ${init?.method} ${url}`);
 		},
 		{ preconnect: globalThis.fetch.preconnect },
@@ -285,6 +285,15 @@ describe("Bluesky search proxy", () => {
 		expect(api.named("searchPosts").map(url => url.searchParams.get("url"))).toEqual([
 			"https://example.com", "https://example.com/", "https://EXAMPLE.com/",
 		]);
+	});
+
+	test("never sends out posts whose author shows them only to signed-in people", async () => {
+		const at = (id: string, val?: string) => ({ uri: `at://did:plc:test/app.bsky.feed.post/${id}`, author: { did: "did:plc:test", labels: val ? [{ val }] : [] } });
+		const api = blueskyApi(account, [at("open"), at("hidden", "!no-unauthenticated"), at("other", "bot")]);
+		restores.push(api.restore);
+		const response = await search("https://example.com/labels", makeEnv(undefined, { BLUESKY_SESSION_KV: sessionKv(account).kv }), undefined, await coldWorker());
+		const { posts } = await response.json() as { posts: { uri: string }[] };
+		expect(posts.map(post => post.uri.split("/").pop())).toEqual(["open", "other"]);
 	});
 
 	test("logs in once, stores the session, and survives a session store outage from memory", async () => {

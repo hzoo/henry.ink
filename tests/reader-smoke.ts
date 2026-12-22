@@ -614,7 +614,7 @@ try {
         html: `<a href="${fixture.url}#last-paragraph">Jump to ending</a>` + fixture.archive.html.replace('<p', '<p onclick="parent.__sourceScriptRan=true"') + '<a href="#">Return to beginning</a><script>parent.__sourceScriptRan=true</script>'
           // Anchors named like DOM properties are ordinary link targets; an image so named is not.
           + '<p><a href="#title">Jump to title</a> <a href="#links">Jump to links</a></p><h2 id="title">Title section</h2><p><a name="links">Links section</a></p><img name="body" alt="">'
-          + '<p>Readers who finish this page usually continue with the <a href="/next-essay">next essay</a> in the same series.</p><map name="shelf"><area href="/next-essay" alt="Next essay" shape="rect" coords="0,0,1,1"></map>',
+          + '<p>Readers who finish this page usually continue with the <a href="/next-essay">next essay</a> in the same series, or its <a href="https://www.are.na/someone/shelf">channel</a>.</p><map name="shelf"><area href="/next-essay" alt="Next essay" shape="rect" coords="0,0,1,1"></map>',
         css: `${fixture.archive.css || ''}\n#last-paragraph{margin-top:1200px}\n#title,a[name="links"]{display:block;margin-top:1500px}`,
       };
       await context.route('**/*', async route => {
@@ -635,6 +635,7 @@ try {
           }
         }
         if (url.origin === new URL(worker).origin && url.pathname === new URL(worker).pathname) return json({ posts: [] });
+        if (url.href === 'https://www.are.na/someone/shelf') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline channel</title>' });
         if (url.origin === 'https://www.youtube-nocookie.com' && route.request().resourceType() === 'document') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline player</title>' });
         failures.push(`Unexpected request: ${url.href}`);
         return route.abort();
@@ -823,6 +824,15 @@ try {
           await page.goBack();
           await page.frameLocator('iframe[title]').locator('p').filter({ hasText: quote }).first().waitFor();
           await page.getByRole('button', { name: 'Text', exact: true }).click();
+          const beforeChannel = page.url();
+          const channelTab = page.waitForEvent('popup');
+          await page.locator('main').getByRole('link', { name: 'channel', exact: true }).click();
+          const channel = await channelTab;
+          await channel.waitForLoadState();
+          assert.equal(channel.url(), 'https://www.are.na/someone/shelf');
+          assert.equal(await channel.evaluate(() => window.opener), null);
+          await channel.close();
+          assert.equal(page.url(), beforeChannel, 'An Are.na link must leave the reader where it is');
           await page.locator('main').getByRole('link', { name: 'next essay', exact: true }).click();
           await inReader(nextEssayPath).catch(() => assert.fail('A Text mode link must open its destination in the reader'));
           await page.goto(`${origin}/https://www.youtube.com/watch?v=H4LosXgKX4g`);

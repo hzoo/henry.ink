@@ -95,6 +95,7 @@ const ONE_DAY_MS = 1000 * 60 * 60 * 24;
 export const appPersister = experimental_createQueryPersister<PersistedQuery>({
 	storage,
 	prefix: "bsky-search",
+	buster: "signed-in-only",
 	maxAge: ONE_DAY_MS,
 	serialize: d => d,
 	deserialize: d => d,

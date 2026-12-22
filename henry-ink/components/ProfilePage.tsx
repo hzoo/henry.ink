@@ -1,7 +1,7 @@
 import { useEffect } from "preact/hooks";
 import { useRoute } from "preact-iso";
 import { useQuery } from "@tanstack/react-query";
-import { getProfile, getAuthorFeed } from "@/src/lib/bsky";
+import { getProfile, getAuthorFeed, SignedInOnlyError } from "@/src/lib/bsky";
 import { filterProfilePosts } from "@/src/lib/profileFilters";
 import { ProfilePost } from "@/henry-ink/components/ProfilePost";
 import { ProfileHeader } from "@/src/components/ProfileHeader";
@@ -46,6 +46,7 @@ export function ProfilePage() {
 
 	const profile = profileQuery.data;
 	const isLoading = restoring || profileQuery.isLoading || feedQuery.isLoading;
+	const signedInOnly = profileQuery.error instanceof SignedInOnlyError;
 	const error = profileQuery.error || feedQuery.error;
 
 	return (
@@ -58,7 +59,11 @@ export function ProfilePage() {
 				</div>
 			)}
 
-				{error && (
+				{signedInOnly && (
+					<p role="status" className="py-8 text-sm text-[var(--ink-muted)]">Sign in to Bluesky to see this profile.</p>
+				)}
+
+				{error && !signedInOnly && (
 					<div role="alert" className="mb-6 p-4 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl">
 						<div className="flex items-center">
 							<svg

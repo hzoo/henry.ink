@@ -121,7 +121,7 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 			return <EmbeddedRecordView record={record as unknown as AppBskyEmbedRecord.ViewRecord} />;
 		}
 		if (recordType === "app.bsky.embed.record#viewNotFound") {
-			return <Info>Quoted post not found, it may have been deleted.</Info>;
+			return <Info>This quoted post isn’t available here.</Info>;
 		}
 		if (recordType === "app.bsky.embed.record#viewBlocked") {
 			return <Info>The quoted post is blocked.</Info>;

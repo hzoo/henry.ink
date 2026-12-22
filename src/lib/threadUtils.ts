@@ -1,6 +1,8 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 import type { Client } from "@atcute/client";
-import { getPostThread } from "@/src/lib/bsky";
+import { getPostThread, SignedInOnlyError } from "@/src/lib/bsky";
+import { atCuteState } from "@/src/lib/oauth";
+import { publicPosts } from "@/src/lib/signed-in-only";
 
 const DEFAULT_FETCH_DEPTH = 11;
 
@@ -36,6 +38,11 @@ function processThreadReplies(thread: Thread): Thread[] {
 	});
 }
 
+function publicThreads(threads: Thread[]): Thread[] {
+	return threads.flatMap(({ post, replies }) =>
+		publicPosts([post]).map(visible => ({ post: visible, ...(replies && { replies: publicThreads(replies) }) })));
+}
+
 export async function fetchProcessedThread(uri: string, signal?: AbortSignal, rpc?: Client | null): Promise<Thread> {
 	const thread = (await getPostThread(uri, {
 		depth: DEFAULT_FETCH_DEPTH,
@@ -43,8 +50,10 @@ export async function fetchProcessedThread(uri: string, signal?: AbortSignal, rp
 		signal,
 		rpc,
 	})) as Thread;
-	return {
-		post: thread.post,
-		replies: processThreadReplies(thread),
-	};
+	const processed = { post: thread.post, replies: processThreadReplies(thread) };
+	const signedIn = rpc === undefined ? atCuteState.peek()?.rpc : rpc;
+	if (signedIn) return processed;
+	const [visible] = publicThreads([processed]);
+	if (!visible) throw new SignedInOnlyError();
+	return visible;
 }

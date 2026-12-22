@@ -8,10 +8,13 @@ import type {
 } from "@atcute/lexicons";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
 import { blueskySearchUrl } from "@/src/lib/api-config";
+import { isSignedInOnly, publicPosts } from "@/src/lib/signed-in-only";
 
 const rpc = new Client({
 	handler: simpleFetchHandler({ service: "https://public.api.bsky.app" }),
 });
+
+export class SignedInOnlyError extends Error {}
 
 const READ_TIMEOUT_MS = 15_000;
 
@@ -136,7 +139,7 @@ export async function searchBskyPosts(
 
 			// The worker searches as its bot account, not the anonymous reader.
 			for (const post of data.posts) delete post.viewer;
-			return preparePosts(data.posts, url);
+			return preparePosts(publicPosts(data.posts), url);
 		}
 
 		// Direct RPC call if rpc is available (user is logged in)
@@ -235,6 +238,7 @@ export async function getProfile(
 		if (!ok) {
 			throw new Error(`Error fetching profile: ${data.error}`);
 		}
+		if (!client && isSignedInOnly(data)) throw new SignedInOnlyError();
 
 		return data;
 	} catch (error: unknown) {
@@ -267,7 +271,8 @@ export async function getAuthorFeed(
 			throw new Error(`Error fetching author feed: ${data.error}`);
 		}
 
-		return data;
+		if (client) return data;
+		return { ...data, feed: data.feed.flatMap(item => publicPosts([item.post]).map(post => ({ ...item, post }))) };
 	} catch (error: unknown) {
 		if (error instanceof Error && error.name !== "AbortError") {
 			console.error("Error fetching author feed:", error);

@@ -1,6 +1,7 @@
 import { Client, ClientResponseError } from "@atcute/client";
 import { PasswordSession, type PasswordSessionData } from "@atcute/password-session";
 import { parsePastedSchemePath } from "./reader-url";
+import { publicPosts } from "./signed-in-only";
 
 export interface Env {
 	ASSETS: Fetcher;
@@ -188,7 +189,7 @@ async function handleBlueskySearch(
 		}
 		const { data } = result;
 
-		const response = new Response(JSON.stringify(data), {
+		const response = new Response(JSON.stringify({ ...data, posts: publicPosts(data.posts) }), {
 			headers: {
 				"Content-Type": "application/json",
 				"Cache-Control": "public, max-age=600",
