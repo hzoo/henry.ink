@@ -1,7 +1,7 @@
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { ReplyInput } from "@/src/components/post/ReplyInput";
 import { Icon } from "@/src/components/Icon";
@@ -9,7 +9,6 @@ import { Icon } from "@/src/components/Icon";
 import { atCuteState, type AtCuteState } from "@/src/lib/oauth";
 import { formatCount } from "@/src/lib/utils/count";
 import { submitReply } from "@/src/lib/postActions";
-import { getRootPostUri } from "@/src/lib/threadUtils";
 
 import { useLike } from "@/src/hooks/useLike";
 import { useRepost } from "@/src/hooks/useRepost";
@@ -32,7 +31,6 @@ export function CompactPostActions({ post }: CompactPostActionsProps) {
 }
 
 function PostActions({ post }: CompactPostActionsProps) {
-	const queryClient = useQueryClient();
 	const isReplying = useSignal(false);
 	const actionError = useSignal<string | null>(null);
 	const replyButtonRef = useRef<HTMLButtonElement>(null);
@@ -81,10 +79,6 @@ function PostActions({ post }: CompactPostActionsProps) {
 		},
 		onSuccess: () => {
 			handleCancelReply();
-			const rootUriToInvalidate = getRootPostUri(post);
-			void queryClient.invalidateQueries({
-				queryKey: ["thread", rootUriToInvalidate],
-			});
 		},
 		onError: (err: Error) => {
 			actionError.value = err.message;

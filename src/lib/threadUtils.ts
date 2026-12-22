@@ -1,7 +1,6 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 import type { Client } from "@atcute/client";
 import { getPostThread } from "@/src/lib/bsky";
-import { isRecord } from "@/src/lib/postActions";
 
 const DEFAULT_FETCH_DEPTH = 11;
 
@@ -48,11 +47,4 @@ export async function fetchProcessedThread(uri: string, signal?: AbortSignal, rp
 		post: thread.post,
 		replies: processThreadReplies(thread),
 	};
-}
-
-export function getRootPostUri(post: AppBskyFeedDefs.PostView): string {
-	if (isRecord(post.record) && post.record.reply?.root?.uri) {
-		return post.record.reply.root.uri;
-	}
-	return post.uri;
 }

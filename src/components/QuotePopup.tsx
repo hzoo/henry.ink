@@ -6,6 +6,7 @@ import { atCuteState } from "@/src/lib/oauth";
 import { contentStateSignal } from '@/henry-ink/signals';
 import { pageMetadata } from '@/src/lib/page-metadata';
 import { discussionShareUrl } from '@/src/lib/reader-url';
+import { showOwnPost } from '@/src/lib/postActions';
 import type { AppBskyRichtextFacet } from "@atcute/bluesky";
 
 const MAX_CHARS = 300;
@@ -224,6 +225,7 @@ function QuoteComposer() {
 				},
 			});
 			if (!ok) throw new Error(data.message || data.error);
+			showOwnPost(state, data, postRecord, { pageUrl: originalUrl });
 
 			userText.value = ""; // Clear text on success
 			if (dialogRef.current?.open) handleClose();

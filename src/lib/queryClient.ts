@@ -162,3 +162,62 @@ export function updatePostActionCache(
 		}
 	}
 }
+
+// Show the viewer's new post at once. Refetching instead can lose it: Bluesky indexes writes late.
+export function addOwnPostCache(
+	client: QueryClient,
+	did: string,
+	post: AppBskyFeedDefs.PostView,
+	target: { parent: AppBskyFeedDefs.PostView } | { pageUrl: string },
+) {
+	const save = (queryKey: readonly unknown[], data: unknown) => {
+		client.setQueryData(queryKey, data);
+		void appPersister.persistQueryByKey([...queryKey], client);
+	};
+	if ('pageUrl' in target) {
+		const key = ['posts', target.pageUrl, did];
+		const posts = client.getQueryData<AppBskyFeedDefs.PostView[]>(key);
+		if (posts && !posts.some(item => item.uri === post.uri)) save(key, [post, ...posts]);
+		return;
+	}
+
+	const { parent } = target;
+	let changed = false;
+	const bump = (item: AppBskyFeedDefs.PostView): AppBskyFeedDefs.PostView => {
+		if (item.uri !== parent.uri) return item;
+		changed = true;
+		return { ...item, replyCount: (item.replyCount ?? 0) + 1 };
+	};
+	const addReply = (thread: Thread): Thread => {
+		if (thread.post.uri !== parent.uri) {
+			return thread.replies ? { ...thread, replies: thread.replies.map(addReply) } : thread;
+		}
+		if (thread.replies?.some(reply => reply.post.uri === post.uri)) return thread;
+		// Unloaded replies stay unloaded, so the post's own thread query still fetches them.
+		const replies = thread.replies ?? (thread.post.replyCount ? undefined : []);
+		return { post: bump(thread.post), ...(replies && { replies: [{ post }, ...replies] }) };
+	};
+
+	for (const query of client.getQueryCache().findAll({
+		predicate: query => query.queryKey[2] === did && ['posts', 'authorFeed', 'thread'].includes(query.queryKey[0] as string),
+	})) {
+		const previous = query.state.data;
+		if (!previous) continue;
+		changed = false;
+		let next: unknown;
+		if (query.queryKey[0] === 'posts') next = (previous as AppBskyFeedDefs.PostView[]).map(bump);
+		else if (query.queryKey[0] === 'thread') next = addReply(previous as Thread);
+		else {
+			const feed = previous as { feed: AppBskyFeedDefs.FeedViewPost[] };
+			next = { ...feed, feed: feed.feed.map(item => ({ ...item, post: bump(item.post) })) };
+		}
+		if (changed) save(query.queryKey, next);
+	}
+
+	const key = ['thread', parent.uri, did];
+	if (client.getQueryData(key)) return;
+	const thread: Thread = { post: { ...parent, replyCount: (parent.replyCount ?? 0) + 1 }, replies: [{ post }] };
+	// With other replies still unfetched, this is marked stale so expanding loads them.
+	if (parent.replyCount) client.setQueryData(key, thread, { updatedAt: 0 });
+	else save(key, thread);
+}

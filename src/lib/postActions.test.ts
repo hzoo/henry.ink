@@ -3,8 +3,9 @@ import { Client } from '@atcute/client';
 import { QueryClient } from '@tanstack/react-query';
 import type { AppBskyFeedDefs } from '@atcute/bluesky';
 import type { AtCuteState } from '@/src/lib/oauth';
-import { submitReply, unlikePost, deleteRepost } from '@/src/lib/postActions';
-import { appPersister, updatePostActionCache } from '@/src/lib/queryClient';
+import { submitReply, unlikePost, deleteRepost, showOwnPost } from '@/src/lib/postActions';
+import type { Thread } from '@/src/lib/threadUtils';
+import { appPersister, queryClient, updatePostActionCache } from '@/src/lib/queryClient';
 
 test('rejected writes reach draft error handling and optimistic rollback', async () => {
   const state = {
@@ -82,5 +83,67 @@ test('successful actions survive cached navigation across lists and reply trees 
   } finally {
     persist.mockRestore();
     client.clear();
+  }
+});
+
+test('a posted reply shows under its parent at any depth without a refetch', async () => {
+  const persist = spyOn(appPersister, 'persistQueryByKey').mockResolvedValue();
+  const did = 'did:plc:replier';
+  const note = (rkey: string, replyCount = 0): AppBskyFeedDefs.PostView => ({
+    uri: `at://did:plc:author/app.bsky.feed.post/${rkey}`, cid: rkey, replyCount,
+    author: { did: 'did:plc:author', handle: 'author.test' }, indexedAt: '2026-01-01T00:00:00Z',
+    record: { $type: 'app.bsky.feed.post', text: rkey },
+  });
+  const root = note('root', 1);
+  const nested: AppBskyFeedDefs.PostView = { ...note('nested', 0), record: {
+    $type: 'app.bsky.feed.post', text: 'nested', createdAt: '2026-01-01T00:00:00Z',
+    reply: { root: { uri: root.uri, cid: root.cid }, parent: { uri: root.uri, cid: root.cid } },
+  } };
+  const listed = note('listed', 3);
+  const threadKey = ['thread', root.uri, did];
+  const postsKey = ['posts', 'https://example.com', did];
+  queryClient.setQueryData(threadKey, { post: root, replies: [{ post: nested }] });
+  queryClient.setQueryData(postsKey, [root, listed]);
+  let created = 0;
+  const state = {
+    agent: {}, session: { info: { sub: did } },
+    rpc: new Client({ handler: async () => Response.json({ uri: `at://${did}/app.bsky.feed.post/mine${++created}`, cid: `mine${created}` }) }),
+  } as unknown as AtCuteState;
+  const thread = (uri: string) => queryClient.getQueryData<Thread>(['thread', uri, did])!;
+  try {
+    await submitReply(nested, 'Under a reply', state);
+    const inRoot = thread(root.uri).replies![0];
+    expect(inRoot.post.replyCount).toBe(1);
+    expect(inRoot.replies!.map(reply => (reply.post.record as { text: string }).text)).toEqual(['Under a reply']);
+    expect(inRoot.replies![0].post.author.did).toBe(did);
+
+    await submitReply(listed, 'To a collapsed post', state);
+    expect(queryClient.getQueryData<AppBskyFeedDefs.PostView[]>(postsKey)![1].replyCount).toBe(4);
+    expect(thread(listed.uri).post.replyCount).toBe(4);
+    expect(thread(listed.uri).replies).toHaveLength(1);
+    expect(queryClient.getQueryState(['thread', listed.uri, did])!.dataUpdatedAt).toBe(0);
+  } finally {
+    persist.mockRestore();
+    queryClient.clear();
+  }
+});
+
+test('a posted comment joins the list for its page only', () => {
+  const persist = spyOn(appPersister, 'persistQueryByKey').mockResolvedValue();
+  const did = 'did:plc:commenter';
+  const state = { session: { info: { sub: did } } } as unknown as AtCuteState;
+  queryClient.setQueryData(['posts', 'https://example.com', did], []);
+  queryClient.setQueryData(['posts', 'https://example.com', null], []);
+  try {
+    showOwnPost(state, { uri: `at://${did}/app.bsky.feed.post/c`, cid: 'c' }, {
+      $type: 'app.bsky.feed.post', text: 'Comment', createdAt: '2026-01-01T00:00:00Z',
+      embed: { $type: 'app.bsky.embed.external', external: { uri: 'https://example.com', title: 'Example', description: '' } },
+    }, { pageUrl: 'https://example.com' });
+    expect(queryClient.getQueryData<AppBskyFeedDefs.PostView[]>(['posts', 'https://example.com', did])).toMatchObject(
+      [{ cid: 'c', embed: { $type: 'app.bsky.embed.external#view' } }]);
+    expect(queryClient.getQueryData<AppBskyFeedDefs.PostView[]>(['posts', 'https://example.com', null])).toEqual([]);
+  } finally {
+    persist.mockRestore();
+    queryClient.clear();
   }
 });

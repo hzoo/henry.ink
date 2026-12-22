@@ -1,4 +1,5 @@
 import type { AtCuteState } from "@/src/lib/oauth";
+import { addOwnPostCache, queryClient } from "@/src/lib/queryClient";
 import type { AppBskyFeedDefs, AppBskyFeedPost } from "@atcute/bluesky";
 
 export function isRecord(record: unknown): record is AppBskyFeedPost.Main {
@@ -8,6 +9,39 @@ export function isRecord(record: unknown): record is AppBskyFeedPost.Main {
 		"$type" in record &&
 		record.$type === "app.bsky.feed.post"
 	);
+}
+
+function cachedProfile(key: string): string | undefined {
+	try { return localStorage.getItem(key) || undefined; } catch { return undefined; }
+}
+
+export function showOwnPost(
+	state: AtCuteState,
+	created: { uri: AppBskyFeedDefs.PostView["uri"]; cid: string },
+	record: AppBskyFeedPost.Main,
+	target: Parameters<typeof addOwnPostCache>[3],
+) {
+	const did = state.session.info.sub;
+	const external = record.embed?.$type === "app.bsky.embed.external" ? record.embed.external : undefined;
+	addOwnPostCache(queryClient, did, {
+		uri: created.uri,
+		cid: created.cid,
+		record,
+		indexedAt: record.createdAt,
+		author: {
+			did,
+			handle: (cachedProfile(`bskyUserHandle_${did}`) ?? did) as AppBskyFeedDefs.PostView["author"]["handle"],
+			avatar: cachedProfile(`bskyUserAvatar_${did}`) as AppBskyFeedDefs.PostView["author"]["avatar"],
+		},
+		...(external && { embed: {
+			$type: "app.bsky.embed.external#view",
+			external: { uri: external.uri, title: external.title, description: external.description },
+		} }),
+		likeCount: 0,
+		replyCount: 0,
+		repostCount: 0,
+		viewer: {},
+	}, target);
 }
 
 /**
@@ -51,6 +85,7 @@ export async function submitReply(
 		},
 	);
 	if (!ok) throw new Error(data.message || data.error);
+	showOwnPost(state, data, replyRecord, { parent: post });
 	return data;
 }
 
