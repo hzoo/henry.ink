@@ -151,12 +151,16 @@ export async function extractReadableArticle(
   const fallbackText = plainText(fallback);
   let html = fallback.innerHTML;
   let title = archive.title || doc.querySelector('h1')?.textContent?.trim();
+  const images = new Set([...doc.body.querySelectorAll('img[src]')].map(img => img.getAttribute('src')));
   // Readability can discard short notes and old table/font-based layouts. Keep
   // the intact sanitized body for those rather than gambling on a tiny extract.
   if (fallbackText.length >= 500) {
     try {
       const { Readability } = await import('@mozilla/readability');
-      const article = new Readability(doc.cloneNode(true) as Document).parse();
+      const copy = doc.cloneNode(true) as Document;
+      // Readability overwrites a "lazy" image's src with any attribute that looks like an image URL.
+      for (const img of copy.querySelectorAll('img[src]')) img.removeAttribute('class');
+      const article = new Readability(copy).parse();
       if (article?.content && (article.textContent?.trim().length || 0) >= Math.min(500, fallbackText.length / 2)) {
         html = article.content;
         title = title || article.title || undefined;
@@ -167,6 +171,10 @@ export async function extractReadableArticle(
   }
 
   const output = sanitizeReadableDocument(html, ownerDocument);
+  // Only the server decides where an image loads from; extraction may not add an address.
+  for (const img of output.body.querySelectorAll('img[src]')) {
+    if (!images.has(img.getAttribute('src'))) img.removeAttribute('src');
+  }
   if (!output.body.textContent?.trim() && archive.textContent.trim()) {
     for (const paragraph of archive.textContent.trim().split(/\n\s*\n/)) {
       const p = output.createElement('p');
