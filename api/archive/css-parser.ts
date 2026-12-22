@@ -1,4 +1,4 @@
-import * as lightning from "lightningcss";
+import { transform as parse, transformStyleAttribute as parseStyleAttribute } from "lightningcss";
 
 const MAX_NESTING = 256;
 
@@ -36,12 +36,12 @@ function guard(code: Uint8Array): void {
   }
 }
 
-export const transform: typeof lightning.transform = options => {
+export const transform: typeof parse = options => {
   guard(options.code);
-  return lightning.transform(options);
+  return parse(options);
 };
 
-export const transformStyleAttribute: typeof lightning.transformStyleAttribute = options => {
+export const transformStyleAttribute: typeof parseStyleAttribute = options => {
   guard(options.code);
-  return lightning.transformStyleAttribute(options);
+  return parseStyleAttribute(options);
 };
