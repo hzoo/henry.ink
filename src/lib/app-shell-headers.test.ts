@@ -18,3 +18,9 @@ test("the app shell policy allows exactly the inline scripts index.html ships an
 		expect(policy).toContain(directive);
 	}
 });
+
+test("build files are cached for good and henry.ink insists on HTTPS", async () => {
+	const headers = await Bun.file(`${root}/public/_headers`).text();
+	expect(headers).toMatch(/^\/assets\/\*\n[ \t]+Cache-Control: public, max-age=31536000, immutable$/m);
+	expect(headers).toMatch(/^\/\*\n(?:[ \t]+.*\n)*?[ \t]+Strict-Transport-Security: max-age=31536000$/m);
+});

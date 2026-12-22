@@ -250,7 +250,7 @@ export default {
 		}
 
 		const assetResponse = await env.ASSETS.fetch(request);
-		// Only a missing build file reaches the Worker, where the SPA fallback would answer with HTML.
+		// Build files run the Worker because the asset server answers a missing one with the SPA shell.
 		if (url.pathname.startsWith("/assets/") && assetResponse.headers.get("Content-Type")?.startsWith("text/html")) {
 			return new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
 		}
