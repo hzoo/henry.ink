@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { createArenaLookupRoute } from '@/api/arena/routes';
 import type { ArenaLookupPage } from '@/src/lib/arena-types';
 
@@ -191,4 +191,37 @@ test('per-IP rate limits protect reads and refresh=1 bypasses', async () => {
   }));
   expect(missLimited.status).toBe(429);
   expect(missLimited.headers.get('Retry-After')).toBe('2');
+});
+
+test('a retry after a failed channel read only fetches what is missing', async () => {
+  const channelCalls: number[] = [];
+  let unavailable = true;
+  const errors = spyOn(console, 'error').mockImplementation(() => {});
+  const route = createArenaLookupRoute(async input => {
+    const url = new URL(input);
+    if (url.pathname === '/v2/search') return Response.json({ blocks: [block(1), block(2), block(3)], total_pages: 1 });
+    const id = Number(url.pathname.split('/')[3]);
+    channelCalls.push(id);
+    if (id === 2 && unavailable) return Response.json({}, { status: 503 });
+    return Response.json({ channels: [channel('shared')], total_pages: 1 });
+  });
+  try {
+    await route(request());
+    expect(errors.mock.calls).toEqual([['Are.na channel lookup failed:', 503]]);
+    unavailable = false;
+    const recovered: ArenaLookupPage = await (await route(request())).json();
+    expect(recovered.blocks.every(item => item.channels.state === 'ready')).toBe(true);
+    expect(channelCalls.sort()).toEqual([1, 2, 2, 3]);
+  } finally { errors.mockRestore(); }
+});
+
+test('matches a saved source that differs only by a trailing slash', async () => {
+  const route = createArenaLookupRoute(async input => new URL(input).pathname === '/v2/search'
+    ? Response.json({ blocks: [block(1, 'https://source.example/a/?q=1'), block(2, 'https://source.example/a?q=1'),
+      block(3, 'https://source.example/a//?q=1'), block(4, 'https://source.example/a?q=1/'), block(5, 'https://source.example/a/b?q=1')], total_pages: 1 })
+    : Response.json({ channels: [], total_pages: 1 }));
+  for (const source of ['https://source.example/a?q=1', 'https://source.example/a/?q=1']) {
+    const result: ArenaLookupPage = await (await route(request(source))).json();
+    expect(result.blocks.map(item => item.id)).toEqual([1, 2]);
+  }
 });

@@ -31,6 +31,16 @@ function pageUrl(value: unknown): string | null {
   } catch { return null; }
 }
 
+function sameSource(source: unknown, url: string): boolean {
+  const bare = (value: string) => {
+    const parsed = new URL(value);
+    parsed.pathname = parsed.pathname.replace(/\/$/, '');
+    return parsed.href;
+  };
+  const candidate = pageUrl(source);
+  return !!candidate && bare(candidate) === bare(url);
+}
+
 const text = (value: unknown, limit = 2000): string | undefined =>
   typeof value === 'string' ? value.trim().slice(0, limit) || undefined : undefined;
 
@@ -92,7 +102,22 @@ function channel(value: unknown): ArenaChannel | null {
   };
 }
 
-async function lookup(url: string, page: number, fetcher: Fetcher): Promise<ArenaLookupPage> {
+type ArenaChannels = Extract<ArenaUrlBlock['channels'], { state: 'ready' }>;
+
+async function blockChannels(id: number, signal: AbortSignal, fetcher: Fetcher): Promise<ArenaChannels> {
+  const result = await arenaJson(`blocks/${id}/channels?per=${PAGE_SIZE}&page=1`, signal, fetcher);
+  if (!Array.isArray(result.channels)) throw new Error('Missing Are.na channels');
+  return {
+    state: 'ready', items: result.channels.slice(0, PAGE_SIZE).map(channel).filter((item): item is ArenaChannel => !!item),
+    hasMore: Number(result.total_pages) > 1,
+  };
+}
+
+const logFailure = (what: string, error: unknown) =>
+  console.error(what, error instanceof UpstreamError ? error.status : error instanceof Error ? error.name : 'unknown');
+
+async function lookup(url: string, page: number, fetcher: Fetcher,
+  channelsFor: (id: number, create: () => Promise<ArenaChannels>) => Promise<ArenaChannels>): Promise<ArenaLookupPage> {
   const signal = AbortSignal.timeout(12_000);
   // General v2 search remains public. Its results also include mentions, so only
   // a matching source URL is evidence that the page itself was saved.
@@ -104,7 +129,7 @@ async function lookup(url: string, page: number, fetcher: Fetcher): Promise<Aren
   for (const value of result.blocks.slice(0, PAGE_SIZE)) {
     const block = object(value);
     if (!Number.isSafeInteger(block.id) || Number(block.id) <= 0 || seen.has(Number(block.id)) ||
-        pageUrl(object(block.source).url) !== url) continue;
+        !sameSource(object(block.source).url, url)) continue;
     seen.add(Number(block.id));
     const sourceTitle = text(object(block.source).title, 512);
     const previewUrl = preview(block.image);
@@ -117,7 +142,7 @@ async function lookup(url: string, page: number, fetcher: Fetcher): Promise<Aren
       kind: ['Link', 'Text', 'Image', 'Media', 'Attachment'].includes(String(block.class)) ? block.class as ArenaUrlBlock['kind'] : 'Block',
       ...(sourceTitle ? { sourceTitle } : {}), ...(previewUrl ? { previewUrl } : {}),
       ...(creator ? { creator } : {}), ...(createdAt ? { createdAt } : {}),
-      ...(excerpt && pageUrl(excerpt) !== url ? { excerpt } : {}),
+      ...(excerpt && !sameSource(excerpt, url) ? { excerpt } : {}),
       channels: { state: 'error' },
     });
   }
@@ -127,13 +152,8 @@ async function lookup(url: string, page: number, fetcher: Fetcher): Promise<Aren
     while (next < blocks.length) {
       const block = blocks[next++];
       try {
-        const result = await arenaJson(`blocks/${block.id}/channels?per=${PAGE_SIZE}&page=1`, signal, fetcher);
-        if (!Array.isArray(result.channels)) throw new Error('Missing Are.na channels');
-        block.channels = {
-          state: 'ready', items: result.channels.slice(0, PAGE_SIZE).map(channel).filter((item): item is ArenaChannel => !!item),
-          hasMore: Number(result.total_pages) > 1,
-        };
-      } catch { /* Preserve the matching block when its channel lookup fails. */ }
+        block.channels = await channelsFor(block.id, () => blockChannels(block.id, signal, fetcher));
+      } catch (error) { logFailure('Are.na channel lookup failed:', error); }
     }
   }));
   return { blocks, nextPage: page < 1000 && Number(result.total_pages) > page ? page + 1 : null };
@@ -158,6 +178,10 @@ export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: s
     shouldCache: value => value.blocks.every(block => block.channels.state === 'ready'),
     ...(persistPath ? { persistence: { path: persistPath, maxEntries: 5000, maxBytes: 64 * 1024 * 1024, validate: isLookupPage } } : {}),
   });
+  // A page with one failed block is not kept, so keep the blocks that did succeed.
+  const channels = new SnapshotCache<ArenaChannels>({
+    maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, concurrency: 6, maxPending: 6,
+  });
   return async (request: Request): Promise<Response> => {
     const headers = { ...getCorsHeaders(request.headers.get('Origin') || ''), 'Cache-Control': 'no-store' };
     const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => Response.json(body, { status, headers: { ...headers, ...extra } });
@@ -177,9 +201,11 @@ export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: s
     if (isRefresh && !upstreamLimiter.consume(ip)) return json({ error: 'Too many refresh requests' }, 429, { 'Retry-After': '2' });
     try {
       const key = JSON.stringify(['arena-v1', url, page]);
-      const create = () => lookup(url, page, fetcher);
+      const create = () => lookup(url, page, fetcher, (id, read) =>
+        isRefresh ? channels.refresh(String(id), read) : channels.getOrCreate(String(id), read));
       return json(await (isRefresh ? cache.refresh(key, create) : cache.getOrCreate(key, create, admitUpstream)));
     } catch (error) {
+      if (!(error instanceof ArchiveFetchError)) logFailure('Are.na search failed:', error);
       const limited = error instanceof UpstreamError && error.status === 429 || error instanceof ArchiveFetchError && error.status === 429;
       const retry = error instanceof UpstreamError ? Number(error.retryAfter) : (error instanceof ArchiveFetchError && error.status === 429 ? 2 : NaN);
       return json({ error: 'Couldn’t load Are.na saves.' }, limited ? 429 : 502,
