@@ -3,8 +3,6 @@ import type {
 	AppBskyEmbedImages,
 	AppBskyEmbedRecord,
 	AppBskyEmbedExternal,
-	AppBskyEmbedRecordWithMedia,
-	AppBskyEmbedVideo,
 } from "@atcute/bluesky";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
@@ -42,7 +40,7 @@ function toNiceDomain(url: string): string {
 	try {
 		const urlp = new URL(url);
 		return urlp.host ? urlp.host.replace(/^www\./, "") : url;
-	} catch (e) {
+	} catch {
 		return url; // Return original URL if parsing fails
 	}
 }

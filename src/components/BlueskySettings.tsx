@@ -20,9 +20,9 @@ const handleShowQuotePopupToggle = () => {
 export function BlueskySettings() {
 	const showDomainManager = useSignal(false);
 
-	const handleSetCurrentDomainStatus = async (status: "a" | "b" | null) => {
+	const handleSetCurrentDomainStatus = (status: "a" | "b" | null) => {
 		if (currentDomain.value) {
-			await setDomainStatus(currentDomain.value, status);
+			setDomainStatus(currentDomain.value, status);
 		}
 	};
 

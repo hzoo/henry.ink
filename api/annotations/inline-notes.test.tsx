@@ -28,7 +28,10 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     id: exact, quote: exact, postUri: 'at://did:plc:test/app.bsky.feed.post/1',
     postData: { author: { displayName: 'Reader', handle: 'reader.test' }, record: { text: 'A note' } },
   });
-  const flush = () => new Promise(resolve => setTimeout(resolve, 10));
+  const flush = async (ms = 10) => {
+    await new Promise(resolve => setTimeout(resolve, ms));
+    for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setTimeout(resolve, 0));
+  };
   try {
     readerNotes.value = { status: 'idle', url };
     quotesUrl.value = url;
@@ -37,7 +40,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     await flush();
     expect(walks).toBe(1);
     expect(readerAnchors.value?.anchors.has('Original passage')).toBe(true);
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await flush(30);
     expect(walks).toBe(1);
     expect(root.querySelectorAll('aside')).toHaveLength(1);
 
@@ -63,7 +66,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     expect(readerAnchors.value?.anchors.has('Changed passage')).toBe(true);
 
     dom.window.dispatchEvent(new dom.window.Event('resize'));
-    await new Promise(resolve => setTimeout(resolve, 130));
+    await flush(130);
     expect(walks).toBe(5);
 
     const other = doc.createElement('article');
@@ -102,7 +105,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     const beforeUnmount = walks;
     dom.window.dispatchEvent(new dom.window.Event('resize'));
     render(null, mount);
-    await new Promise(resolve => setTimeout(resolve, 130));
+    await flush(130);
     expect(walks).toBe(beforeUnmount);
     render(h(InlineNotes, { root: other, article: { ...article, resolvedUrl: `${url}/` } }), mount);
     await flush();
@@ -131,7 +134,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     await flush();
     doc.body.removeAttribute('inert');
     expect(showReaderAnchor(note.uri)).toBe(true);
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await flush(30);
     expect(walks).toBe(beforeInert);
     expect(readerAnchors.value!.anchors.get(note.uri)).toBe(commentHost);
     expect(commentHost.shadowRoot?.activeElement).toBe(commentHost.shadowRoot?.querySelector('summary'));
@@ -141,7 +144,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
       await flush();
     }
     expect(walks).toBe(beforeResize);
-    await new Promise(resolve => setTimeout(resolve, 130));
+    await flush(130);
     expect(walks).toBe(beforeResize + 1);
     expect(readerAnchors.value!.anchors.get(note.uri)?.shadowRoot?.querySelector('details')?.open).toBe(true);
 

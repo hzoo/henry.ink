@@ -129,7 +129,7 @@ export function useContentFetcher() {
 		const controller = new AbortController();
 
 		if (url && parseReaderTarget(url)) {
-			fetchSimplifiedContent(url, mode, controller.signal);
+			void fetchSimplifiedContent(url, mode, controller.signal);
 		} else if (!url) {
 			contentStateSignal.value = { type: "idle" };
 		}

@@ -105,7 +105,7 @@ browser.runtime.onMessage.addListener(
 	},
 );
 
-(async () => {
+void (async () => {
 	try {
 		await setupTabListener();
 	} catch (error) {

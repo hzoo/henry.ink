@@ -58,12 +58,12 @@ export function LoginButton() {
 			} catch (error) {
 				if (controller.signal.aborted || atCuteState.peek() !== currentAtCute) return;
 				console.error("Failed to fetch user profile handle:", error);
-				if (error instanceof Error && error.message.includes("invalid_token")) logout();
+				if (error instanceof Error && error.message.includes("invalid_token")) void logout();
 			} finally {
 				if (!controller.signal.aborted && atCuteState.peek() === currentAtCute) isFetchingProfile.value = false;
 			}
 		};
-		fetchProfile();
+		void fetchProfile();
 		return () => controller.abort();
 	}, [currentAtCute]);
 
@@ -77,7 +77,7 @@ export function LoginButton() {
 	}, [isDropdownOpen.value]);
 
 	const handleSignIn = () => {
-		startLoginProcess();
+		void startLoginProcess();
 	};
 
 	const displayName = currentAtCute

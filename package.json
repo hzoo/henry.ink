@@ -8,7 +8,7 @@
     "extension"
   ],
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "ink": "vite --config henry-ink/vite.config.ts",
     "ext": "bun --filter atproto-extension dev",
@@ -16,8 +16,9 @@
     "build:ink": "vite build --config henry-ink/vite.config.ts",
     "build:ext": "bun --filter atproto-extension build",
     "compile": "bun check --no-script && bun check --no-script -p api && bun run --cwd extension types && bun check --no-script -p extension && bun check --no-script -p tsconfig.worker.json",
-    "test": "ARCHIVE_CACHE_PATH=${ARCHIVE_CACHE_PATH:-$(mktemp -d)/archive-snapshots.db} bun test --isolate api src/lib",
-    "test:browser": "ARCHIVE_CACHE_PATH=${ARCHIVE_CACHE_PATH:-$(mktemp -d)/archive-snapshots.db} ARCHIVE_BROWSER_TESTS=1 bun test --isolate --timeout 20000 api src/lib",
+    "lint": "bun lint --no-script --max-warnings 0",
+    "test": "ARCHIVE_CACHE_PATH=${ARCHIVE_CACHE_PATH:-$(mktemp -d)/archive-snapshots.db} bun test --isolate --parallel api src/lib",
+    "test:browser": "ARCHIVE_CACHE_PATH=${ARCHIVE_CACHE_PATH:-$(mktemp -d)/archive-snapshots.db} ARCHIVE_BROWSER_TESTS=1 bun test --isolate --parallel --timeout 20000 api src/lib",
     "test:smoke": "NODE_ENV=production bun tests/reader-smoke.ts",
     "verify": "bash scripts/verify.sh",
     "deploy:ink": "bun run verify && wrangler deploy",
@@ -46,7 +47,7 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.5.0",
     "@types/jsdom": "^30.0.0",
     "playwright": "^1.65.0",
     "vite": "^7.3.7",

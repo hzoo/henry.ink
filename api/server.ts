@@ -97,9 +97,9 @@ console.log('  General:');
 console.log('    GET  /api/health           - Unified API health check');
 
 // Graceful shutdown
-async function shutdown() {
+function shutdown() {
   console.log('\nShutting down unified API server...');
-  server.stop(true);
+  void server.stop(true);
   process.exit(0);
 }
 process.once('SIGINT', shutdown);

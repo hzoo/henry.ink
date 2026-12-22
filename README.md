@@ -20,7 +20,7 @@ bun run ext          # Chrome extension dev (cd extension && bun run dev:ff for 
 bun run api          # local Bun API (http://127.0.0.1:3000)
 
 bun run test         # fast isolated unit tests
-bun run verify       # compile + test:browser + build:ink + build:ext + test:smoke + docs check
+bun run verify       # compile + lint + test:browser + build:ink + build:ext + test:smoke + docs check
 bun run test:smoke   # re-run smoke checks against existing henry-ink/dist
 ```
 

@@ -10,7 +10,7 @@ export const autoFetchEnabled = signalBrowserSync<boolean>('autoFetchEnabled', t
 export const domainSettings = signalBrowserLocal<{[domain: string]: DomainStatus}>('domainSettings', {});
 export const showQuotePopupOnSelection = signalBrowserSync<boolean>('showQuotePopupOnSelection', true);
 
-export async function setDomainStatus(domain: string, status: DomainStatus | null) {
+export function setDomainStatus(domain: string, status: DomainStatus | null) {
   const currentSettings = { ...domainSettings.value }; // Clone the object
   if (status === null) {
     delete currentSettings[domain];
@@ -58,4 +58,4 @@ async function migrateSettings() {
 }
 
 // Run the migration function on load
-migrateSettings();
+void migrateSettings();

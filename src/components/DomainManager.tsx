@@ -2,18 +2,10 @@ import { createPortal } from "preact/compat";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "@/src/components/Icon";
 import { domainSettings, setDomainStatus } from "@/src/lib/settings";
-import type { DomainStatus } from "@/src/lib/settings";
 
 interface Props {
 	onClose: () => void;
 }
-
-const handleSetDomainStatus = async (
-	domain: string,
-	status: DomainStatus | null,
-) => {
-	await setDomainStatus(domain, status);
-};
 
 export function DomainManager({ onClose }: Props) {
 	const currentSettingsArray = Object.entries(domainSettings.value || {});
@@ -76,7 +68,7 @@ export function DomainManager({ onClose }: Props) {
 										<button
 											title={`Allow ${domain}`}
 											aria-label={`Allow ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, "a")}
+											onClick={() => setDomainStatus(domain, "a")}
 											disabled={status === "a"}
 											className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
 										>
@@ -85,7 +77,7 @@ export function DomainManager({ onClose }: Props) {
 										<button
 											title={`Block ${domain}`}
 											aria-label={`Block ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, "b")}
+											onClick={() => setDomainStatus(domain, "b")}
 											disabled={status === "b"}
 											className="p-1.5 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
 										>
@@ -94,7 +86,7 @@ export function DomainManager({ onClose }: Props) {
 										<button
 											title={`Clear setting for ${domain}`}
 											aria-label={`Clear setting for ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, null)}
+											onClick={() => setDomainStatus(domain, null)}
 											className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
 										>
 											<Icon name="funnel" className="w-3 h-3" />

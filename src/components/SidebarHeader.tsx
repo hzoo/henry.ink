@@ -9,7 +9,7 @@ import { atCuteState } from "@/src/lib/oauth";
 
 const handleRefresh = () => {
 	if (contentSourceUrl.value) {
-		queryClient.refetchQueries({ queryKey: ["posts", contentSourceUrl.value, atCuteState.peek()?.session.info.sub ?? null], exact: true });
+		void queryClient.refetchQueries({ queryKey: ["posts", contentSourceUrl.value, atCuteState.peek()?.session.info.sub ?? null], exact: true });
 	}
 };
 

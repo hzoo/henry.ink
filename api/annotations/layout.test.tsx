@@ -54,7 +54,7 @@ beforeAll(async () => {
 	previousAnimationFrame = preact.options.requestAnimationFrame;
 	preact.options.requestAnimationFrame = callback => { setTimeout(callback, 0); };
 	// Keep the real layout, hooks, and signals; isolate unrelated auth and selection UI.
-	mock.module("@/src/components/LoginButton", () => ({ LoginButton: () => null }));
+	await mock.module("@/src/components/LoginButton", () => ({ LoginButton: () => null }));
 	messaging = await import("@/src/lib/messaging");
 	({ AppLayout } = await import("@/henry-ink/components/AppLayout"));
 });

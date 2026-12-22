@@ -69,7 +69,7 @@ test('empty legacy HTML falls back to escaped captured plaintext, never markdown
   expect(result.textContent).toContain('<script>not markup</script>');
 });
 
-export const hostileReadableHtml = `<script>window.__sourceExecuted=true</script>
+const hostileReadableHtml = `<script>window.__sourceExecuted=true</script>
   <style>body{display:none}</style><link rel="stylesheet" href="https://evil.test/style.css">
   <base href="https://evil.test/"><meta http-equiv="refresh" content="0;url=https://evil.test">
   <iframe srcdoc="<script>evil()</script>"></iframe><object data="https://evil.test"></object>

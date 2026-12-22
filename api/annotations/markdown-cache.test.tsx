@@ -11,14 +11,14 @@ test('MarkdownSite sanitizes once for unchanged content and invalidates for new 
   const { h, render, options } = await import('preact');
   const previousAnimationFrame = options.requestAnimationFrame;
   options.requestAnimationFrame = callback => { setTimeout(callback, 0); };
-  mock.module('preact-iso', () => ({ useLocation: () => ({ path: '/article' }) }));
-  mock.module('@/henry-ink/services', () => ({ useUrlPathSyncer() {}, useContentFetcher() {} }));
-  mock.module('@/henry-ink/reader/notes', () => ({ useReaderNotes() {} }));
-  mock.module('@/henry-ink/components/ReadableDocument', () => ({ ReadableDocument: ({ htmlContent }: { htmlContent: string }) => h('div', { id: 'output', innerHTML: htmlContent }) }));
+  await mock.module('preact-iso', () => ({ useLocation: () => ({ path: '/article' }) }));
+  await mock.module('@/henry-ink/services', () => ({ useUrlPathSyncer() {}, useContentFetcher() {} }));
+  await mock.module('@/henry-ink/reader/notes', () => ({ useReaderNotes() {} }));
+  await mock.module('@/henry-ink/components/ReadableDocument', () => ({ ReadableDocument: ({ htmlContent }: { htmlContent: string }) => h('div', { id: 'output', innerHTML: htmlContent }) }));
   for (const [path, name] of [
     ['@/henry-ink/components/ArchiveDocument', 'ArchiveDocument'],
     ['@/henry-ink/components/YouTubePlayer', 'YouTubePlayer'],
-  ]) mock.module(path, () => ({ [name]: () => null }));
+  ]) await mock.module(path, () => ({ [name]: () => null }));
   const readable = await import('@/henry-ink/reader/readable');
   const sanitize = spyOn(readable, 'sanitizeReadableHtml');
   const { contentStateSignal, contentModeSignal } = await import('@/henry-ink/signals');
