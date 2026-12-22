@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { createAssetProxyHandler } from "@/api/archive/routes";
 import { assetProxyUrl } from "@/api/archive/asset-signature";
 import type { PublicResource } from "@/api/archive/public-fetch";
@@ -132,8 +132,11 @@ test("signature and rate-limit checks run before cache hits", async () => {
   expect((await route(request(url))).status).toBe(200);
   expect((await route(request(url + "?unsigned=1", { signedFor: url }))).status).toBe(403);
   const ip = `delivery-budget-${++sequence}`;
-  for (let i = 0; i < 600; i++) expect((await route(request(url, { ip }))).status).toBe(200);
-  expect((await route(request(url, { ip }))).status).toBe(429);
+  setSystemTime(new Date());
+  try {
+    for (let i = 0; i < 600; i++) expect((await route(request(url, { ip }))).status).toBe(200);
+    expect((await route(request(url, { ip }))).status).toBe(429);
+  } finally { setSystemTime(); }
   expect(calls).toBe(1);
 });
 
