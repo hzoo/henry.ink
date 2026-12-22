@@ -78,7 +78,7 @@ function renderWelcomeStep(): JSX.Element {
 			<p>
 				upon using it, I realized that{" "}
 				<em className="font-bold">browsing becomes searching</em>: relevant
-				discussions appear automatically as you navigate.
+				discussions appear as you navigate the sites you allow.
 			</p>
 			<p className="text-xs text-blue-700">
 				akin to an early internet idea of{" "}
@@ -86,7 +86,7 @@ function renderWelcomeStep(): JSX.Element {
 					href="https://en.wikipedia.org/wiki/Web_annotation"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-blue-700 underline"
 				>
 					web annotations
 				</a>
@@ -130,40 +130,13 @@ function renderHowItWorksStep(currentVersion: string): JSX.Element {
 		<>
 			<h3 className="font-semibold">How it works + privacy</h3>
 			<p>
-				When you navigate using a browser, the current URL (and your IP address)
-				are sent to{" "}
-				<a
-					href="https://docs.bsky.app/docs/api/app-bsky-feed-search-posts"
-					target="_blank"
-					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
-				>
-					Bluesky's servers
-				</a>
-				. This is the same as{" "}
-				<a
-					href="https://bsky.app/search?q=https%3A%2F%2Fgithub.com%2Fhzoo%2Fextension-annotation-sidebar "
-					target="_blank"
-					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
-				>
-					searching
-				</a>{" "}
-				on their website directly, but automatic.
-			</p>
-			<p className="text-xs text-blue-700">
-				(Note: Private URLs like Gmail pages typically won't have public
-				discussions, so no results will appear for those.)
+				Automatic search is off for each site until you allow it. A search
+				sends the page URL, and your IP address with it.
 			</p>
 			<p>
-				You can manage this behavior in the settings (auto-fetching), or use a
-				VPN for added privacy.
-			</p>
-			<p>
-				(there's also a small cache so navigating between previously visited
-				pages will show instantly). In the future, I may need to add a dedicated
-				server if bsky modifies their search API, or if I need to do my own
-				caching
+				Signed out, it goes to henry.ink's search service
+				(bsky-search.henry.ink), which asks Bluesky. Signed in, it goes to
+				Bluesky.
 			</p>
 			<p className="text-xs text-blue-700">
 				Have questions or feedback? Find the code on{" "}
@@ -171,7 +144,7 @@ function renderHowItWorksStep(currentVersion: string): JSX.Element {
 					href="https://github.com/hzoo/henry.ink"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-blue-700 underline"
 				>
 					GitHub (v{currentVersion})
 				</a>
@@ -191,7 +164,7 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/emilyliu.me/post/3lbssu4hrck2i"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-blue-700 underline"
 				>
 					Community Notes for the entire internet
 				</a>
@@ -204,7 +177,7 @@ function renderEthosStep(): JSX.Element {
 					href="https://atproto.com/articles/atproto-ethos"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-blue-700 underline"
 				>
 					ethos
 				</a>
@@ -217,7 +190,7 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/henryzoo.com"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-blue-700 underline"
 				>
 					Henry
 				</a>
@@ -365,14 +338,14 @@ function FirstTimeDialog() {
 				<div className="flex justify-between gap-1">
 					<button
 						onClick={handleDismiss}
-						className="px-3 py-1.5 text-sm font-semibold text-white bg-yellow-600 rounded-md hover:bg-yellow-500 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-yellow-600"
+						className="px-3 py-1.5 text-sm font-semibold text-white bg-yellow-700 rounded-md hover:bg-yellow-800 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-yellow-700"
 					>
 						Skip
 					</button>
 					<button
 						onClick={handleNext}
 						autoFocus
-						className="w-full px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-500 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						className="w-full px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-blue-600"
 					>
 						{isLastStep.value
 							? "Got it!"

@@ -22,4 +22,4 @@ bun run build:ff  # Firefox production build
 
 ## Privacy
 
-Automatic discovery searches Bluesky for the active tab URL from your browser. Use [henry.ink](https://henry.ink), switch to manual mode in settings, or use a VPN if you want to avoid automatic lookups.
+Automatic search is off for each site until you allow it. A search sends the page URL, and your IP address with it: signed out, to henry.ink's search service (`bsky-search.henry.ink`), which asks Bluesky; signed in, to Bluesky.
