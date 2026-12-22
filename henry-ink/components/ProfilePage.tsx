@@ -60,6 +60,7 @@ export function ProfilePage() {
 					<div role="alert" className="mb-6 p-4 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl">
 						<div className="flex items-center">
 							<svg
+								aria-hidden="true"
 								className="w-5 h-5 mr-2"
 								fill="currentColor"
 								viewBox="0 0 20 20"
@@ -70,8 +71,7 @@ export function ProfilePage() {
 									clipRule="evenodd"
 								/>
 							</svg>
-							<span className="font-medium">Error:</span>
-							<span className="ml-1">{error?.message || 'Failed to load profile'}</span>
+							<span>This profile couldn’t be loaded.</span>
 						</div>
 						<button type="button" disabled={profileQuery.isFetching || feedQuery.isFetching}
 							onClick={() => {

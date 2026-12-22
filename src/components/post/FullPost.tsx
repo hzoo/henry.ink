@@ -95,8 +95,8 @@ export function FullPost({
 
 	if (!finalPostUri) {
 		return (
-			<div className="p-4 text-center text-red-500">
-				Error: No valid post identifier provided.
+			<div role="alert" className="p-4 text-center text-red-700 dark:text-red-400">
+				This post couldn’t be found.
 			</div>
 		);
 	}
@@ -115,11 +115,9 @@ export function FullPost({
 			return null;
 		}
 
-		const errorMessage =
-			error instanceof Error ? error.message : "An unknown error occurred";
 		return (
-			<div className="p-4 text-center text-red-500 dark:text-red-400 flex flex-col items-center">
-				<span>Error loading post: {errorMessage}</span>
+			<div role="alert" className="p-4 text-center text-red-700 dark:text-red-400 flex flex-col items-center">
+				<span>This post couldn’t be loaded.</span>
 			</div>
 		);
 	}
@@ -130,7 +128,7 @@ export function FullPost({
 		// The `if (error)` block above should catch this. If somehow error is null and post is null,
 		// this is a fallback.
 		return (
-			<div className="p-4 text-center text-gray-500">
+			<div className="p-4 text-center text-gray-600 dark:text-gray-400">
 				Post data not available.
 			</div>
 		);

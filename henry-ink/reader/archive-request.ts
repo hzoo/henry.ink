@@ -30,7 +30,7 @@ const FAILURES: Record<number, [message: string, retryable: boolean]> = {
 };
 
 export function archiveFailure(status: number): ArchiveLoadError {
-  const [message, retryable] = FAILURES[status] ?? [`The page could not be loaded (${status}).`, true];
+  const [message, retryable] = FAILURES[status] ?? ['This page couldn’t be loaded.', true];
   return new ArchiveLoadError(message, retryable);
 }
 
