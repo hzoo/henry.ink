@@ -96,6 +96,29 @@ describe("snapshot cache", () => {
     expect(await subject.getOrCreate('abandoned', async () => 'again')).toBe('again');
   });
 
+  test('admission is released once, when the work ends rather than when its reader leaves', async () => {
+    let now = 0;
+    let held = 0;
+    const admit = () => { held++; return () => { held--; }; };
+    const subject = cache({ concurrency: 1, maxPending: 4, ttlMs: 10, staleWhileRevalidateMs: 100, now: () => now });
+    await subject.getOrCreate('stale', async () => 'old', admit);
+    expect(held).toBe(0);
+    now = 20;
+    const refresh = deferred<string>();
+    expect(await subject.getOrCreate('stale', () => refresh.promise, admit)).toBe('old');
+    expect(held).toBe(1);
+    const leaving = new AbortController();
+    const queued = subject.getOrCreate('queued', async () => 'never', admit, leaving.signal).catch(error => error.status);
+    expect(held).toBe(2);
+    leaving.abort();
+    expect(await queued).toBe(499);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(held).toBe(1);
+    refresh.resolve('new');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(held).toBe(0);
+  });
+
   test('hits and coalesced readers do not require a capture admission', async () => {
     const subject = cache();
     const blocked = deferred<string>();

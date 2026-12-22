@@ -11,7 +11,7 @@ import { assetKey, isSignedAsset } from "@/api/archive/asset-signature";
 const archiveReadLimiter = new RateLimiter(30, 5);
 const archiveCaptureLimiter = new RateLimiter(6, 0.5);
 const assetLimiter = new RateLimiter(600, 50);
-const MAX_CAPTURES_PER_CLIENT = 2;
+const MAX_CAPTURES_PER_CLIENT = 3;
 
 export type { ArchiveResponse };
 
@@ -31,7 +31,6 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
     if (req.signal.aborted) return errorResponse(new ArchiveFetchError('Archive request cancelled', 499), cors);
     const ip = clientIp(req);
     if (!archiveReadLimiter.consume(ip)) return errorResponse(new ArchiveFetchError("Too many requests", 429), cors, 1);
-    let admitted = false;
     try {
       const requestUrl = new URL(req.url);
       const url = requestUrl.searchParams.get("url");
@@ -42,7 +41,11 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
         const active = capturing.get(ip) ?? 0;
         if (active >= MAX_CAPTURES_PER_CLIENT || !archiveCaptureLimiter.consume(ip)) throw new ArchiveFetchError('Too many captures', 429);
         capturing.set(ip, active + 1);
-        admitted = true;
+        return () => {
+          const remaining = capturing.get(ip)! - 1;
+          if (remaining) capturing.set(ip, remaining);
+          else capturing.delete(ip);
+        };
       }, req.signal);
       const parsedTarget = new URL(url);
       const headers: Record<string, string> = {
@@ -57,13 +60,6 @@ export function createArchiveHandler(service: typeof createArchive = createArchi
       };
       return Response.json(archive, { headers });
     } catch (error) { return errorResponse(error, cors, 2); }
-    finally {
-      if (admitted) {
-        const active = capturing.get(ip)! - 1;
-        if (active) capturing.set(ip, active);
-        else capturing.delete(ip);
-      }
-    }
   };
 }
 

@@ -22,6 +22,9 @@ export interface CacheOptions<T> {
   persistence?: SnapshotPersistenceOptions & { validate: (value: unknown) => value is T };
 }
 
+/** Declines new work by throwing; may return a callback for when that work has ended. */
+export type Admit = () => void | (() => void);
+
 interface Job<T> {
   promise: Promise<T>;
   readers: number;
@@ -70,7 +73,7 @@ export class SnapshotCache<T> {
     this.cache.delete(key);
   }
 
-  async getOrCreate(key: string, create: () => Promise<T>, admit?: () => void, signal?: AbortSignal): Promise<T> {
+  async getOrCreate(key: string, create: () => Promise<T>, admit?: Admit, signal?: AbortSignal): Promise<T> {
     const now = this.now();
     for (const [key, entry] of this.cache) if (entry.expires <= now) this.remove(key);
     const cached = this.cache.get(key) ?? this.load(key, now);
@@ -177,16 +180,21 @@ export class SnapshotCache<T> {
     this.persistence?.deferRefresh(key, stale.expires, stale.retryAt);
   }
 
-  private start(key: string, create: () => Promise<T>, stale?: Entry<T>, admit?: () => void): Job<T> {
+  private start(key: string, create: () => Promise<T>, stale?: Entry<T>, admit?: Admit): Job<T> {
     // Admission follows hits/coalescing, but precedes any shared queue reservation.
-    try { admit?.(); }
+    let release: void | (() => void);
+    try { release = admit?.(); }
     catch (error) {
       this.deferRefresh(key, stale);
       throw error;
     }
     const job: Job<T> = { promise: undefined!, readers: 0, pinned: false };
     this.pending.set(key, job);
-    const settle = () => { if (this.pending.get(key) === job) this.pending.delete(key); };
+    const settle = () => {
+      if (this.pending.get(key) === job) this.pending.delete(key);
+      release?.();
+      release = undefined;
+    };
     job.promise = this.run(create, job, settle).then(value => {
       const freshUntil = this.now() + this.options.ttlMs;
       const entry = { value, freshUntil, expires: freshUntil + this.staleMs, retryAt: 0 };

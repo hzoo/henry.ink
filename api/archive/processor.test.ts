@@ -92,6 +92,12 @@ describe("archive processing", () => {
     expect(html.split(gif)).toHaveLength(2);
     expect(html).not.toContain(proxied("https://example.com/no.jpg"));
   });
+  test("a crafted image address cannot stall placeholder detection", async () => {
+    const service = createArchiveService(async () => ({ ...fixture, fullHTMLContent: `<img src="${"-lazy.".repeat(80_000)}"><p>Article</p>` }));
+    const started = performance.now();
+    expect((await service("https://example.com/article")).html).toContain("Article");
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
   test("retains article text nested in legacy forms without submission controls", async () => {
     const service = createArchiveService(async () => ({
       ...fixture,

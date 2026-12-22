@@ -12,14 +12,16 @@ import {
   purifier,
   type ParsedHtmlDocument,
 } from "@/api/archive/html-dom";
-import { archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
+import { archiveCacheKey, SnapshotCache, type Admit, type CacheOptions } from "@/api/archive/snapshot-cache";
 import { rewriteSrcset } from "@/api/archive/srcset";
 import { isTrustedCDN } from "@/api/archive/trusted-cdns";
 import { publicApiOrigin } from "@/api/public-origin";
 
 const INLINE_NON_RASTER = /^\s*data\s*:(?!image\/(?:png|jpeg|gif|webp|avif)[;,])/i;
 const MAX_CSS_BYTES = 2 * 1024 * 1024;
-const PLACEHOLDER_IMAGE = /^data:|(?:^|[/_-])(?:blank|spacer|placeholder|transparent|lazy(?:load)?|loading|pixel|1x1)[^/?]*\.(?:gif|png|jpe?g|svg|webp)(?:[?#]|$)/i;
+const PLACEHOLDER_FILE = /(?:^|[/_-])(?:blank|spacer|placeholder|transparent|lazy(?:load)?|loading|pixel|1x1)[^/?]*\.(?:gif|png|jpe?g|svg|webp)(?:[?#]|$)/i;
+const isPlaceholderImage = (address: string) =>
+  /^data:/i.test(address) || (address.length <= 2048 && PLACEHOLDER_FILE.test(address));
 const LAZY_IMAGE_ATTRIBUTES = { src: ["data-src", "data-lazy-src"], srcset: ["data-srcset", "data-lazy-srcset"] };
 
 function ensureBodyElement(document: Document): HTMLElement {
@@ -196,7 +198,7 @@ export function cacheArchives(render: (url: string) => Promise<ArchiveResult>, o
     concurrency: 2, maxPending: 8,
     ...options,
   });
-  return async (url: string, admitCapture?: () => void, signal?: AbortSignal): Promise<ArchiveResult> => {
+  return async (url: string, admitCapture?: Admit, signal?: AbortSignal): Promise<ArchiveResult> => {
     const result = await cache.getOrCreate(archiveCacheKey(url), () => render(url), admitCapture, signal);
     return result.url === url ? result : { ...result, url };
   };
@@ -238,7 +240,7 @@ export async function renderArchive(
     document.querySelectorAll("img, picture source").forEach(element => {
       for (const name of element.localName === "img" ? ["src", "srcset"] as const : ["srcset"] as const) {
         const current = element.getAttribute(name);
-        if (current && !PLACEHOLDER_IMAGE.test(current.trim())) continue;
+        if (current && !isPlaceholderImage(current.trim())) continue;
         const lazy = LAZY_IMAGE_ATTRIBUTES[name].map(attribute => element.getAttribute(attribute)).find(Boolean);
         if (lazy) element.setAttribute(name, lazy);
       }

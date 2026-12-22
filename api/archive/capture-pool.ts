@@ -90,7 +90,7 @@ export class CapturePool {
     if (!job) return;
     clearTimeout(job.timer);
     child.job = undefined;
-    if (message.rss > this.maxRssBytes) child.process.kill("SIGKILL");
+    if (job.timedOut || message.rss > this.maxRssBytes) child.process.kill("SIGKILL");
     else this.idle.push(child);
     if (message.type === "done") job.resolve(message.archive);
     else job.reject(message.message === undefined

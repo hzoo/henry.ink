@@ -51,12 +51,12 @@ test('one client cannot fill the capture queue for everyone', async () => {
     pageData: { baseUrl: url, metadata: { title: 'Article', url } },
   }))));
   const route = createArchiveHandler(service);
-  const held = [1, 2].map(page => route(request('greedy', `https://example.com/held-${page}`)));
-  expect((await route(request('greedy', 'https://example.com/held-3'))).status).toBe(429);
+  const held = [1, 2, 3].map(page => route(request('greedy', `https://example.com/held-${page}`)));
+  expect((await route(request('greedy', 'https://example.com/held-4'))).status).toBe(429);
   const other = route(request('patient', 'https://example.com/other'));
   while (gates.length) { gates.shift()!(); await new Promise(resolve => setImmediate(resolve)); }
-  expect((await Promise.all([...held, other])).map(response => response.status)).toEqual([200, 200, 200]);
-  const after = route(request('greedy', 'https://example.com/held-3'));
+  expect((await Promise.all([...held, other])).map(response => response.status)).toEqual([200, 200, 200, 200]);
+  const after = route(request('greedy', 'https://example.com/held-4'));
   gates.shift()!();
   expect((await after).status).toBe(200);
 });
