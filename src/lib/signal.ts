@@ -9,6 +9,11 @@ export interface Storage {
   removeItem(key: string): void;
 }
 
+export type PersistedSignal<T> = Signal<T> & {
+  /** Applies `change` to the latest stored value, not to this context's copy. Rejects if that value was not saved. */
+  update(change: (value: T) => T): Promise<void>;
+};
+
 /**
  * Creates a signal that is persisted in the given storage.
  *
@@ -22,13 +27,18 @@ const persistSignal = <T>(
   key: string,
   initialValue: T,
   storage?: Storage
-): Signal<T> => {
+): PersistedSignal<T> => {
   const data = signal(initialValue);
+  const read = () => {
+    try {
+      const persistedValue = storage?.getItem(STORAGE_PREFIX + key);
+      if (persistedValue) return JSON.parse(persistedValue) as T;
+    } catch { /* Preferences still work in memory when storage is unavailable. */ }
+  };
   try {
     storage ??= window.localStorage;
-    const persistedValue = storage.getItem(STORAGE_PREFIX + key);
-    if (persistedValue) data.value = JSON.parse(persistedValue) as T;
   } catch { /* Preferences still work in memory when storage is unavailable. */ }
+  data.value = read() ?? initialValue;
 
   effect(() => {
     const value = data.value;
@@ -37,13 +47,31 @@ const persistSignal = <T>(
     } catch { /* Storage limits must not prevent reading or changing preferences. */ }
   });
 
-  return data;
+  return Object.assign(data, {
+    update: async (change: (value: T) => T) => {
+      data.value = change(read() ?? data.peek());
+    },
+  });
 };
 
 interface AsyncStorage<T> {
   get(key: string): Promise<{ [key: string]: T }>;
   set(items: { [key: string]: T }): Promise<void>;
+  onChanged?: {
+    addListener(listener: (changes: Record<string, unknown>) => void): void;
+  };
 }
+
+let queue: Promise<unknown> = Promise.resolve();
+
+// Extension pages share one origin, so a Web Lock spans every open side panel.
+// Insecure web origins have no navigator.locks.
+const exclusively = (name: string, task: () => Promise<void>): Promise<void> => {
+  if (globalThis.navigator?.locks) return navigator.locks.request(name, task);
+  const result = queue.then(task, task);
+  queue = result.catch(() => {});
+  return result;
+};
 
 /**
  * Creates a signal that is persisted in browser storage (local or sync).
@@ -52,37 +80,53 @@ interface AsyncStorage<T> {
  * @param key - The key used to store and retrieve the persisted value.
  * @param initialValue - The initial value of the signal if no persisted value is found.
  * @param storage - The browser storage to use (browser.storage.local or browser.storage.sync)
- * @returns A signal with a persisted value that updates storage on changes.
+ * @returns A signal that writes local changes to storage and follows changes made elsewhere.
  */
 export const persistBrowserSignal = <T>(
   key: string,
   initialValue: T,
   storage: AsyncStorage<T>
-): Signal<T> => {
+): PersistedSignal<T> => {
   const data = signal<T>(initialValue);
   let initialized = false;
-  let dirty = false;
-  let hydrating = false;
-  let hydratedValue: T | undefined;
+  let writes = 0;
+  let adopting = false;
+  let adopted: T | undefined;
 
-  try {
-    void Promise.resolve(storage.get(key)).then((result) => {
-      const persistedValue = result?.[key];
-      if (!dirty && persistedValue !== undefined) {
-        hydrating = true;
-        hydratedValue = persistedValue;
-        try {
-          data.value = persistedValue;
-        } finally {
-          hydrating = false;
-        }
-      }
-    }).catch((error) => {
+  // Shows a value that storage already holds, without writing it back.
+  const adopt = (value: T) => {
+    adopting = true;
+    adopted = value;
+    try {
+      data.value = value;
+    } finally {
+      adopting = false;
+    }
+  };
+
+  const reload = async () => {
+    try {
+      const writesBefore = writes;
+      const value = (await storage.get(key))?.[key];
+      // A read that started before a local write is stale.
+      if (writes === writesBefore && value !== undefined) adopt(value);
+    } catch (error) {
       console.error("Error loading browser signal:", error);
-    });
-  } catch (error) {
-    console.error("Error loading browser signal:", error);
-  }
+    }
+  };
+
+  const save = async (value: T) => {
+    try {
+      await storage.set({ [key]: value });
+    } catch (error) {
+      console.error("Error persisting browser signal:", error);
+    }
+  };
+
+  storage.onChanged?.addListener((changes) => {
+    if (key in changes) void reload();
+  });
+  void reload();
 
   effect(() => {
     const value = data.value;
@@ -90,21 +134,31 @@ export const persistBrowserSignal = <T>(
       initialized = true;
       return;
     }
-    if (hydrating && Object.is(value, hydratedValue)) return;
-    dirty = true;
-    try {
-      void Promise.resolve(storage.set({ [key]: value })).catch((error) => {
-        console.error("Error persisting browser signal:", error);
-      });
-    } catch (error) {
-      console.error("Error persisting browser signal:", error);
-    }
+    if (adopting && Object.is(value, adopted)) return;
+    writes++;
+    void save(value);
   });
 
-  return data;
+  return Object.assign(data, {
+    update: (change: (value: T) => T) =>
+      exclusively(key, async () => {
+        let latest: T;
+        try {
+          latest = (await storage.get(key))?.[key] ?? initialValue;
+        } catch (error) {
+          // Writing from a copy that may be stale could erase another panel's change.
+          adopt(change(data.peek()));
+          throw error;
+        }
+        const next = change(latest);
+        writes++;
+        adopt(next);
+        await storage.set({ [key]: next });
+      }),
+  });
 };
 
-export const signalBrowserLocal = <T>(key: string, initialValue: T): Signal<T> => {
+export const signalBrowserLocal = <T>(key: string, initialValue: T): PersistedSignal<T> => {
   if (typeof browser !== 'undefined' && browser.storage?.local) {
     // Use browser.storage.local if available (extension context)
     return persistBrowserSignal(key, initialValue, browser.storage.local);
@@ -114,7 +168,7 @@ export const signalBrowserLocal = <T>(key: string, initialValue: T): Signal<T> =
   return persistSignal(key, initialValue);
 };
 
-export const signalBrowserSync = <T>(key: string, initialValue: T): Signal<T> => {
+export const signalBrowserSync = <T>(key: string, initialValue: T): PersistedSignal<T> => {
   if (typeof browser !== 'undefined' && browser.storage?.sync) {
     // Use browser.storage.sync if available (extension context)
     return persistBrowserSignal(key, initialValue, browser.storage.sync);
