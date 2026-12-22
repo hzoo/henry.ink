@@ -76,6 +76,17 @@ const storage = {
 			console.warn('[IDB] removeItem failed:', err);
 		}
 	},
+
+	async entries(): Promise<Array<[string, PersistedQuery]>> {
+		try {
+			const { store } = (await getDb()).transaction(STORE_NAME);
+			const [keys, values] = await Promise.all([store.getAllKeys(), store.getAll()]);
+			return keys.map((key, index) => [key as string, values[index]]);
+		} catch (err) {
+			console.warn('[IDB] entries failed:', err);
+			return [];
+		}
+	},
 };
 
 const FIFTEEN_MINUTES_MS = 1000 * 60 * 15;
@@ -88,6 +99,13 @@ export const appPersister = experimental_createQueryPersister<PersistedQuery>({
 	serialize: d => d,
 	deserialize: d => d,
 });
+
+// Entries are otherwise only removed when their page is opened again.
+if (typeof indexedDB !== 'undefined') {
+	const sweep = () => void appPersister.persisterGc().catch(err => console.warn('[IDB] sweep failed:', err));
+	if (typeof requestIdleCallback === 'function') requestIdleCallback(sweep);
+	else setTimeout(sweep, 5_000);
+}
 
 export const queryClient = new QueryClient({
 	defaultOptions: {
