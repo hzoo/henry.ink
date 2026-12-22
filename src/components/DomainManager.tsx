@@ -40,7 +40,7 @@ export function DomainManager({ onClose }: Props) {
 					</h2>
 					<button
 						onClick={onClose}
-						className="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:text-gray-500 dark:hover:text-gray-300"
+						className="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"
 						aria-label="Close"
 					>
 						<Icon name="xMark" className="h-5 w-5" />
@@ -70,7 +70,7 @@ export function DomainManager({ onClose }: Props) {
 											aria-label={`Allow ${domain}`}
 											onClick={() => setDomainStatus(domain, "a")}
 											disabled={status === "a"}
-											className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
+											className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-600"
 										>
 											<Icon name="arrowPath" className="w-3 h-3" />
 										</button>
@@ -87,7 +87,7 @@ export function DomainManager({ onClose }: Props) {
 											title={`Clear setting for ${domain}`}
 											aria-label={`Clear setting for ${domain}`}
 											onClick={() => setDomainStatus(domain, null)}
-											className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
+											className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-500"
 										>
 											<Icon name="funnel" className="w-3 h-3" />
 										</button>

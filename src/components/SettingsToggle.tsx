@@ -45,7 +45,7 @@ export function SettingsToggle() {
 		>
 			<button
 				ref={triggerRef}
-				className="relative p-1.5 rounded-full text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:focus:ring-gray-700"
+				className="relative p-1.5 rounded-full text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
 				onClick={toggleDropdown}
 				aria-label={autoFetchEnabled.value ? "Settings, auto-search on" : "Settings, auto-search off"}
 				aria-expanded={isOpen.value}
