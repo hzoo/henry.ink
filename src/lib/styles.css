@@ -9,7 +9,6 @@
   --ink-rule: rgb(28 25 23 / 0.10);
   --ink-accent: #9a5b13;
   --ink-highlight: #efd49588;
-  --font-reading: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
 }
 
 .dark {
@@ -22,11 +21,3 @@
   --ink-highlight: #e3b25e40;
 }
 
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}

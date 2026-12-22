@@ -29,7 +29,6 @@ render(
 					<Route path="/profile/:username" component={ProfilePage} />
 					<Route path="/tools/bookmarklet" component={Bookmarklet} />
 					<Route path="/:params*" component={App} />
-					<Route path="/" component={App} />
 				</Router>
 			</ErrorBoundary>
 		</LocationProvider>
