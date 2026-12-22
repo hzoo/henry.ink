@@ -29,6 +29,15 @@ describe("public destination policy", () => {
     expect(isPublicAddress("2001:4860:4860::8888")).toBe(true);
   });
 
+  test("a failed address lookup is an outage or a missing site, not a refusal, and stays private", async () => {
+    for (const [code, status] of [["ENOTFOUND", 404], ["EAI_AGAIN", 502]] as const) {
+      const fetcher = createPublicFetcher(async () => { throw Object.assign(new Error(`getaddrinfo ${code} example.com`), { code }); });
+      const error = await fetcher("https://example.com", options).catch(error => error);
+      expect(error).toMatchObject({ status });
+      expect(error.message).not.toContain("getaddrinfo");
+    }
+  });
+
   test("rejects mixed public and private DNS answers", async () => {
     await expect(resolvePublicAddress("example.com", async () => [
       { address: "8.8.8.8", family: 4 }, { address: "::1", family: 6 },

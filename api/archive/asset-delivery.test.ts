@@ -132,7 +132,7 @@ test("signature and rate-limit checks run before cache hits", async () => {
   expect((await route(request(url))).status).toBe(200);
   expect((await route(request(url + "?unsigned=1", { signedFor: url }))).status).toBe(403);
   const ip = `delivery-budget-${++sequence}`;
-  for (let i = 0; i < 120; i++) expect((await route(request(url, { ip }))).status).toBe(200);
+  for (let i = 0; i < 600; i++) expect((await route(request(url, { ip }))).status).toBe(200);
   expect((await route(request(url, { ip }))).status).toBe(429);
   expect(calls).toBe(1);
 });
@@ -186,6 +186,14 @@ test("eight active and eight waiting downloads bound distinct work, coalesce, an
   gates[0].resolve(resource(gates[0].url));
   expect((await retry).status).toBe(200);
   expect(peak).toBe(8);
+});
+
+test("a page with hundreds of images gets every one of them", async () => {
+  const urls = Array.from({ length: 300 }, () => permit("gallery"));
+  const ip = `delivery-gallery-${++sequence}`;
+  const route = createAssetProxyHandler(async url => { await tick(); return resource(url); });
+  const statuses = await Promise.all(urls.map(async url => (await route(request(url, { ip }))).status));
+  expect(statuses.filter(status => status !== 200)).toEqual([]);
 });
 
 test("cancelled readers detach, orphaned queued work never fetches, and shared downloads survive", async () => {

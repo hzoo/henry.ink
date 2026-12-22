@@ -44,6 +44,23 @@ test('strict capture budget does not throttle cached archive reads', async () =>
   expect(captures).toBe(6);
 });
 
+test('one client cannot fill the capture queue for everyone', async () => {
+  const gates: Array<() => void> = [];
+  const service = createArchiveService(url => new Promise(resolve => gates.push(() => resolve({
+    fullHTMLContent: '<!doctype html><p>Article</p>', cssSources: [],
+    pageData: { baseUrl: url, metadata: { title: 'Article', url } },
+  }))));
+  const route = createArchiveHandler(service);
+  const held = [1, 2].map(page => route(request('greedy', `https://example.com/held-${page}`)));
+  expect((await route(request('greedy', 'https://example.com/held-3'))).status).toBe(429);
+  const other = route(request('patient', 'https://example.com/other'));
+  while (gates.length) { gates.shift()!(); await new Promise(resolve => setImmediate(resolve)); }
+  expect((await Promise.all([...held, other])).map(response => response.status)).toEqual([200, 200, 200]);
+  const after = route(request('greedy', 'https://example.com/held-3'));
+  gates.shift()!();
+  expect((await after).status).toBe(200);
+});
+
 test('readers on allowed origins receive the same copy; other sites cannot read it', async () => {
   const service = createArchiveService(async url => ({
     fullHTMLContent: '<!doctype html><p>Article</p><a href="next">Next</a><img src="/shared.png">',

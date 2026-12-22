@@ -52,11 +52,11 @@ describe("rewriteAssetUrlsInCSS", () => {
     expect(result).toContain("data:image/png;base64,abc");
   });
 
-  test("blocks unknown asset references", () => {
-    const css = `.x { background: url('/page'); }`;
+  test("proxies addresses without a file extension", () => {
+    const css = `.x { background: url('/photo?id=1'); }`;
     const result = rewriteAssetUrlsInCSS(css, base, proxy);
-    expect(result).toContain("about:blank");
-    expect(result).not.toContain("asset-proxy");
+    expect(result).toContain(encodeURIComponent(new URL("/photo?id=1", base).href));
+    expect(result).toContain("asset-proxy");
   });
 
   test("handles multiple URLs in one rule", () => {

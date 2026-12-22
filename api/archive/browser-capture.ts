@@ -26,6 +26,8 @@ const MAX_PAGE_STREAM_BYTES = 16 * 1024 * 1024;
 const MAX_REQUESTS = 40;
 const TIMEOUT_MS = 12_000;
 const STYLESHEET_TIMEOUT_MS = 2_500;
+const STYLES_TIMEOUT_MS = 4_000;
+const PROCESSING_RESERVE_MS = 1_000;
 const MAX_NETWORK_CONCURRENCY = 4;
 
 const NON_EXECUTABLE_SCRIPT_TYPES = new Set([
@@ -131,13 +133,17 @@ export async function capturePage(
   options: FlattenCssOptions = {},
 ) {
   const controller = new AbortController();
-  const download = createCaptureDownloader(fetcher, controller);
+  const styles = new AbortController();
+  const downloadDocument = createCaptureDownloader(fetcher, controller);
+  const downloadStylesheet = createCaptureDownloader(fetcher, styles);
+  const startedAt = performance.now();
   const sheets = new Map<string, CapturedSheetResource>();
   const inFlight = new Map<string, Promise<CapturedSheetResource | undefined>>();
   const minCrawledDepth = new Map<string, number>();
   const importsByUrl = new Map<string, string[]>();
   let requests = 1;
   let timer: ReturnType<typeof setTimeout>;
+  let stylesTimer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       const error = new ArchiveFetchError("Archive capture timeout", 504);
@@ -151,13 +157,8 @@ export async function capturePage(
     if (existing) return existing;
     const job = (async (): Promise<CapturedSheetResource | undefined> => {
       try {
-        controller.signal.throwIfAborted();
-        if (++requests > MAX_REQUESTS) {
-          const error = new ArchiveFetchError("Too many page resources", 413);
-          controller.abort(error);
-          throw error;
-        }
-        const resource = await download(sheetUrl, "stylesheet");
+        if (styles.signal.aborted || ++requests > MAX_REQUESTS) return undefined;
+        const resource = await downloadStylesheet(sheetUrl, "stylesheet");
         const mime = resource.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
         if (resource.status !== 200 || mime !== "text/css") return undefined;
         const decoded = decodeCssBytes(resource.body, resource.headers.get("content-type"));
@@ -166,12 +167,7 @@ export async function capturePage(
         sheets.set(sheetUrl, normalized);
         sheets.set(normalized.url, normalized);
         return normalized;
-      } catch (error) {
-        if (error instanceof ArchiveFetchError && error.status === 413) {
-          controller.abort(error);
-          throw error;
-        }
-        if (controller.signal.aborted) throw controller.signal.reason ?? error;
+      } catch {
         return undefined;
       }
     })();
@@ -209,7 +205,7 @@ export async function capturePage(
   };
 
   const capture = async () => {
-    const initial = await download(url, "document");
+    const initial = await downloadDocument(url, "document");
     if (initial.status === 404 || initial.status === 410) throw new ArchiveFetchError("Page not found", 404);
     if (initial.status < 200 || initial.status >= 300) throw new ArchiveFetchError("Page upstream returned an error");
     const initialMime = initial.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
@@ -271,6 +267,9 @@ export async function capturePage(
       }
     }
 
+    const remainingMs = TIMEOUT_MS - PROCESSING_RESERVE_MS - (performance.now() - startedAt);
+    stylesTimer = setTimeout(() => styles.abort(new ArchiveFetchError("Stylesheet timeout", 504)),
+      Math.max(0, Math.min(STYLES_TIMEOUT_MS, remainingMs)));
     await Promise.all(rawSources.map(async source => {
       if (source.url) {
         const resource = await fetchSheet(source.url);
@@ -321,6 +320,8 @@ export async function capturePage(
     return await Promise.race([capture(), deadline]);
   } finally {
     clearTimeout(timer!);
+    clearTimeout(stylesTimer);
     controller.abort();
+    styles.abort();
   }
 }

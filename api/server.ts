@@ -3,6 +3,7 @@ import {
   createArchiveRoute,
   assetProxyRoute,
 } from "./archive/routes";
+import { capturePool } from "./archive/service";
 import { arenaLookupRoute } from "./arena/routes";
 import { getCorsHeaders, optionsResponse } from "./cors";
 import { marginAnnotationsRoute } from "@/api/annotations/routes";
@@ -13,9 +14,14 @@ import { marginAnnotationsRoute } from "@/api/annotations/routes";
  */
 const PORT = parseInt(process.env.API_PORT || '3000');
 
+// A deploy that cannot capture must fail its health check and roll back.
+await capturePool.warm();
+
 const server = serve({
   hostname: "127.0.0.1",
   port: PORT,
+  // Covers a queued capture, and outlasts the proxy's two-minute keep-alive.
+  idleTimeout: 150,
   
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -100,6 +106,7 @@ console.log('    GET  /api/health           - Unified API health check');
 function shutdown() {
   console.log('\nShutting down unified API server...');
   void server.stop(true);
+  capturePool.close();
   process.exit(0);
 }
 process.once('SIGINT', shutdown);

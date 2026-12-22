@@ -3,7 +3,7 @@ import { request as httpsRequest } from "node:https";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { LookupFunction } from "node:net";
 import {
-  resolveAddresses, resolvePublicAddress, validateArchiveUrl, type ResolveAddresses,
+  AddressError, resolveAddresses, resolvePublicAddress, validateArchiveUrl, type ResolveAddresses,
 } from "@/api/archive/url-validation";
 
 // Font providers negotiate variable fonts from the browser UA, not just Accept.
@@ -152,7 +152,8 @@ export function createPublicFetcher(
         try { address = await abortable(resolvePublicAddress(url.hostname, resolve), signal); }
         catch (error) {
           if (signal.aborted) throw signal.reason;
-          throw new ArchiveFetchError(error instanceof Error ? error.message : "DNS lookup failed", 403);
+          if (error instanceof AddressError) throw new ArchiveFetchError(error.message, error.status);
+          throw error;
         }
         const pinnedLookup: LookupFunction = (_hostname, lookupOptions, callback) => {
           if (lookupOptions.all) callback(null, [address]);

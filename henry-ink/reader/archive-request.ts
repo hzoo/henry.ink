@@ -26,6 +26,7 @@ const FAILURES: Record<number, [message: string, retryable: boolean]> = {
   404: ['This page wasn’t found at its source.', false],
   413: ['This page is too large to show here.', false],
   415: ['This link isn’t a web page.', false],
+  422: ['This page could not be processed.', false],
   504: ['The site took too long to respond.', true],
 };
 

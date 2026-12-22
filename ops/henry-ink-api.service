@@ -14,10 +14,12 @@ ExecStart=%h/.bun/bin/bun run api
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes
-# Bound memory and task usage so large captures cannot starve the host.
+# Bound memory and task usage so large captures cannot starve the host. Captures
+# run in child processes that the kernel ends first; the API must outlive them.
 # MemoryMax and TasksMax apply only where the user manager has those controllers.
-MemoryMax=768M
-TasksMax=128
+MemoryMax=3G
+TasksMax=256
+OOMPolicy=continue
 LimitNOFILE=4096
 
 # Capture parses arbitrary public pages. The service sees only a read-only

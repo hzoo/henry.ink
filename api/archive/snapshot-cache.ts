@@ -22,6 +22,15 @@ export interface CacheOptions<T> {
   persistence?: SnapshotPersistenceOptions & { validate: (value: unknown) => value is T };
 }
 
+interface Job<T> {
+  promise: Promise<T>;
+  readers: number;
+  /** Wanted regardless of readers, such as a background refresh. */
+  pinned: boolean;
+  /** Present only while queued. */
+  cancel?: () => void;
+}
+
 interface Entry<T> {
   value: T;
   bytes: number;
@@ -32,7 +41,7 @@ interface Entry<T> {
 
 export class SnapshotCache<T> {
   private cache = new Map<string, Entry<T>>();
-  private pending = new Map<string, Promise<T>>();
+  private pending = new Map<string, Job<T>>();
   private waiting: Array<() => void> = [];
   private active = 0;
   private bytes = 0;
@@ -61,7 +70,7 @@ export class SnapshotCache<T> {
     this.cache.delete(key);
   }
 
-  async getOrCreate(key: string, create: () => Promise<T>, admit?: () => void): Promise<T> {
+  async getOrCreate(key: string, create: () => Promise<T>, admit?: () => void, signal?: AbortSignal): Promise<T> {
     const now = this.now();
     for (const [key, entry] of this.cache) if (entry.expires <= now) this.remove(key);
     const cached = this.cache.get(key) ?? this.load(key, now);
@@ -73,22 +82,39 @@ export class SnapshotCache<T> {
       if (cached.freshUntil <= now && cached.retryAt <= now && !this.pending.has(key)
         && this.pending.size < this.options.maxPending) {
         // Stale readers never wait for refresh, and rejected refreshes are always observed.
-        void this.start(key, create, cached, admit).catch(() => {});
+        try { this.start(key, create, cached, admit).pinned = true; }
+        catch { /* Admission declined; the cached copy is still good. */ }
       }
       return cached.value;
     }
     const existing = this.pending.get(key);
-    if (existing) return existing;
+    if (existing) return this.join(existing, signal);
     if (this.pending.size >= this.options.maxPending) throw new ArchiveFetchError("Archive queue is full", 429);
-    return this.start(key, create, undefined, admit);
+    return this.join(this.start(key, create, undefined, admit), signal);
+  }
+
+  private join(job: Job<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) {
+      job.pinned = true;
+      return job.promise;
+    }
+    job.readers++;
+    return new Promise<T>((resolve, reject) => {
+      const abort = () => reject(new ArchiveFetchError("Request cancelled", 499));
+      if (signal.aborted) abort();
+      else signal.addEventListener("abort", abort, { once: true });
+      job.promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    }).finally(() => {
+      if (!--job.readers && !job.pinned) job.cancel?.();
+    });
   }
 
   /** Skip any cached value and wait for a new one. A failed or uncacheable refresh keeps the old entry. */
   async refresh(key: string, create: () => Promise<T>): Promise<T> {
     const existing = this.pending.get(key);
-    if (existing) return existing;
+    if (existing) return this.join(existing);
     if (this.pending.size >= this.options.maxPending) throw new ArchiveFetchError("Archive queue is full", 429);
-    return this.start(key, create, this.cache.get(key) ?? this.load(key, this.now()));
+    return this.join(this.start(key, create, this.cache.get(key) ?? this.load(key, this.now())));
   }
 
   /** Release the database handle. The cache can continue operating in memory. */
@@ -151,14 +177,17 @@ export class SnapshotCache<T> {
     this.persistence?.deferRefresh(key, stale.expires, stale.retryAt);
   }
 
-  private start(key: string, create: () => Promise<T>, stale?: Entry<T>, admit?: () => void): Promise<T> {
+  private start(key: string, create: () => Promise<T>, stale?: Entry<T>, admit?: () => void): Job<T> {
     // Admission follows hits/coalescing, but precedes any shared queue reservation.
     try { admit?.(); }
     catch (error) {
       this.deferRefresh(key, stale);
-      return Promise.reject(error);
+      throw error;
     }
-    const job = this.run(create).then(value => {
+    const job: Job<T> = { promise: undefined!, readers: 0, pinned: false };
+    this.pending.set(key, job);
+    const settle = () => { if (this.pending.get(key) === job) this.pending.delete(key); };
+    job.promise = this.run(create, job, settle).then(value => {
       const freshUntil = this.now() + this.options.ttlMs;
       const entry = { value, freshUntil, expires: freshUntil + this.staleMs, retryAt: 0 };
       let keep = true;
@@ -186,14 +215,23 @@ export class SnapshotCache<T> {
     }, error => {
       this.deferRefresh(key, stale);
       throw error;
-    }).finally(() => { this.pending.delete(key); });
-    this.pending.set(key, job);
+    }).finally(settle);
+    job.promise.catch(() => {});
     return job;
   }
 
-  private async run(create: () => Promise<T>): Promise<T> {
-    if (this.active >= this.options.concurrency) await new Promise<void>(resolve => this.waiting.push(resolve));
-    else this.active++;
+  private async run(create: () => Promise<T>, job: Job<T>, dequeue: () => void): Promise<T> {
+    if (this.active >= this.options.concurrency) {
+      await new Promise<void>((resolve, reject) => {
+        this.waiting.push(resolve);
+        job.cancel = () => {
+          this.waiting = this.waiting.filter(waiter => waiter !== resolve);
+          dequeue();
+          reject(new ArchiveFetchError("Request cancelled", 499));
+        };
+      });
+    } else this.active++;
+    job.cancel = undefined;
     try { return await create(); }
     finally {
       const next = this.waiting.shift();

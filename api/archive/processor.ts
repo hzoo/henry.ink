@@ -19,8 +19,8 @@ import { publicApiOrigin } from "@/api/public-origin";
 
 const INLINE_NON_RASTER = /^\s*data\s*:(?!image\/(?:png|jpeg|gif|webp|avif)[;,])/i;
 const MAX_CSS_BYTES = 2 * 1024 * 1024;
-const FONT_REGEX = /\.(woff2?|ttf|otf|eot)(\?.*)?$/i;
-const IMAGE_REGEX = /\.(jpe?g|png|gif|webp|svg|avif|bmp)(\?.*)?$/i;
+const PLACEHOLDER_IMAGE = /^data:|(?:^|[/_-])(?:blank|spacer|placeholder|transparent|lazy(?:load)?|loading|pixel|1x1)[^/?]*\.(?:gif|png|jpe?g|svg|webp)(?:[?#]|$)/i;
+const LAZY_IMAGE_ATTRIBUTES = { src: ["data-src", "data-lazy-src"], srcset: ["data-srcset", "data-lazy-srcset"] };
 
 function ensureBodyElement(document: Document): HTMLElement {
   if (document.body && document.body.localName === "body") return document.body;
@@ -78,9 +78,7 @@ function rewriteArchiveCssUrl(rawUrl: string, baseUrl: string, assetProxyBaseUrl
     const absolute = new URL(rawUrl, baseUrl);
     if (absolute.protocol !== "https:" && absolute.protocol !== "http:") return "about:blank";
     if (isTrustedCDN(absolute.href)) return absolute.href;
-    if (FONT_REGEX.test(absolute.href) || IMAGE_REGEX.test(absolute.href)) {
-      return assetProxyUrl(assetProxyBaseUrl, absolute.href);
-    }
+    return assetProxyUrl(assetProxyBaseUrl, absolute.href);
   } catch {}
   return "about:blank";
 }
@@ -149,7 +147,7 @@ export interface ArchiveResponse {
   bodyAttrs?: Record<string, string>;
 }
 
-interface ArchiveResult {
+export interface ArchiveResult {
   url: string;
   resolvedUrl: string;
   html: string;
@@ -161,7 +159,7 @@ interface ArchiveResult {
   bodyAttrs: Record<string, string>;
 }
 
-function isArchiveResult(value: unknown): value is ArchiveResult {
+export function isArchiveResult(value: unknown): value is ArchiveResult {
   if (!value || typeof value !== "object") return false;
   const result = value as Record<string, unknown>;
   return ["html", "css", "textContent", "title", "url", "resolvedUrl"]
@@ -192,32 +190,30 @@ function consumeParsedDocument(captured: { parsed?: ParsedHtmlDocument }): Parse
 }
 
 /** One cleaned copy per page: nothing in it depends on who asked. */
-export function createArchiveService(
-  capture: ArchiveCapture = (url, options) => capturePage(url, undefined, options),
-  { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {},
-) {
+export function cacheArchives(render: (url: string) => Promise<ArchiveResult>, options: Partial<CacheOptions<ArchiveResult>> = {}) {
   const cache = new SnapshotCache<ArchiveResult>({
     maxEntries: 50, maxBytes: 32 * 1024 * 1024, ttlMs: 15 * 60 * 1000,
     concurrency: 2, maxPending: 8,
     ...options,
   });
-  return async (url: string, admitCapture?: () => void): Promise<ArchiveResult> => {
-    const result = await cache.getOrCreate(archiveCacheKey(url),
-      () => processArchive(url, assetOrigin, capture), admitCapture);
+  return async (url: string, admitCapture?: () => void, signal?: AbortSignal): Promise<ArchiveResult> => {
+    const result = await cache.getOrCreate(archiveCacheKey(url), () => render(url), admitCapture, signal);
     return result.url === url ? result : { ...result, url };
   };
 }
 
-export const createArchive = createArchiveService(undefined, {
-  staleWhileRevalidateMs: (24 * 60 - 15) * 60 * 1000,
-  refreshCooldownMs: 60_000,
-  persistence: {
-    path: process.env.ARCHIVE_CACHE_PATH || "archive-snapshots.db",
-    maxEntries: 200, maxBytes: 128 * 1024 * 1024, validate: isArchiveResult,
-  },
-});
+export function createArchiveService(
+  capture?: ArchiveCapture,
+  { assetOrigin = publicApiOrigin, ...options }: Partial<CacheOptions<ArchiveResult>> & { assetOrigin?: string } = {},
+) {
+  return cacheArchives(url => renderArchive(url, assetOrigin, capture), options);
+}
 
-async function processArchive(url: string, assetProxyBaseUrl: string, capture: ArchiveCapture): Promise<ArchiveResult> {
+export async function renderArchive(
+  url: string,
+  assetProxyBaseUrl = publicApiOrigin,
+  capture: ArchiveCapture = (url, options) => capturePage(url, undefined, options),
+): Promise<ArchiveResult> {
   const startTime = Date.now();
   const captured = await capture(url, {
     rewriteUrl: (rawUrl, baseUrl) => rewriteArchiveCssUrl(rawUrl, baseUrl, assetProxyBaseUrl),
@@ -240,10 +236,11 @@ async function processArchive(url: string, assetProxyBaseUrl: string, capture: A
 
     // Recover declarative lazy images without executing the site's loader.
     document.querySelectorAll("img, picture source").forEach(element => {
-      for (const name of element.localName === "img" ? ["src", "srcset"] : ["srcset"]) {
-        if (!element.getAttribute(name) && element.getAttribute(`data-${name}`)) {
-          element.setAttribute(name, element.getAttribute(`data-${name}`)!);
-        }
+      for (const name of element.localName === "img" ? ["src", "srcset"] as const : ["srcset"] as const) {
+        const current = element.getAttribute(name);
+        if (current && !PLACEHOLDER_IMAGE.test(current.trim())) continue;
+        const lazy = LAZY_IMAGE_ATTRIBUTES[name].map(attribute => element.getAttribute(attribute)).find(Boolean);
+        if (lazy) element.setAttribute(name, lazy);
       }
     });
 

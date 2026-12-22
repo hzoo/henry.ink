@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, jest } from "bun:test";
 import { capturePage, createCaptureDownloader, MAX_CSS_BYTES, MAX_PAGE_BYTES } from "@/api/archive/browser-capture";
 import { flattenCapturedStylesheets } from "@/api/archive/captured-css";
 import { ARCHIVE_USER_AGENT, ArchiveFetchError, createPublicFetcher, type PublicFetcher, type PublicFetchOptions, type PublicResource } from "@/api/archive/public-fetch";
@@ -183,12 +183,30 @@ test("capture accepts a 542655-byte stylesheet within the 2 MiB CSS budget", asy
   expect(result.cssSources[0].content).toMatch(/color:\s*blue/);
 });
 
-test("capture rejects individually allowed stylesheets exceeding the aggregate 2 MiB CSS budget", async () => {
+test("stylesheets past the 2 MiB budget are dropped without losing the article", async () => {
   const { fetcher, cssLimits } = stylesheetFixture([1024 * 1024, 1024 * 1024 + 1]);
-  await expect(capturePage("https://source.example/oversized-css-total", fetcher)).rejects.toMatchObject({
-    status: 413, message: "Page stylesheets too large",
-  });
+  const result = await capturePage("https://source.example/oversized-css-total", fetcher);
+  expect(result.fullHTMLContent).toContain("<p>Article</p>");
+  expect(result.cssSources.map(source => source.content.includes("blue"))).toEqual([true, false]);
   expect(cssLimits).toEqual([2 * 1024 * 1024, 2 * 1024 * 1024]);
+});
+
+test("stylesheets that never answer do not hold up the article", async () => {
+  jest.useFakeTimers();
+  try {
+    let stalled = 0;
+    const { fetcher } = stylesheetFixture(Array.from({ length: 20 }, () => 100));
+    const captured = capturePage("https://source.example/stalled-css", (url, options) => {
+      if (!url.endsWith(".css")) return fetcher(url, options);
+      stalled++;
+      return new Promise((_resolve, reject) => options.signal!.addEventListener("abort", () => reject(options.signal!.reason)));
+    });
+    for (let turn = 0; turn < 50 && !stalled; turn++) await Promise.resolve();
+    expect(stalled).toBe(4);
+    jest.advanceTimersByTime(4_000);
+    expect((await captured).fullHTMLContent).toContain("<p>Article</p>");
+    expect(stalled).toBe(4);
+  } finally { jest.useRealTimers(); }
 });
 
 test("capture propagates the modern UA through nested CSS imports without fetching fonts or executing scripts", async () => {
@@ -342,13 +360,12 @@ test("five concurrent archives use one capture and one HTML download", async () 
   expect(results[0].textContent).toContain("Original text");
 });
 
-test("capture aborts a page exceeding the resource count budget", async () => {
-  const { fetcher, cssLimits } = stylesheetFixture(Array.from({ length: 40 }, () => 100));
-  await expect(capturePage("https://source.example/many-stylesheets", fetcher)).rejects.toMatchObject({
-    status: 413, message: "Too many page resources",
-  });
-  // The routed HTML document counts toward the 40-resource limit.
-  expect(cssLimits.length).toBeLessThanOrEqual(39);
+test("stylesheets past the resource count are skipped", async () => {
+  const { fetcher, cssLimits } = stylesheetFixture(Array.from({ length: 60 }, () => 100));
+  const result = await capturePage("https://source.example/many-stylesheets", fetcher);
+  expect(result.fullHTMLContent).toContain("<p>Article</p>");
+  // The HTML document counts toward the 40-resource limit.
+  expect(cssLimits).toHaveLength(39);
 });
 
 browserTest("proxied SVG still renders as an image and cannot execute in a document", async () => {
