@@ -5,6 +5,7 @@ import { contentStateSignal } from '@/henry-ink/signals';
 import { InlineNotes } from '@/henry-ink/reader/InlineNotes';
 import { observeSourceFragment } from '@/henry-ink/reader/fragments';
 import { followReaderLink } from '@/henry-ink/reader/link-navigation';
+import { keepReadingPosition } from '@/henry-ink/reader/position';
 import { quotedSelection } from '@/src/lib/messaging';
 
 export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
@@ -19,6 +20,13 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
   useEffect(() => {
     if (root.value) return observeSourceFragment(root.value);
   }, [root.value, htmlContent]);
+
+  // The rendered value: an effect from the first render can otherwise see the ref early and mount twice.
+  const rendered = root.value;
+  useEffect(() => {
+    if (!rendered || !sourceUrl) return;
+    return keepReadingPosition({ url: sourceUrl, mode: 'md', root: rendered, scroller: rendered.closest<HTMLElement>('[data-reader-scroll]') });
+  }, [rendered, htmlContent, sourceUrl]);
 
   useEffect(() => {
     const el = root.value;
@@ -60,8 +68,9 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
   }, [root.value, htmlContent]);
 
   return <>
-    {selection.value && (
-      <div className="pointer-events-none sticky top-3 z-10 flex h-0 justify-end overflow-visible">
+    {/* Always rendered: inserting a sibling before the article moves its node and drops the selection. */}
+    <div className="pointer-events-none sticky top-3 z-10 flex h-0 justify-end overflow-visible">
+      {selection.value && (
         <button
           type="button"
           className="pointer-events-auto h-8 px-3 rounded-full bg-[var(--ink-text)] text-[var(--ink-paper)] text-xs font-medium shadow-md hover:opacity-90 transition-opacity cursor-pointer"
@@ -75,8 +84,8 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
         >
           Quote selection
         </button>
-      </div>
-    )}
+      )}
+    </div>
     <div ref={setRoot}
       className="reader-prose prose prose-lg dark:prose-invert max-w-none leading-[1.7] overflow-wrap-anywhere break-words"
       dangerouslySetInnerHTML={{ __html: htmlContent }} />
