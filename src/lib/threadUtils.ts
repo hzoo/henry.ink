@@ -40,6 +40,7 @@ function processThreadReplies(thread: Thread): Thread[] {
 export async function fetchProcessedThread(uri: string, signal?: AbortSignal, rpc?: Client | null): Promise<Thread> {
 	const thread = (await getPostThread(uri, {
 		depth: DEFAULT_FETCH_DEPTH,
+		parentHeight: 0,
 		signal,
 		rpc,
 	})) as Thread;

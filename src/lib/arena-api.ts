@@ -13,7 +13,9 @@ export async function lookupArenaUrl(url: string, page: number, signal?: AbortSi
   target.searchParams.set('url', url);
   target.searchParams.set('page', String(page));
   if (refreshing.has(url)) target.searchParams.set('refresh', '1');
-  const response = await fetch(target, { signal });
+  // Longer than the API's own Are.na deadline, so its answer arrives first.
+  const timeout = AbortSignal.timeout(20_000);
+  const response = await fetch(target, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!response.ok) throw new Error('Couldn’t load Are.na saves.');
   return response.json();
 }

@@ -13,6 +13,21 @@ const rpc = new Client({
 	handler: simpleFetchHandler({ service: "https://public.api.bsky.app" }),
 });
 
+const READ_TIMEOUT_MS = 15_000;
+
+function bounded(signal?: AbortSignal): AbortSignal {
+	const timeout = AbortSignal.timeout(READ_TIMEOUT_MS);
+	return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+// Posts link the plain watch address; a Shorts page is linked as itself.
+function searchTarget(url: string): string {
+	const videoId = extractYouTubeVideoId(url);
+	return videoId && !new URL(url).pathname.startsWith("/shorts/")
+		? `https://www.youtube.com/watch?v=${videoId}`
+		: url;
+}
+
 // Calculate engagement score for a post
 function getEngagementScore(post: {
 	likeCount?: number;
@@ -77,19 +92,22 @@ export async function searchBskyPosts(
 ) {
 	try {
 		const client = options?.rpc === undefined ? atCuteState.peek()?.rpc : options.rpc;
+		const target = searchTarget(url);
 		const params = {
 			q: "*",
-			url: url as `https://${string}`,
+			url: target as `https://${string}`,
 			sort: "top",
 			limit: 100,
 		};
 
 		if (!client) {
 			// Use the worker for search, it handles caching and auth forwarding
-			const workerUrl = `${blueskySearchUrl}?url=${encodeURIComponent(url)}`;
+			const workerUrl = `${blueskySearchUrl}?url=${encodeURIComponent(target)}`;
 			const res = await fetch(workerUrl, {
 				method: "GET",
-				signal: options?.signal,
+				// react-query already caches; the browser cache would make Refresh do nothing.
+				cache: "no-cache",
+				signal: bounded(options?.signal),
 			});
 
 			if (!res.ok) {
@@ -124,7 +142,7 @@ export async function searchBskyPosts(
 		// Direct RPC call if rpc is available (user is logged in)
 		const { ok, data } = await client.get(
 			"app.bsky.feed.searchPosts",
-			{ params, signal: options?.signal },
+			{ params, signal: bounded(options?.signal) },
 		);
 
 		if (!ok) {
@@ -181,7 +199,7 @@ export async function getPostThread(
 					depth: options?.depth,
 					parentHeight: options?.parentHeight,
 				},
-				signal: options?.signal,
+				signal: bounded(options?.signal),
 			},
 		);
 
@@ -210,7 +228,7 @@ export async function getProfile(
 				params: {
 					actor: actor as ActorIdentifier,
 				},
-				signal: options?.signal,
+				signal: bounded(options?.signal),
 			},
 		);
 
@@ -241,7 +259,7 @@ export async function getAuthorFeed(
 					limit: options?.limit || 50,
 					cursor: options?.cursor,
 				},
-				signal: options?.signal,
+				signal: bounded(options?.signal),
 			},
 		);
 

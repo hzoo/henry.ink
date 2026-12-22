@@ -78,7 +78,7 @@ for (const mode of ["worker", "authenticated"] as const) {
 			const controller = new AbortController();
 			transport(mode, async (url, init) => {
 				requests.push(url);
-				expect(init.signal).toBe(controller.signal);
+				expect(init.signal?.aborted).toBe(false);
 				return Response.json({ posts });
 			});
 			const result = await searchBskyPosts(videoUrl, {
@@ -199,7 +199,7 @@ test("keeps captured clients and explicit anonymous search after an account chan
 	const fixture = post("owned");
 	const handler: FetchHandler = async (url, init) => {
 		requests.push(url);
-		expect(init.signal).toBe(controller.signal);
+		expect(init.signal?.aborted).toBe(false);
 		const path = new URL(url, "https://public.test").pathname;
 		if (path.endsWith("getPostThread")) return Response.json({ thread: { post: fixture } });
 		if (path.endsWith("getProfile")) return Response.json(fixture.author);
@@ -228,4 +228,43 @@ test("keeps captured clients and explicit anonymous search after an account chan
 	const anonymous = await anonymousRead;
 	expect(anonymous?.[0].uri).toBe(fixture.uri);
 	expect(requests).toHaveLength(5);
+});
+
+test("reads skip the browser cache, time out, and still honor the caller's signal", async () => {
+	const seen: RequestInit[] = [];
+	const fetch = spyOn(globalThis, "fetch").mockImplementation(Object.assign(
+		async (_input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
+			seen.push(init!);
+			return Response.json({ posts: [] });
+		},
+		{ preconnect: globalThis.fetch.preconnect },
+	));
+	restores.push(() => fetch.mockRestore());
+	const signals: (AbortSignal | undefined)[] = [];
+	const rpc = new Client({ handler: async (_path, init) => { signals.push(init.signal ?? undefined); return Response.json({ posts: [], feed: [], thread: {} }); } });
+	const controller = new AbortController();
+	await searchBskyPosts("https://example.com/article", { signal: controller.signal, rpc: null });
+	await searchBskyPosts("https://example.com/article", { signal: controller.signal, rpc });
+	await getPostThread("at://did:plc:test/app.bsky.feed.post/a", { rpc });
+	await getProfile("test.bsky.social", { rpc });
+	await getAuthorFeed("test.bsky.social", { rpc });
+	expect(seen[0].cache).toBe("no-cache");
+	signals.push(seen[0].signal ?? undefined);
+	expect(signals.every(signal => signal && !signal.aborted)).toBe(true);
+	controller.abort();
+	expect(seen[0].signal!.aborted).toBe(true);
+});
+
+test("YouTube pages search the plain watch address so extra parameters do not hide posts", async () => {
+	const searched: (string | null)[] = [];
+	const rpc = new Client({ handler: async path => {
+		searched.push(new URL(path, "https://api.test").searchParams.get("url"));
+		return Response.json({ posts: [post("canonical", { record: { text: videoUrl } })] });
+	} });
+	for (const url of [`${videoUrl}&t=42s&si=abc`, `https://youtu.be/${videoId}?si=abc`, `https://m.youtube.com/watch?feature=share&v=${videoId}`]) {
+		expect(await searchBskyPosts(url, { rpc })).toHaveLength(1);
+	}
+	await searchBskyPosts(`https://www.youtube.com/shorts/${videoId}`, { rpc });
+	await searchBskyPosts("https://example.com/a?t=1", { rpc });
+	expect(searched).toEqual([videoUrl, videoUrl, videoUrl, `https://www.youtube.com/shorts/${videoId}`, "https://example.com/a?t=1"]);
 });
