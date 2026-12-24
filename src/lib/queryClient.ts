@@ -9,19 +9,6 @@ const DB_NAME = 'bsky-search';
 const STORE_NAME = 'queries';
 const VERSION = 1;
 
-if (typeof window !== 'undefined') {
-	try {
-		const keys = Object.keys(localStorage);
-		const oldCacheKeys = keys.filter(k => k.startsWith('bsky-search-experimental'));
-		if (oldCacheKeys.length > 0) {
-			console.log(`Migrating from localStorage: clearing ${oldCacheKeys.length} old cache entries`);
-			oldCacheKeys.forEach(k => localStorage.removeItem(k));
-		}
-	} catch (err) {
-		console.warn('Failed to clear old localStorage cache:', err);
-	}
-}
-
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
 function getDb(): Promise<IDBPDatabase> {

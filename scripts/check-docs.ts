@@ -113,8 +113,8 @@ for (const dir of ["src", "henry-ink", "api", "extension"]) {
     if (/^\s*import\s+\*\s+as\b/m.test(text)) {
       errors.push(`${rel}: namespace import (import * as) is forbidden; use named imports`);
     }
-    if ((rel.startsWith("api/arena/") || rel.startsWith("src/")) && /api\.are\.na\/v3\b/.test(text)) {
-      errors.push(`${rel}: Are.na v3 Premium endpoint is forbidden; keep public v2 only`);
+    if ((rel.startsWith("api/arena/") || rel.startsWith("src/")) && /\bv3\/search\b/.test(text)) {
+      errors.push(`${rel}: Are.na v3 search needs a Premium account; keep the public v2 search`);
     }
   }
 }
