@@ -250,7 +250,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 				);
 			}
 			isDesktop.value = media.matches;
-			isMobileSidebarOpen.value = false;
+			isMobileSidebarOpen.value = !media.matches && desktopSidebarOpen.peek() && Boolean(quotedSelection.peek() || showCommentDialog.peek());
 			resizeControllerRef.current?.abort();
 			isResizing.value = false;
 		};

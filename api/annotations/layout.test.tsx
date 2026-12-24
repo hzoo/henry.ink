@@ -197,6 +197,14 @@ test("the headerless mobile toggle hands focus to the visible desktop sidebar", 
 	expect(dom.window.document.activeElement).toBe(panel());
 });
 
+test("narrowing keeps an open comment in view", async () => {
+	await show();
+	await act(() => { messaging.showCommentDialog.value = true; });
+	expectOpen(true);
+	await viewport(false);
+	expectOpen(true);
+});
+
 test("an active composition request does not reopen Notes on a breakpoint change", async () => {
 	await show();
 	await act(() => { messaging.showCommentDialog.value = true; });
