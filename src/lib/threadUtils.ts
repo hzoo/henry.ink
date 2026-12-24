@@ -1,6 +1,8 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
-import { getPostThread } from "@/src/lib/bsky";
-import { isRecord } from "@/src/lib/postActions";
+import type { Client } from "@atcute/client";
+import { getPostThread, SignedInOnlyError } from "@/src/lib/bsky";
+import { atCuteState } from "@/src/lib/oauth";
+import { publicPosts } from "@/src/lib/signed-in-only";
 
 const DEFAULT_FETCH_DEPTH = 11;
 
@@ -9,7 +11,7 @@ export type Thread = {
 	replies?: Thread[];
 };
 
-export function isThreadViewPost(
+function isThreadViewPost(
 	v: unknown,
 ): v is AppBskyFeedDefs.ThreadViewPost {
 	return (
@@ -20,7 +22,7 @@ export function isThreadViewPost(
 	);
 }
 
-export function processThreadReplies(thread: Thread): Thread[] {
+function processThreadReplies(thread: Thread): Thread[] {
 	if (!thread.replies) {
 		return [];
 	}
@@ -36,19 +38,22 @@ export function processThreadReplies(thread: Thread): Thread[] {
 	});
 }
 
-export async function fetchProcessedThread(uri: string): Promise<Thread> {
-	const thread = (await getPostThread(uri, {
-		depth: DEFAULT_FETCH_DEPTH,
-	})) as Thread;
-	return {
-		post: thread.post,
-		replies: processThreadReplies(thread),
-	};
+function publicThreads(threads: Thread[]): Thread[] {
+	return threads.flatMap(({ post, replies }) =>
+		publicPosts([post]).map(visible => ({ post: visible, ...(replies && { replies: publicThreads(replies) }) })));
 }
 
-export function getRootPostUri(post: AppBskyFeedDefs.PostView): string {
-	if (isRecord(post.record) && post.record.reply?.root?.uri) {
-		return post.record.reply.root.uri;
-	}
-	return post.uri;
+export async function fetchProcessedThread(uri: string, signal?: AbortSignal, rpc?: Client | null): Promise<Thread> {
+	const thread = (await getPostThread(uri, {
+		depth: DEFAULT_FETCH_DEPTH,
+		parentHeight: 0,
+		signal,
+		rpc,
+	})) as Thread;
+	const processed = { post: thread.post, replies: processThreadReplies(thread) };
+	const signedIn = rpc === undefined ? atCuteState.peek()?.rpc : rpc;
+	if (signedIn) return processed;
+	const [visible] = publicThreads([processed]);
+	if (!visible) throw new SignedInOnlyError();
+	return visible;
 }

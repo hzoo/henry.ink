@@ -1,0 +1,40 @@
+# User unit in the ~/apps/henry.ink clone on the VPS; ops/deploy.sh links it into
+# ~/.config/systemd/user/. Lingering (loginctl enable-linger) starts it at boot.
+[Unit]
+Description=henry.ink unified API (:3000)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/henry.ink
+Environment=PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+# Not a secret: the address readers use, which the API cannot see from localhost.
+Environment=API_PUBLIC_ORIGIN=https://api.henry.ink
+ExecStart=%h/.bun/bin/bun run api
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+# Bound memory and task usage so large captures cannot starve the host. Captures
+# run in child processes that the kernel ends first; the API must outlive them.
+# MemoryMax and TasksMax apply only where the user manager has those controllers.
+MemoryMax=3G
+TasksMax=256
+OOMPolicy=continue
+LimitNOFILE=4096
+
+# Capture parses arbitrary public pages. The service sees only a read-only
+# checkout, an empty home and one writable directory,
+# ~/.local/state/henry-ink, which holds the article snapshot cache and the
+# asset signing key the API makes for itself on first start. The path is
+# spelled out because %S and StateDirectory= move between systemd versions.
+# PrivateUsers is what makes the mount rules apply in a user unit (systemd 252).
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+BindReadOnlyPaths=%h/apps/henry.ink %h/.bun
+BindPaths=%h/.local/state/henry-ink
+Environment=ARCHIVE_CACHE_PATH=%h/.local/state/henry-ink/archive-snapshots.db
+
+[Install]
+WantedBy=default.target

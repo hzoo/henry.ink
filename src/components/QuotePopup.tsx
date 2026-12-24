@@ -1,101 +1,63 @@
-import { useSignal, useSignalEffect, useComputed } from "@preact/signals";
-import { quotedSelection, currentUrl, showCommentDialog } from "@/src/lib/messaging";
-import { atCuteState } from "@/demo/lib/oauth";
-import type {
-	AppBskyFeedPost,
-	AppBskyRichtextFacet,
-} from "@atcute/bluesky";
-
-// Helper function to generate a proper TID (Timestamp Identifier)
-const generateRkey = (): string => {
-	// TID specification: https://atproto.com/specs/tid
-	// 64-bit integer: 1 bit (0) + 53 bits (microseconds since epoch) + 10 bits (random)
-	
-	const now = Date.now();
-	// Convert milliseconds to microseconds
-	const microseconds = now * 1000;
-	
-	// Generate 10-bit random clock identifier (0-1023)
-	const clockId = Math.floor(Math.random() * 1024);
-	
-	// Use BigInt to avoid JavaScript integer overflow
-	const timestampBits = BigInt(microseconds);
-	const clockBits = BigInt(clockId);
-	
-	// Combine: 53 bits timestamp + 10 bits random (top bit is always 0)
-	const tidBigInt = (timestampBits << 10n) | clockBits;
-	
-	// Convert to base32-sortable (234567abcdefghijklmnopqrstuvwxyz)
-	const base32Chars = '234567abcdefghijklmnopqrstuvwxyz';
-	let result = '';
-	let num = tidBigInt;
-	
-	// Always generate exactly 13 characters
-	for (let i = 0; i < 13; i++) {
-		result = base32Chars[Number(num % 32n)] + result;
-		num = num / 32n;
-	}
-	
-	return result;
-};
+import { useSignal } from "@preact/signals";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { now as generateRkey } from '@atcute/tid';
+import { quotedSelection, currentUrl, pageUrl, showCommentDialog } from "@/src/lib/messaging";
+import { atCuteState, awaitingStoredLogin } from "@/src/lib/oauth";
+import { findDraft, saveDraft, sentDraft } from "@/src/lib/drafts";
+import { Avatar } from "@/src/components/Avatar";
+import { contentStateSignal } from '@/henry-ink/signals';
+import { pageMetadata } from '@/src/lib/page-metadata';
+import { discussionShareUrl } from '@/src/lib/reader-url';
+import { ReaderIcon } from "@/src/components/ReaderIcon";
+import { showOwnPost } from '@/src/lib/postActions';
+import type { AppBskyRichtextFacet } from "@atcute/bluesky";
 
 const MAX_CHARS = 300;
+const MAX_BYTES = 3000;
 const MAX_QUOTE_DISPLAY = 80;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const textEncoder = new TextEncoder();
 
 function handleClose() {
 	quotedSelection.value = null;
 	showCommentDialog.value = false;
-	// Save draft on close? Maybe not on explicit cancel.
 }
 
 
-// Helper function to truncate quote for display
-const truncateQuote = (quote: string, maxLength: number = MAX_QUOTE_DISPLAY): string => {
-	if (quote.length <= maxLength) return quote;
-	
-	// Find last space before limit to avoid cutting words
-	const truncated = quote.substring(0, maxLength);
+const truncateQuote = (quote: string) => {
+	let length = 0;
+	let end = quote.length;
+	for (const { index } of graphemes.segment(quote)) {
+		if (length === MAX_QUOTE_DISPLAY) end = index;
+		length++;
+	}
+	if (length <= MAX_QUOTE_DISPLAY) return { text: quote, length };
+
+	// Find the last space within the grapheme-safe prefix to avoid cutting words.
+	const truncated = quote.slice(0, end);
 	const lastSpace = truncated.lastIndexOf(' ');
-	
-	return `${truncated.substring(0, lastSpace > 0 ? lastSpace : maxLength)}...`;
+	return { text: `${truncated.slice(0, lastSpace > 0 ? lastSpace : undefined)}...`, length };
 };
 
-// Helper function to create compose-friendly text for Bluesky
-const createComposeText = (text: string, originalUrl: string): string => {
-	// Replace [h↗] with the actual URL for external sharing
-	const textWithUrl = text.replace(/\[h↗\]/g, originalUrl);
-	return textWithUrl;
+// https://github.com/bluesky-social/social-app/blob/main/src/lib/strings/url-helpers.ts
+const shortLink = (url: string) => {
+	const { host, pathname, search, hash } = new URL(url);
+	const path = (pathname === "/" ? "" : pathname) + search + hash;
+	return host + (path.length > 15 ? `${path.slice(0, 13)}...` : path);
 };
 
+const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : "";
 
 // Helper function to create facet for [h↗] with post rkey
-const createHenryInkFacet = (text: string, postRkey: string): AppBskyRichtextFacet.Main[] => {
+const createHenryInkFacet = (text: string, postRkey: string, originalUrl: string): AppBskyRichtextFacet.Main[] => {
 	const henryInkText = "[h↗]";
-	const henryInkIndex = text.indexOf(henryInkText);
+	const henryInkIndex = text.lastIndexOf(henryInkText);
 	
 	if (henryInkIndex === -1) return [];
 	
-	const textEncoder = new TextEncoder();
-	const textBytes = textEncoder.encode(text);
-	const henryInkBytes = textEncoder.encode(henryInkText);
-	
-	// Find byte index
-	let byteStartIndex = -1;
-	for (let i = 0; (i = textBytes.indexOf(henryInkBytes[0], i)) !== -1; i++) {
-		if (
-			textBytes
-				.slice(i, i + henryInkBytes.length)
-				.every((byte, j) => byte === henryInkBytes[j])
-		) {
-			byteStartIndex = i;
-			break;
-		}
-	}
-	
-	if (byteStartIndex === -1) return [];
-	
-	const byteEndIndex = byteStartIndex + henryInkBytes.length;
-	const henryInkUrl = `https://henry.ink/${currentUrl.value}?post=${postRkey}`;
+	const byteStartIndex = textEncoder.encode(text.slice(0, henryInkIndex)).length;
+	const byteEndIndex = byteStartIndex + textEncoder.encode(henryInkText).length;
+	const henryInkUrl = discussionShareUrl(originalUrl, postRkey);
 	
 	return [{
 		index: { byteStart: byteStartIndex, byteEnd: byteEndIndex },
@@ -106,40 +68,19 @@ const createHenryInkFacet = (text: string, postRkey: string): AppBskyRichtextFac
 	}];
 };
 
-// Helper function to fetch page metadata using Jina worker
 const fetchPageMetadata = async (originalUrl: string) => {
-	try {
-		// Use the same Jina worker that henry.ink uses to get metadata
-		const jinaUrl = import.meta.env.VITE_JINA_URL || 'http://localhost:8787';
-		const response = await fetch(`${jinaUrl}/${originalUrl}`);
-		const content = await response.text();
-		
-		// Extract title from markdown content using same pattern as henry-ink
-		let title = 'View on original site';
-		let description = 'Click to view the original article';
-		
-		// Look for title using same pattern as henry-ink/services.ts
-		const titleMatch = content.match(/<title[^>]*>([^<]+)<\/title>/i) || 
-						 content.match(/^#\s+(.+)$/m) ||
-						 content.match(/<h1[^>]*>([^<]+)<\/h1>/i);
-		if (titleMatch) {
-			title = titleMatch[1].trim();
-		}
-		
-		// Look for description (usually in italics after title)
-		const descMatch = content.match(/\*(.+)\*/);
-		if (descMatch) {
-			description = descMatch[1].trim();
-		}
-		
-		return { title, description };
-	} catch (error) {
-		console.warn('Failed to fetch page metadata from Jina worker:', error);
-		return {
-			title: 'View on original site',
-			description: 'Click to view the original article'
-		};
+	const article = contentStateSignal.peek();
+	if (article.type === 'success' && article.url === originalUrl) {
+		return pageMetadata(originalUrl, article);
 	}
+	if (typeof browser !== 'undefined' && browser.tabs) {
+		try {
+			const tabs: { url?: string; title?: string }[] = await browser.tabs.query({ active: true, currentWindow: true });
+			const tab = tabs.find(tab => tab.url && pageUrl(tab.url) === originalUrl);
+			if (tab?.url) return pageMetadata(originalUrl, { url: tab.url, title: tab.title });
+		} catch { /* Metadata must not prevent posting. */ }
+	}
+	return pageMetadata(originalUrl);
 };
 
 // Helper function to create external embed
@@ -162,113 +103,107 @@ const createExternalEmbed = async (url: string) => {
 export function QuotePopup() {
 	// Show popup if either quoted text or comment dialog is active
 	if (!quotedSelection.value && !showCommentDialog.value) return null;
+	return <QuoteComposer />;
+}
+
+const restoreDraft = (url: string, selection: string | null) => {
+	const draft = findDraft(url, selection);
+	return { initialQuote: selection ?? draft?.quote ?? null, draft: draft?.text };
+};
+
+function QuoteComposer() {
+	const dialogRef = useRef<HTMLDialogElement>(null);
+	useLayoutEffect(() => {
+		const dialog = dialogRef.current;
+		dialog?.showModal();
+		const editor = dialog?.querySelector("textarea");
+		editor?.setSelectionRange(editor.value.length, editor.value.length);
+		return () => dialog?.close();
+	}, []);
 
 	// --- State Signals ---
-	// Initialize empty, will be populated by effect
-	const userText = useSignal<string>("");
+	const { originalUrl, sourceUrl, initialQuote: openedQuote, draft } = useMemo(() => ({
+		sourceUrl: currentUrl.peek(),
+		originalUrl: webUrl(currentUrl.peek()),
+		...restoreDraft(currentUrl.peek(), quotedSelection.peek()),
+	}), []);
+	const quoteRemoved = useSignal(false);
+	const initialQuote = quoteRemoved.value ? null : openedQuote;
+	const currentAtCute = atCuteState.value;
+	const restoringLogin = !currentAtCute && awaitingStoredLogin.value;
+	const signedOut = !currentAtCute && !awaitingStoredLogin.value;
+	const quotePreview = useMemo(() => truncateQuote(initialQuote || ''), [initialQuote]);
+	const quoted = initialQuote ? `${quotePreview.text.split("\n").map(line => `> ${line}`).join("\n")}` : "";
+	const link = signedOut ? originalUrl : originalUrl && "[h↗]";
+	const userText = useSignal(draft ?? "");
+	const fullText = useMemo(() => [quoted, userText.value.trim(), link].filter(Boolean).join("\n\n"), [quoted, userText.value, link]);
 	const isPosting = useSignal(false);
 	const postError = useSignal<string | null>(null);
 	const previewMetadata = useSignal<{title: string, description: string} | null>(null);
 	const userProfile = useSignal<{handle: string, avatar?: string} | null>(null);
-	const isQuoteExpanded = useSignal(false);
-	const postRkey = useSignal<string>(generateRkey()); // Generate unique rkey for this post
-	const failedPostText = useSignal<string>(""); // Store text when login fails
+	const postRkey = useMemo(generateRkey, []);
 
 	// --- Computed Values ---
-	// Length is now just the userText length
-	const combinedLength = useComputed(() => userText.value.length);
-	const remainingChars = useComputed(() => MAX_CHARS - combinedLength.value);
-
-	const isPostDisabled = useComputed(
-		() =>
-			isPosting.value ||
-			userText.value.trim().length === 0 || // Disallow empty posts
-			remainingChars.value < 0,
-	);
+	const shortened = signedOut && link ? fullText.slice(0, -link.length) + shortLink(link) : fullText;
+	const remainingChars = MAX_CHARS - Array.from(graphemes.segment(shortened)).length;
+	const remainingBytes = MAX_BYTES - textEncoder.encode(shortened).length;
+	const overLimit = remainingChars < 0 || remainingBytes < 0;
+	const isPostDisabled = isPosting.value || restoringLogin || (!initialQuote && !userText.value.trim()) || overLimit;
 
 	// --- Effects ---
-	// Effect to set/reset text based on the current selection
-	useSignalEffect(() => {
-		const currentSelection = quotedSelection.value;
-		const isCommentMode = showCommentDialog.value && !currentSelection;
-
-		if (currentSelection) {
-			// Selection exists, format the text with truncated quote
-			const displayQuote = truncateQuote(currentSelection);
-			const quoteLines = displayQuote
-				.split("\n")
-				.map((line) => `> ${line}`)
-				.join("\n");
-			const newInitialText = `${quoteLines}\n\n[h↗]`;
-
-			// Reset userText to the new quote/URL format
-			userText.value = newInitialText;
-		} else if (isCommentMode) {
-			// Comment mode without selection - just the henry.ink link
-			userText.value = "[h↗]";
-		}
-	});
-
 	// Effect to fetch metadata for preview
-	useSignalEffect(() => {
-		if (currentUrl.value) {
-			fetchPageMetadata(currentUrl.value).then(metadata => {
-				previewMetadata.value = metadata;
+	useEffect(() => {
+		let active = true;
+		previewMetadata.value = null;
+		if (originalUrl) {
+			void fetchPageMetadata(originalUrl).then(metadata => {
+				if (active) previewMetadata.value = metadata;
 			});
 		}
-	});
+		return () => { active = false; };
+	}, [originalUrl]);
 
 	// Effect to fetch user profile
-	useSignalEffect(() => {
-		const state = atCuteState.peek();
-		if (state?.session && state?.rpc) {
-			const did = state.session.info.sub;
-			// Check localStorage first
-			const cachedHandle = localStorage.getItem(`bskyUserHandle_${did}`);
-			const cachedAvatar = localStorage.getItem(`bskyUserAvatar_${did}`);
-			
-			if (cachedHandle) {
-				userProfile.value = { handle: cachedHandle, avatar: cachedAvatar || undefined };
-			} else {
-				// Fetch profile if not cached
-				state.rpc.get("app.bsky.actor.getProfile", {
-					params: { actor: did }
-				}).then(({ ok, data }) => {
-					if (ok && data.handle) {
-						userProfile.value = { handle: data.handle, avatar: data.avatar };
-						// Cache the data
-						localStorage.setItem(`bskyUserHandle_${did}`, data.handle);
-						if (data.avatar) {
-							localStorage.setItem(`bskyUserAvatar_${did}`, data.avatar);
-						}
-					}
-				});
+	useEffect(() => {
+		userProfile.value = null;
+		if (!currentAtCute) return;
+		const controller = new AbortController();
+		const did = currentAtCute.session.info.sub;
+		try {
+			const handle = localStorage.getItem(`bskyUserHandle_${did}`);
+			if (handle) {
+				userProfile.value = { handle, avatar: localStorage.getItem(`bskyUserAvatar_${did}`) || undefined };
+				return;
 			}
-		}
-	});
+		} catch { /* Fetch the profile when its optional cache is unavailable. */ }
+		void currentAtCute.rpc.get("app.bsky.actor.getProfile", {
+			params: { actor: did }, signal: controller.signal,
+		}).then(({ ok, data }) => {
+			if (!ok || controller.signal.aborted || atCuteState.peek() !== currentAtCute || !data.handle) return;
+			userProfile.value = { handle: data.handle, avatar: data.avatar };
+		}).catch(() => { /* Profile details must not prevent composing. */ });
+		return () => controller.abort();
+	}, [currentAtCute]);
 
 	// --- Event Handlers ---
 	const handlePostClick = async () => {
-		if (isPosting.value || isPostDisabled.value) return;
+		if (isPostDisabled) return;
 		isPosting.value = true;
 		postError.value = null;
 
 		const state = atCuteState.peek();
 		if (!state?.session || !state?.rpc) {
-			postError.value = "You must be logged in to post.";
-			failedPostText.value = createComposeText(userText.value.trim(), currentUrl.value || ''); // Store compose-friendly text
+			postError.value = "You’re signed out. Your comment is still here.";
 			isPosting.value = false;
 			return;
 		}
 
 		const { session, rpc } = state;
-		const fullText = userText.value.trim();
-		const originalUrl = currentUrl.value;
-		const hasQuote = quotedSelection.value;
+		const text = fullText;
 
 		try {
 			// Create facets for [h↗] link with rkey
-			const facets = createHenryInkFacet(fullText, postRkey.value);
+			const facets = originalUrl ? createHenryInkFacet(text, postRkey, originalUrl) : [];
 
 			// Create external embed with metadata
 			const embed = originalUrl ? await createExternalEmbed(originalUrl) : undefined;
@@ -276,242 +211,124 @@ export function QuotePopup() {
 			// Create post record
 			const postRecord: any = {
 				$type: "app.bsky.feed.post",
-				text: fullText,
+				text,
 				createdAt: new Date().toISOString(),
 				facets: facets.length > 0 ? facets : undefined,
 				embed: embed,
 			};
 
 			// Add annotation if there's a quote
-			if (hasQuote) {
+			if (initialQuote) {
 				postRecord._annotation = {
-					quote: hasQuote,
+					quote: initialQuote,
 				};
 			}
 
-			await rpc.post("com.atproto.repo.createRecord", {
+			const { ok, data } = await rpc.post("com.atproto.repo.createRecord", {
 				input: {
 					repo: session.info.sub,
 					collection: "app.bsky.feed.post",
-					rkey: postRkey.value, // Use our pre-generated rkey
+					rkey: postRkey,
 					record: postRecord,
 				},
 			});
+			if (!ok) throw new Error(data.message || data.error);
+			showOwnPost(state, data, postRecord, { pageUrl: originalUrl });
 
-			userText.value = ""; // Clear text on success
-			handleClose();
+			sentDraft(sourceUrl, initialQuote, userText.peek());
+			if (dialogRef.current?.open) handleClose();
 		} catch (err) {
 			console.error("Failed to create post:", err);
-			postError.value = `Failed to post: ${err instanceof Error ? err.message : "Unknown error"}`;
+			postError.value = "Your post couldn’t be sent. Try again.";
 		} finally {
 			isPosting.value = false;
 		}
 	};
 
 	return (
-		<div
-			className="fixed inset-0 z-20 bg-black/30 flex justify-center items-start pt-16 p-4"
-			onClick={handleClose}
+		<dialog
+			ref={dialogRef}
+			aria-label={initialQuote ? 'Quote this page' : 'Comment on this page'}
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex justify-center items-start pt-16 p-4 backdrop:bg-black/30"
+			onKeyDown={event => event.stopPropagation()}
+			onClose={handleClose}
+			onCancel={event => {
+				event.preventDefault();
+				if (!isPosting.peek()) handleClose();
+			}}
+			onClick={event => {
+				if (event.target === event.currentTarget && !isPosting.peek()) handleClose();
+			}}
 		>
-			<div
-				className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto"
-				onClick={(e) => e.stopPropagation()}
-			>
-				{/* Header */}
-				<div className="flex justify-between items-center p-3 border-b border-gray-200 dark:border-gray-700">
-					<button
-						onClick={handleClose}
-						disabled={isPosting.value}
-						className="text-blue-500 hover:text-blue-700 dark:hover:text-blue-400 font-medium px-2 py-1 rounded disabled:opacity-50"
-					>
-						Cancel
-					</button>
-					<button
-						onClick={handlePostClick}
-						disabled={isPostDisabled.value}
-						className="px-4 py-1 rounded-full bg-blue-500 text-white font-semibold hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center min-w-[70px]"
-					>
-						{isPosting.value ? (
-							<svg
-								className="animate-spin h-4 w-4 text-white"
-								xmlns="http://www.w3.org/2000/svg"
-								fill="none"
-								viewBox="0 0 24 24"
-							>
-								<circle
-									className="opacity-25"
-									cx="12"
-									cy="12"
-									r="10"
-									stroke="currentColor"
-									strokeWidth="4"
-								/>
-								<path
-									className="opacity-75"
-									fill="currentColor"
-									d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-								/>
-							</svg>
-						) : (
-							"Post"
-						)}
+			<div className="flex max-h-[calc(100dvh-5rem)] w-full max-w-lg flex-col rounded-lg border border-[var(--ink-rule)] bg-[var(--ink-paper)] text-[var(--ink-text)] shadow-xl">
+				<div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-[var(--ink-rule)] pl-4 pr-1">
+					{currentAtCute ? <>
+						<Avatar src={userProfile.value?.avatar} name={userProfile.value?.handle ?? ""} />
+						<span className="min-w-0 truncate text-xs text-[var(--ink-muted)]">{userProfile.value?.handle}</span>
+					</> : <span className="text-xs text-[var(--ink-muted)]">{initialQuote ? "Quote" : "Comment"}</span>}
+					<button type="button" onClick={handleClose} disabled={isPosting.value} aria-label="Close" title="Close"
+						className="reader-icon-button ml-auto text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-50">
+						<ReaderIcon name="close" />
 					</button>
 				</div>
 
-				{/* Body - Integrated Preview/Edit */}
-				<div className="p-4">
-					<div className="flex gap-3">
-						{/* User avatar */}
-						{userProfile.value?.avatar ? (
-							<img 
-								src={userProfile.value.avatar} 
-								alt={userProfile.value.handle}
-								className="w-10 h-10 rounded-full object-cover"
-							/>
-						) : (
-							<div className="w-10 h-10 rounded-full bg-blue-500 flex-shrink-0 flex items-center justify-center">
-								<span className="text-white text-sm font-semibold">
-									{userProfile.value?.handle?.charAt(0).toUpperCase() || 'U'}
-								</span>
-							</div>
-						)}
-						<div className="flex-1 min-w-0">
-							{/* User info */}
-							<div className="flex items-center gap-1 text-sm mb-1">
-								<span className="font-semibold text-gray-900 dark:text-gray-100 truncate">
-									{userProfile.value?.handle || 'your-handle'}
-								</span>
-								<span className="text-gray-500 dark:text-gray-400">·</span>
-								<span className="text-gray-500 dark:text-gray-400">now</span>
-							</div>
-							{/* Editable textarea styled like a post */}
-							<textarea
-								id="quote-reply-textarea"
-								className="w-full bg-transparent outline-none resize-none text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 whitespace-pre-wrap break-words"
-								rows={4}
-								style={{ fieldSizing: "content", minHeight: "60px", maxHeight: "300px" }}
-								placeholder={quotedSelection.value ? "Add your comment..." : "Share your thoughts about this page..."}
-								value={userText.value}
-								onInput={(e) => {
-									userText.value = (e.target as HTMLTextAreaElement).value;
-									postError.value = null;
-									failedPostText.value = "";
-								}}
-								maxLength={MAX_CHARS * 2}
-								disabled={isPosting.value}
-							/>
-							{/* External embed preview */}
-							{previewMetadata.value && currentUrl.value && (
-								<div className="mt-1 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-									<div className="px-3 pt-2 pb-1 bg-gray-50 dark:bg-gray-900">
-										<div className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-											{previewMetadata.value.title}
-										</div>
-										<div className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
-											{previewMetadata.value.description}
-										</div>
-										{/* hr */}
-										<hr className="my-1 border-gray-200 dark:border-gray-700" />
-										<div className="text-xs text-gray-600 dark:text-gray-300 truncate">
-											{new URL(currentUrl.value).hostname}
-										</div>
-									</div>
-								</div>
-							)}
+				<div className="min-h-0 overflow-y-auto px-4 py-3">
+					{initialQuote && (
+						<div className="mb-1">
+							<blockquote className="ink-passage max-h-40 overflow-y-auto text-sm">{initialQuote}</blockquote>
+							<button type="button" className="ink-action" disabled={isPosting.value} onClick={() => {
+								saveDraft(sourceUrl, initialQuote, "");
+								saveDraft(sourceUrl, null, userText.value);
+								quoteRemoved.value = true;
+								dialogRef.current?.querySelector("textarea")?.focus();
+							}}>Remove quote</button>
 						</div>
+					)}
+					<textarea
+						id="quote-reply-textarea"
+						aria-label={initialQuote ? "Your comment" : "Your thoughts about this page"}
+						autoFocus
+						className="block w-full resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-[var(--ink-muted)]"
+						rows={4}
+						style={{ fieldSizing: "content", minHeight: "96px" }}
+						placeholder="Add a comment…"
+						value={userText.value}
+						onInput={event => {
+							userText.value = event.currentTarget.value;
+							postError.value = null;
+							saveDraft(sourceUrl, initialQuote, userText.value);
+						}}
+						maxLength={MAX_BYTES}
+						disabled={isPosting.value}
+					/>
+					{previewMetadata.value && originalUrl && (
+						<div className="mt-3 rounded-md border border-[var(--ink-rule)] px-3 py-2">
+							<p className="line-clamp-2 text-xs font-medium">{previewMetadata.value.title}</p>
+							<p className="mt-0.5 line-clamp-2 text-xs text-[var(--ink-muted)]">{previewMetadata.value.description}</p>
+							<p className="mt-1 truncate font-mono text-[11px] text-[var(--ink-muted)]">{new URL(originalUrl).hostname}</p>
+						</div>
+					)}
+					<div className="mt-3 space-y-1 text-[11px] text-[var(--ink-muted)]">
+						{initialQuote && quotePreview.length > MAX_QUOTE_DISPLAY && <p>The post shows the first {MAX_QUOTE_DISPLAY} characters of the quote.</p>}
+						{originalUrl && <p>Posts publicly with a link to <a className="underline underline-offset-4 hover:text-[var(--ink-text)]" href={signedOut ? originalUrl : discussionShareUrl(originalUrl, postRkey)} target="_blank" rel="noopener noreferrer">this page</a>.</p>}
 					</div>
 				</div>
-				
-				
-				{postError.value && (
-					<div className="px-4 pb-2 text-xs">
-						{postError.value === "You must be logged in to post." ? (
-							<div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
-								<span>Not logged in</span>
-								<span>→</span>
-								<a
-									href={`https://bsky.app/intent/compose?text=${encodeURIComponent(failedPostText.value)}`}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
-								>
-									Post on Bluesky
-								</a>
-							</div>
-						) : (
-							<div className="text-red-500">
-								{postError.value}
-							</div>
-						)}
-					</div>
-				)}
-				{/* Footer with metadata */}
-				<div className="border-t bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-600 px-3 py-2">
-					<div className="flex justify-between items-start">
-						<div className="space-y-1 flex-1">
-							{/* Quote truncation info */}
-							{quotedSelection.value && quotedSelection.value.length > MAX_QUOTE_DISPLAY && (
-								<div className="space-y-2">
-									<div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
-										<span>Quote truncated ({quotedSelection.value.length}→{MAX_QUOTE_DISPLAY} chars)</span>
-										<button
-											onClick={() => isQuoteExpanded.value = !isQuoteExpanded.value}
-											className="inline-flex items-center text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-											aria-label={isQuoteExpanded.value ? "Hide full quote" : "Show full quote"}
-										>
-											<svg 
-												className={`w-3 h-3 transition-transform ${isQuoteExpanded.value ? 'rotate-90' : ''}`}
-												fill="none" 
-												stroke="currentColor" 
-												viewBox="0 0 24 24"
-											>
-												<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-											</svg>
-										</button>
-									</div>
-									{isQuoteExpanded.value && (
-										<div className="bg-gray-100 dark:bg-gray-800 rounded p-2 border border-gray-200 dark:border-gray-700 max-w-md">
-											<div className="flex items-start justify-between gap-2 mb-2">
-												<span className="text-xs font-medium text-gray-700 dark:text-gray-300">Full quote:</span>
-												<button
-													onClick={() => navigator.clipboard.writeText(quotedSelection.value || '')}
-													className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1 flex-shrink-0"
-													aria-label="Copy full quote"
-												>
-													<svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-														<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-													</svg>
-													Copy
-												</button>
-											</div>
-											<div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
-												{quotedSelection.value}
-											</div>
-										</div>
-									)}
-								</div>
-							)}
-							{/* Henry.ink link info */}
-							{userText.value.includes('[h↗]') && (
-								<div className="text-xs text-gray-500 dark:text-gray-500">
-									<span className="font-mono bg-gray-100 dark:bg-gray-700 px-1 rounded text-xs">[h↗]</span>
-									<span className="ml-1 text-gray-400 dark:text-gray-500">
-										→ <a className="text-gray-500 hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-400 font-normal" href={`https://henry.ink/${currentUrl.value || 'your-url'}?post=${postRkey.value}`} target="_blank" rel="noopener noreferrer">henry.ink/{new URL(currentUrl.value || 'https://example.com').hostname}...</a>
-									</span>
-								</div>
-							)}
-						</div>
-						{/* Character count */}
-						<div className="ml-3">
-							<span
-								className={`text-sm ${remainingChars.value < 0 ? "text-red-500 font-semibold" : "text-gray-500 dark:text-gray-400"}`}
-							>
-								{remainingChars.value}
-							</span>
-						</div>
-					</div>
+
+				<div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--ink-rule)] px-4 py-2">
+					{postError.value && <p role="alert" className="min-w-0 text-xs text-[var(--ink-danger)]">{postError.value}</p>}
+					<span className={`ml-auto shrink-0 text-xs tabular-nums ${overLimit ? "text-[var(--ink-danger)]" : "text-[var(--ink-muted)]"}`}>
+						{remainingBytes < 0 ? `${-remainingBytes} bytes over limit` : remainingChars}
+					</span>
+					{signedOut && !isPostDisabled ? (
+						<a className="ink-button" target="_blank" rel="noopener noreferrer"
+							href={`https://bsky.app/intent/compose?text=${encodeURIComponent(fullText)}`}>Post on Bluesky</a>
+					) : (
+						<button type="button" className="ink-button" onClick={handlePostClick} disabled={isPostDisabled}>
+							{isPosting.value ? "Posting…" : signedOut ? "Post on Bluesky" : "Post"}
+						</button>
+					)}
 				</div>
 			</div>
-		</div>
+		</dialog>
 	);
 }

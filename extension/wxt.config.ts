@@ -1,17 +1,15 @@
 import { defineConfig } from "wxt";
 import tailwindcss from "@tailwindcss/vite";
 import preact from "@preact/preset-vite";
-import svgr from "vite-plugin-svgr";
 import { version } from "./package.json";
 import { injectOauthEnvForExtension } from "../scripts/inject-oauth-plugin";
 import { resolve } from "node:path";
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
-	alias: {
-		"@": resolve(__dirname, "..")
-	},
-	entrypointsDir: "./entrypoints",
+	// WXT derives its @ alias from srcDir; shared source lives at the repo root.
+	srcDir: resolve(__dirname, ".."),
+	entrypointsDir: resolve(__dirname, "entrypoints"),
 	manifest: (env) => ({
 		name: "Bluesky Sidebar",
 		description: "See what people are saying about the site you're on",
@@ -31,7 +29,7 @@ export default defineConfig({
 		],
 		action: {}, // Required for sidepanel to open on action click
 		commands: {
-			_execute_sidebar_action: {
+			[env.browser === "firefox" ? "_execute_sidebar_action" : "_execute_action"]: {
 				suggested_key: {
 					default: "Ctrl+Shift+Space",
 					mac: "Command+Shift+Space",
@@ -49,7 +47,6 @@ export default defineConfig({
 		plugins: [
 			preact(),
 			tailwindcss(),
-			svgr(),
 			injectOauthEnvForExtension(env.browser),
 		]
 	}),

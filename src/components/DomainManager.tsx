@@ -1,101 +1,53 @@
 import { createPortal } from "preact/compat";
-import { Icon } from "@/src/components/Icon";
-import { domainSettings, setDomainStatus } from "@/src/lib/settings";
-import type { DomainStatus } from "@/src/lib/settings";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
+import { SiteChoice } from "@/src/components/SiteChoice";
+import { domainSettings } from "@/src/lib/settings";
 
-interface Props {
-	onClose: () => void;
-}
+export function DomainManager({ onClose }: { onClose: () => void }) {
+	const domains = Object.keys(domainSettings.value || {});
+	const dialogRef = useRef<HTMLDialogElement>(null);
+	useLayoutEffect(() => {
+		const dialog = dialogRef.current;
+		dialog?.showModal();
+		return () => dialog?.close();
+	}, []);
 
-const handleSetDomainStatus = async (
-	domain: string,
-	status: DomainStatus | null,
-) => {
-	await setDomainStatus(domain, status);
-};
-
-export function DomainManager({ onClose }: Props) {
-	const currentSettingsArray = Object.entries(domainSettings.value || {});
-
-	const modal = (
-		<div
-			className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50"
-			onMouseDown={(e) => {
-				e.stopPropagation();
-				if (e.target === e.currentTarget) {
-					onClose();
-				}
+	return createPortal(
+		<dialog
+			ref={dialogRef}
+			aria-labelledby="domain-manager-title"
+			class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 bg-transparent p-4 backdrop:bg-black/30 open:flex"
+			onCancel={event => {
+				event.preventDefault();
+				onClose();
+			}}
+			onMouseDown={event => {
+				event.stopPropagation();
+				if (event.target === event.currentTarget) onClose();
 			}}
 		>
-			<div className="bg-white dark:bg-gray-800 rounded-lg w-full max-w-md mx-4 flex flex-col max-h-[min(32rem,90vh)]">
-				{/* Fixed Header */}
-				<div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-					<h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-						Manage Site Settings
-					</h2>
-					<button
-						onClick={onClose}
-						className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300"
-						aria-label="Close"
-					>
-						<Icon name="xMark" className="h-5 w-5" />
+			<div class="flex max-h-[min(32rem,90vh)] w-full max-w-md flex-col rounded-lg border border-[var(--ink-rule)] bg-[var(--ink-paper)] text-[var(--ink-text)] shadow-xl">
+				<div class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] pl-4 pr-1">
+					<h2 id="domain-manager-title" class="text-xs font-medium">Sites</h2>
+					<button type="button" onClick={onClose} class="reader-icon-button text-[var(--ink-muted)] hover:text-[var(--ink-text)]" aria-label="Close">
+						<ReaderIcon name="close" />
 					</button>
 				</div>
-
-				{/* Scrollable Content */}
-				<div className="overflow-y-auto flex-1 overscroll-contain">
-					{currentSettingsArray.length > 0 ? (
-						<div className="divide-y divide-gray-200 dark:divide-gray-700">
-							{currentSettingsArray.map(([domain, status]) => (
-								<div
-									key={domain}
-									className="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-700/50 group gap-2"
-								>
-									<span className="text-sm text-gray-900 dark:text-gray-100 truncate flex-1">
-										{domain}
-										<span
-											className={`ml-2 text-xs px-1.5 py-0.5 rounded-full ${status === "a" ? "bg-green-100 text-green-700 dark:bg-green-700 dark:text-green-100" : "bg-red-100 text-red-700 dark:bg-red-700 dark:text-red-100"}`}
-										>
-											{status === "a" ? "Allowed" : "Blocked"}
-										</span>
-									</span>
-									<div className="flex items-center gap-1 flex-shrink-0">
-										<button
-											title={`Allow ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, "a")}
-											disabled={status === "a"}
-											className="p-1 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-500"
-										>
-											<Icon name="arrowPath" className="w-3 h-3" />
-										</button>
-										<button
-											title={`Block ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, "b")}
-											disabled={status === "b"}
-											className="p-1 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
-										>
-											<Icon name="xMark" className="w-3 h-3" />
-										</button>
-										<button
-											title={`Clear setting for ${domain}`}
-											onClick={() => handleSetDomainStatus(domain, null)}
-											className="p-1 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-400"
-										>
-											<Icon name="funnel" className="w-3 h-3" />
-										</button>
-									</div>
-								</div>
+				<div class="overflow-y-auto overscroll-contain">
+					{domains.length ? (
+						<ul class="divide-y divide-[var(--ink-rule)]">
+							{domains.map(domain => (
+								<li key={domain} class="flex items-center gap-3 py-1 pl-4 pr-2">
+									<span class="min-w-0 flex-1 truncate font-mono text-xs" title={domain}>{domain}</span>
+									<SiteChoice domain={domain} />
+								</li>
 							))}
-						</div>
-					) : (
-						<p className="text-center text-gray-500 dark:text-gray-400 p-4">
-							No sites have specific settings yet. Default behavior applies.
-						</p>
-					)}
+						</ul>
+					) : <p class="p-5 text-sm text-[var(--ink-muted)]">No sites allowed or blocked yet.</p>}
 				</div>
 			</div>
-		</div>
+		</dialog>,
+		document.body,
 	);
-
-	return createPortal(modal, document.body);
 }

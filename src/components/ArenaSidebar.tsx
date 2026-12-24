@@ -1,26 +1,48 @@
-import { ArenaChannelList } from "@/src/components/ArenaChannelList";
-import { ArenaChannelView } from "@/src/components/ArenaChannelView";
-import { BlockViewerOverlay } from "@/src/components/BlockViewerOverlay";
-import { arenaUrlState } from "@/src/lib/arena-navigation";
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { arenaQueryKey, lookupArenaUrl } from '@/src/lib/arena-api';
+import { currentUrl, isSearchableUrl } from '@/src/lib/messaging';
+import type { ArenaUrlBlock } from '@/src/lib/arena-types';
+import { LoadingItemList } from '@/src/components/LoadingItem';
+import { ArenaResults, arenaBlockUrl } from '@/src/components/ArenaResults';
 
-/**
- * Simple router for Arena components based on URL state
- * Each component is self-contained and fetches its own data
- */
+const linkClass = 'block py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline';
+const buttonClass = 'min-h-10 rounded-md px-3 text-xs text-[var(--ink-text)] hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]';
+
 export function ArenaSidebar() {
-  const urlState = arenaUrlState.value;
+  const url = currentUrl.value;
+  const query = useInfiniteQuery({
+    queryKey: arenaQueryKey(url), initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => lookupArenaUrl(url, pageParam, signal),
+    getNextPageParam: page => page.nextPage ?? undefined,
+    enabled: isSearchableUrl.value, staleTime: 60 * 60 * 1000, gcTime: 60 * 60 * 1000,
+    retry: false, persister: undefined,
+  });
+  const blocks = new Map<number, ArenaUrlBlock>();
+  for (const page of query.data?.pages ?? []) for (const block of page.blocks) blocks.set(block.id, block);
+  const incomplete = [...blocks.values()].filter(block => block.channels.state === 'error' || block.channels.hasMore);
 
-  return (
-    <div className="flex-1 flex flex-col h-full relative">
-      {/* Route based on URL state */}
-      {urlState.channelSlug ? (
-        <ArenaChannelView channelSlug={urlState.channelSlug} />
-      ) : (
-        <ArenaChannelList />
-      )}
+  if (!isSearchableUrl.value) return <p class="p-4 text-sm text-[var(--ink-muted)]">Open a web page to find its Are.na saves.</p>;
+  if (query.isLoading) return <LoadingItemList label="Loading saves…" />;
+  if (query.isError && !query.data) return <div class="p-4" role="alert">
+    <p class="text-sm text-[var(--ink-muted)]">Couldn’t load Are.na saves.</p>
+    <button type="button" class={buttonClass} onClick={() => query.refetch()}>Try again</button>
+  </div>;
 
-      {/* Block viewer overlay - rendered globally based on URL state */}
-      <BlockViewerOverlay />
-    </div>
-  );
+  return <div class="h-full min-h-0 overflow-y-auto overscroll-contain" aria-busy={query.isFetching}>
+    {!blocks.size && <p class="p-4 text-sm text-[var(--ink-muted)]">No matching saves found.</p>}
+    {!!blocks.size && <ArenaResults blocks={[...blocks.values()]} hasMore={!!query.hasNextPage} />}
+    {!!incomplete.length && <div class="px-4 py-2">
+      {incomplete.some(block => block.channels.state === 'error') && <>
+        <p class="text-xs text-[var(--ink-muted)]" role="status">Some channels couldn’t be loaded.</p>
+        <button type="button" class={buttonClass} onClick={() => query.refetch()}>Try again</button>
+      </>}
+      {incomplete.filter(block => block.channels.state === 'ready').map(block => <a key={block.id} href={arenaBlockUrl(block.id)} target="_blank" rel="noopener noreferrer" class={linkClass}>More channels for #{block.id} on Are.na</a>)}
+    </div>}
+    {query.hasNextPage && <div class="p-2">
+      {query.isFetchNextPageError && <p class="px-3 text-xs text-[var(--ink-muted)]" role="alert">More results couldn’t be loaded.</p>}
+      <button type="button" class={buttonClass} disabled={query.isFetching} onClick={() => query.fetchNextPage()}>
+        {query.isFetchingNextPage ? 'Loading…' : query.isFetchNextPageError ? 'Try again' : 'Load more results'}
+      </button>
+    </div>}
+  </div>;
 }

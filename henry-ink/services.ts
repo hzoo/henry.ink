@@ -1,218 +1,128 @@
 import { useSignalEffect } from "@preact/signals";
 import { useLocation } from "preact-iso";
-import { contentStateSignal, contentModeSignal, type ContentMode } from "@/henry-ink/signals";
+import { contentStateSignal, contentModeSignal, contentRevision, videoIdSignal, type ArticleMode } from "@/henry-ink/signals";
+import { archiveCache } from "@/henry-ink/reader/archive-cache";
+import { ArchiveLoadError } from "@/henry-ink/reader/archive-request";
 import { currentUrl } from "@/src/lib/messaging";
 import { useEffect } from "preact/hooks";
-import type { ArchiveResponse } from "@/api/archive/routes";
-import { resolveEmbedProvider, normalizeWithProvider } from "@/henry-ink/embed/providers";
-import "@/henry-ink/embed/youtube";
+import { parseReaderTarget, withReaderParams } from '@/src/lib/reader-url';
 
-// URL detection and normalization utilities
-function isUrl(input: string): boolean {
-	// Already has protocol
-	if (input.startsWith('http://') || input.startsWith('https://')) {
-		return true;
+// Synchronously seed currentUrl on initial page load so Render 1 skips the landing page flash.
+if (typeof window !== 'undefined' && window.location.pathname.length > 1) {
+	const initial = parseReaderTarget(window.location.pathname + window.location.search);
+	if (initial && !currentUrl.value) {
+		currentUrl.value = initial.targetUrl;
 	}
-
-	// Contains a dot and looks domain-like
-	// Basic check: has dot, no spaces, reasonable domain pattern
-	return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(\/.*)?$/.test(input.trim());
 }
 
-function normalizeUrl(input: string): string | null {
-	if (isUrl(input)) {
-		return input.startsWith('http') ? input : `https://${input}`;
-	}
-	// Not a URL - could be search query for future /h/ functionality
-	return null;
-}
+// The page being read keeps its capture until the reader leaves it, so both modes stay available.
+let heldUrl = "";
 
-async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode) {
-	const normalizedUrl = normalizeUrl(inputUrl);
+async function fetchSimplifiedContent(inputUrl: string, mode: ArticleMode, signal: AbortSignal) {
+	const parsed = parseReaderTarget(inputUrl);
 
-	if (!normalizedUrl) {
+	if (!parsed) {
 		contentStateSignal.value = {
 			type: "error",
 			message: "Invalid URL provided for fetching. Please enter a valid domain (e.g., example.com).",
 			mode,
+			retryable: false,
 		};
 		return;
 	}
 
-	const targetUrl = normalizedUrl;
+	const targetUrl = parsed.targetUrl;
 
-	// Handle third-party embeds (YouTube, Vimeo, etc.) separately
-	const embedProvider = resolveEmbedProvider(targetUrl);
-	if (embedProvider) {
-		const embedMode: ContentMode = 'embed';
+	if (heldUrl !== targetUrl) heldUrl = "";
 
-		// Force embed mode for embed URLs
-		if (contentModeSignal.value !== embedMode) {
-			contentModeSignal.value = embedMode;
-		}
-
-		contentStateSignal.value = { type: 'loading', mode: embedMode };
-
-		try {
-			const normalizedForProvider = normalizeWithProvider(embedProvider, targetUrl);
-			const transcriptUrl =
-				import.meta.env.VITE_YOUTUBE_TRANSCRIPT_URL ||
-				import.meta.env.VITE_YOUTUBE_WORKER_URL ||
-				'http://localhost:3000/api/youtube/transcript';
-			const embed = await embedProvider.fetchContent(normalizedForProvider, {
-				fetch: ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init)) as typeof fetch,
-				env: {
-					transcriptUrl,
-				},
-			});
-
-			contentStateSignal.value = {
-				type: 'success',
-				content: embed.textContent,
-				title: embed.title,
-				mode: embedMode,
-				embed,
-			};
-		} catch (e: unknown) {
-			console.error("Embed fetch error:", e);
-			contentStateSignal.value = {
-				type: 'error',
-				message: e instanceof Error ? e.message : 'An unexpected error occurred while fetching embedded content.',
-				mode: embedMode,
-			};
-		}
+	if (videoIdSignal.peek()) {
+		contentStateSignal.value = { type: 'success', url: targetUrl, content: '', mode: 'embed' };
 		return;
 	}
 
-	// Regular content fetching for non-embed URLs
-	// Reset mode to archive if currently in embed mode (user switched from YouTube to regular page)
-	if (mode === 'embed') {
-		contentModeSignal.value = 'archive';
-		return; // Will re-trigger with correct mode
+	const existing = contentStateSignal.peek();
+	const samePageSwitch = existing.type === 'success' && existing.url === targetUrl;
+	if (samePageSwitch && existing.mode === mode) return;
+	if (!samePageSwitch) {
+		contentStateSignal.value = { type: "loading", mode };
 	}
 
-	contentStateSignal.value = { type: "loading", mode };
-
 	try {
-		if (mode === 'md') {
-			// Original ji.na flow for markdown content
-			const jinaUrl = import.meta.env.VITE_JINA_URL || 'http://localhost:8787';
-			const response = await fetch(`${jinaUrl}/${targetUrl}`);
-
-			if (!response.ok) {
-				const errorText = await response.text();
-				throw new Error(
-					`Worker error: ${response.status} ${response.statusText}. ${errorText}`,
-				);
-			}
-			const content = await response.text();
-			
-			// Extract title from the content (look for first h1 or title tag)
-			let title = '';
-			try {
-				const titleMatch = content.match(/<title[^>]*>([^<]+)<\/title>/i) || 
-								   content.match(/^#\s+(.+)$/m) ||
-								   content.match(/<h1[^>]*>([^<]+)<\/h1>/i);
-				if (titleMatch) {
-					title = titleMatch[1].trim();
-				}
-			} catch (e) {
-				// Ignore title extraction errors
-			}
-			
-			contentStateSignal.value = { type: "success", content, title, mode };
-		} else if (mode === 'archive') {
-			// New archive service flow for full HTML content
-			const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-			const response = await fetch(`${apiUrl}/api/archive?${new URLSearchParams({ url: targetUrl })}`, {
-				method: 'GET',
-			});
-
-			if (!response.ok) {
-				const errorText = await response.text();
-				throw new Error(
-					`Archive error: ${response.status} ${response.statusText}. ${errorText}`,
-				);
-			}
-
-			const archive = await response.json() as ArchiveResponse;
-			
-			// Extract text content from HTML for Arena matching
-			let textContent = '';
-			try {
-				const parser = new DOMParser();
-				const doc = parser.parseFromString(archive.html, 'text/html');
-				textContent = doc.body?.textContent || '';
-			} catch (e) {
-				console.warn('Failed to extract text from archive HTML:', e);
-				textContent = archive.html; // Fallback to raw HTML
-			}
-			
-			contentStateSignal.value = { 
-				type: "success", 
-				content: textContent, // Text content for Arena enhancement
-				title: archive.title,
-				mode,
-				html: archive.html, // Store full HTML for direct rendering
-				css: archive.css, // Store CSS for injection
-				htmlAttrs: archive.htmlAttrs,
-				bodyAttrs: archive.bodyAttrs
-			};
-		}
+		const archive = await archiveCache.read(targetUrl, mode, signal, () => {
+			if (!signal.aborted) contentStateSignal.value = { type: 'loading', mode, message: 'Article service is busy. Waiting to retry...' };
+		}, heldUrl === targetUrl);
+		if (signal.aborted) return;
+		heldUrl = targetUrl;
+		contentStateSignal.value = {
+			type: "success",
+			url: targetUrl,
+			content: archive.textContent,
+			resolvedUrl: archive.resolvedUrl,
+			title: archive.title,
+			mode,
+			html: archive.html,
+			css: archive.css,
+			strippedScripts: archive.strippedScripts,
+			htmlAttrs: archive.htmlAttrs,
+			bodyAttrs: archive.bodyAttrs,
+		};
 	} catch (e: unknown) {
+		if (signal.aborted) return;
 		console.error("Fetch error:", e);
 		contentStateSignal.value = {
 			type: "error",
-			message: e instanceof Error ? e.message : "An unexpected error occurred while fetching content.",
+			message: e instanceof ArchiveLoadError ? e.message : "This page couldn’t be loaded.",
 			mode,
+			retryable: !(e instanceof ArchiveLoadError) || e.retryable,
+			held: heldUrl === targetUrl,
 		};
 	}
 }
 
-// Custom hook to sync URL path from address bar with currentUrl
 export function useUrlPathSyncer() {
 	const location = useLocation();
 
 	useEffect(() => {
-		const currentPath = location.url; // Use full URL with query parameters
+		const currentPath = location.url;
 		if (currentPath.length > 1 && currentPath.startsWith("/")) {
-			const potentialUrl = currentPath.substring(1); // Remove leading '/'
-			const normalizedUrl = normalizeUrl(potentialUrl);
-			
-			if (normalizedUrl) {
-				// It's a valid URL, normalize and set it
-				if (currentUrl.value !== normalizedUrl) {
-					currentUrl.value = normalizedUrl;
+			const parsed = parseReaderTarget(currentPath);
+			if (parsed) {
+				if (currentUrl.value !== parsed.targetUrl) {
+					currentUrl.value = parsed.targetUrl;
 				}
-			} else {
-				// Not a URL - could be search query, clear currentUrl for now
-				// In the future, this could handle /h/ search paths
-				if (currentUrl.value) {
-					currentUrl.value = "";
+				const safeReaderUrl = new URL(
+					currentPath.startsWith('//') ? '/' : currentPath,
+					window.location.origin,
+				);
+				const post = safeReaderUrl.searchParams.get('post');
+				const canonical = withReaderParams(parsed.canonicalPath, { post });
+				const hash = parsed.hash || window.location.hash;
+				const currentWithoutHash = currentPath.split('#')[0];
+				if (currentWithoutHash !== canonical) {
+					location.route(canonical + hash, true);
 				}
-			}
-		} else if (currentPath === "/") {
-			// Clear everything when at root
-			if (currentUrl.value) {
+			} else if (currentUrl.value) {
 				currentUrl.value = "";
 			}
+		} else if (currentPath === "/" && currentUrl.value) {
+			currentUrl.value = "";
 		}
 	}, [location.url]);
 }
 
-// Effect to fetch content when currentUrl or mode changes
 export function useContentFetcher() {
 	useSignalEffect(() => {
 		const url = currentUrl.value;
 		const mode = contentModeSignal.value;
-		
-		if (url && isUrl(url)) {
-			fetchSimplifiedContent(url, mode);
-		} else {
-			// If targetUrl is cleared or invalid, reset to idle
-			if (!url) {
-				contentStateSignal.value = { type: "idle" };
-			}
+		contentRevision.value;
+		const controller = new AbortController();
+
+		if (url && parseReaderTarget(url)) {
+			void fetchSimplifiedContent(url, mode, controller.signal);
+		} else if (!url) {
+			heldUrl = "";
+			contentStateSignal.value = { type: "idle" };
 		}
+		return () => controller.abort();
 	});
 }

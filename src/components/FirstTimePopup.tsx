@@ -2,7 +2,8 @@ import { lastSeenVersion } from "@/src/lib/extension-signals";
 import { version } from "../../package.json";
 import { changelogData } from "@/src/lib/changelog";
 import type { ChangelogEntry } from "@/src/lib/changelog";
-import { useComputed, useSignal } from "@preact/signals-react/runtime";
+import { useComputed, useSignal } from "@preact/signals";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 
 const currentVersion = version;
@@ -30,8 +31,7 @@ function getRelevantChanges(
 	allChanges: readonly ChangelogEntry[],
 ): ChangelogEntry[] {
 	if (lastVersion === "0.0.0") {
-		// Show only the latest entry for brand new users
-		return allChanges.length > 0 ? [allChanges[0]] : [];
+		return [];
 	}
 
 	const changesToShow: ChangelogEntry[] = [];
@@ -70,22 +70,23 @@ function shouldShowWelcome(lastVersion: string): boolean {
 function renderWelcomeStep(): JSX.Element {
 	return (
 		<>
+			<h2 className="font-serif text-lg">hi there!</h2>
 			<p>
-				hi there! I built this extension to see what people are saying about any
+				I built this extension to see what people are saying about any
 				website.
 			</p>
 			<p>
 				upon using it, I realized that{" "}
-				<em className="font-bold">browsing becomes searching</em>: relevant
-				discussions appear automatically as you navigate.
+				<em>browsing becomes searching</em>: relevant
+				discussions appear as you navigate the sites you allow.
 			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				akin to an early internet idea of{" "}
 				<a
 					href="https://en.wikipedia.org/wiki/Web_annotation"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					web annotations
 				</a>
@@ -97,16 +98,11 @@ function renderWelcomeStep(): JSX.Element {
 
 function renderWhatsNewStep(
 	changes: ChangelogEntry[],
-	showWelcome: boolean,
 	lastVersion: string,
-	currentVersion: string,
 ): JSX.Element {
 	return (
 		<div>
-			<h3 className="font-semibold mb-1">
-				What's New (
-				{showWelcome ? `Up to v${currentVersion}` : `Since v${lastVersion}`})
-			</h3>
+			<h2 className="mb-2 font-serif text-lg">New since {lastVersion}</h2>
 			<ul className="space-y-2 list-disc list-inside pl-0 text-xs">
 				{changes.map((entry) => (
 					<li key={entry.version} className="mt-1">
@@ -127,50 +123,23 @@ function renderWhatsNewStep(
 function renderHowItWorksStep(currentVersion: string): JSX.Element {
 	return (
 		<>
-			<h3 className="font-semibold">How it works + privacy</h3>
+			<h2 className="font-serif text-lg">What a search sends</h2>
 			<p>
-				When you navigate using a browser, the current URL (and your IP address)
-				are sent to{" "}
-				<a
-					href="https://docs.bsky.app/docs/api/app-bsky-feed-search-posts"
-					target="_blank"
-					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
-				>
-					Bluesky's servers
-				</a>
-				. This is the same as{" "}
-				<a
-					href="https://bsky.app/search?q=https%3A%2F%2Fgithub.com%2Fhzoo%2Fextension-annotation-sidebar "
-					target="_blank"
-					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
-				>
-					searching
-				</a>{" "}
-				on their website directly, but automatic.
-			</p>
-			<p className="text-xs text-blue-700">
-				(Note: Private URLs like Gmail pages typically won't have public
-				discussions, so no results will appear for those.)
+				Automatic search is off for each site until you allow it. A search
+				sends the page URL, and your IP address with it.
 			</p>
 			<p>
-				You can manage this behavior in the settings (auto-fetching), or use a
-				VPN for added privacy.
+				Signed out, it goes to henry.ink's search service
+				(bsky-search.henry.ink), which asks Bluesky. Signed in, it goes to
+				Bluesky.
 			</p>
-			<p>
-				(there's also a small cache so navigating between previously visited
-				pages will show instantly). In the future, I may need to add a dedicated
-				server if bsky modifies their search API, or if I need to do my own
-				caching
-			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				Have questions or feedback? Find the code on{" "}
 				<a
-					href="https://github.com/hzoo/extension-annotation-sidebar"
+					href="https://github.com/hzoo/henry.ink"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					GitHub (v{currentVersion})
 				</a>
@@ -190,20 +159,20 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/emilyliu.me/post/3lbssu4hrck2i"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					Community Notes for the entire internet
 				</a>
 				"! Being able to tap into the existing conversations of the entire
 				Bluesky user base and more is powerful.
 			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				Hoping for this project to work towards a similar{" "}
 				<a
 					href="https://atproto.com/articles/atproto-ethos"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					ethos
 				</a>
@@ -216,7 +185,7 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/henryzoo.com"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-500 hover:underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					Henry
 				</a>
@@ -241,7 +210,11 @@ export function FirstTimePopup() {
 	if (lastSeenVersion.value === currentVersion) {
 		return null;
 	}
+	return <FirstTimeDialog />;
+}
 
+function FirstTimeDialog() {
+	const dialogRef = useRef<HTMLDialogElement>(null);
 	const currentStep = useSignal(0);
 	const relevantChanges = useComputed(() =>
 		getRelevantChanges(lastSeenVersion.value, currentVersion, changelogData),
@@ -261,9 +234,7 @@ export function FirstTimePopup() {
 				id: "whats-new",
 				content: renderWhatsNewStep(
 					relevantChanges.value,
-					showWelcome,
-					lastSeenVersion.value, // Use the reactive value directly
-					currentVersion,
+					lastSeenVersion.value,
 				),
 			});
 		}
@@ -282,6 +253,13 @@ export function FirstTimePopup() {
 		return generatedSteps;
 	});
 	const totalSteps = useComputed(() => steps.value.length);
+	const hasSteps = totalSteps.value > 0;
+	useLayoutEffect(() => {
+		const dialog = dialogRef.current;
+		if (!dialog) return;
+		dialog.showModal();
+		return () => dialog.close();
+	}, [hasSteps]);
 	const isLastStep = useComputed(
 		() => currentStep.value === totalSteps.value - 1,
 	);
@@ -294,7 +272,7 @@ export function FirstTimePopup() {
 		}
 	};
 
-	if (totalSteps.value === 0) {
+	if (!hasSteps) {
 		// This might happen if the user somehow has a future version stored
 		// or if changelogData is empty and lastSeenVersion is not '0.0.0'
 		console.warn("FirstTimePopup: No steps to display.", {
@@ -313,47 +291,61 @@ export function FirstTimePopup() {
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-			<div className="relative bg-blue-100 border border-blue-300 p-4 rounded-lg max-h-[85vh] max-w-lg w-full flex flex-col">
-				<div className="text-sm text-blue-900 space-y-3 overflow-y-auto flex-grow mb-4">
+		<dialog
+			ref={dialogRef}
+			aria-label="Welcome to Bluesky Sidebar"
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center p-4 backdrop:bg-black/30"
+			onCancel={(event) => {
+				event.preventDefault();
+				handleDismiss();
+			}}
+		>
+			<div className="relative bg-[var(--ink-paper)] border border-[var(--ink-rule)] p-5 rounded-lg shadow-xl max-h-[85vh] max-w-md w-full flex flex-col">
+				<div className="text-sm leading-relaxed text-[var(--ink-text)] space-y-3 overflow-y-auto flex-grow mb-4">
 					{/* Render the current step safely */}
 					{/* Check if steps[currentStep.value] exists before accessing .content */}
 					{steps.value[currentStep.value]?.content}
 				</div>
 				{totalSteps.value > 1 && (
-					<div className="flex justify-center space-x-2 mb-3">
+					<div className="flex justify-center mb-1">
 						{steps.value.map((step, index) => (
 							<button
 								// Use the unique step ID as the key
 								key={step.id}
 								onClick={() => (currentStep.value = index)}
-								className={`h-2 w-2 rounded-full ${
-									currentStep.value === index
-										? "bg-blue-600"
-										: "bg-blue-300 hover:bg-blue-400"
-								}`}
+								className="group flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 								aria-label={`Go to step ${index + 1}`}
-							/>
+								aria-current={currentStep.value === index ? "step" : undefined}
+							>
+								<span
+									className={`h-1.5 w-1.5 rounded-full ${
+										currentStep.value === index
+											? "bg-[var(--ink-text)]"
+											: "bg-[var(--ink-rule)] group-hover:bg-[var(--ink-muted)]"
+									}`}
+								/>
+							</button>
 						))}
 					</div>
 				)}
 				<div className="flex justify-between gap-1">
 					<button
 						onClick={handleDismiss}
-						className="px-3 py-1.5 text-sm font-semibold text-white bg-yellow-600 rounded-md hover:bg-yellow-500 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-yellow-600"
+						className={`ink-action ${isLastStep.value ? "invisible" : ""}`}
 					>
 						Skip
 					</button>
 					<button
 						onClick={handleNext}
-						className="w-full px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-500 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						autoFocus
+						className="ink-button"
 					>
 						{isLastStep.value
-							? "Got it!"
-							: `Next (${currentStep.value + 1}/${totalSteps.value})`}
+							? "Done"
+							: "Next"}
 					</button>
 				</div>
 			</div>
-		</div>
+		</dialog>
 	);
 }

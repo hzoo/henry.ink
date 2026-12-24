@@ -1,13 +1,19 @@
 import { computed, signal } from "@preact/signals";
 import { domainSettings } from "./settings";
 
-export function extractBaseDomain(url: string): string {
+function extractBaseDomain(url: string): string {
 	try {
 		const { hostname } = new URL(url);
 		return hostname;
 	} catch {
 		return "";
 	}
+}
+
+/** Drops in-page anchors, which name the same page. Hash routes (#/, #!) name different ones. */
+export function pageUrl(url: string): string {
+	const hash = url.indexOf("#");
+	return hash < 0 || /^#[/!]/.test(url.slice(hash)) ? url : url.slice(0, hash);
 }
 
 // --- Signals for Sidepanel State ---
@@ -27,9 +33,6 @@ export const quotedSelection = signal<string | null>(null);
 
 // Signal to show comment dialog without text selection
 export const showCommentDialog = signal<boolean>(false);
-
-// Signal for arena match navigation (text to highlight)
-export const arenaNavigationRequest = signal<{ matchedText: string } | null>(null);
 
 // Check if URL is valid for searching (not browser internal, etc)
 export const isSearchableUrl = computed(() => {

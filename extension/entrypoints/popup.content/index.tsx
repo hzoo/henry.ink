@@ -2,13 +2,26 @@ import type { ContentScriptContext } from "#imports";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { render } from "preact";
 import "../styles.css";
-import SelectionPopupManagerV2 from "./SelectionPopupManagerV2";
-import { searchAndSaveArenaChannels, showArenaToast } from "../../../src/lib/arena/arenaSearch";
+import MultiButtonSelectionPopup, { type PopupAction } from "./MultiButtonSelectionPopup";
+import { watchSelection, type PopupState } from "./watchSelection";
 
 const pingMessage = {
 	type: "PING_SIDEPANEL",
 	from: "content",
 };
+
+// Out of flow on the root element, so the page's body, flex and grid layouts never see it.
+// It has to be a shadow rule: WXT's `all: initial !important` on :host outranks inline styles.
+const HOST_CSS = `:host {
+	position: absolute !important;
+	top: 0 !important;
+	left: 0 !important;
+	display: block !important;
+	width: 0 !important;
+	height: 0 !important;
+	overflow: visible !important;
+	z-index: 2147483647 !important;
+}`;
 
 async function checkSidepanelOpen() {
 	try {
@@ -22,9 +35,7 @@ async function checkSidepanelOpen() {
 	return false;
 }
 
-function sendSelection() {
-	const selection = window.getSelection()?.toString();
-	if (!selection) return;
+function sendSelection(selection: string) {
 	const message = {
 		type: "SELECTION",
 		from: "content",
@@ -33,59 +44,41 @@ function sendSelection() {
 	browser.runtime.sendMessage(message).catch(console.error);
 }
 
-async function searchArena() {
-	const selection = window.getSelection()?.toString();
-	if (!selection) return;
-	
-	// Search Arena and save channels
-	const result = await searchAndSaveArenaChannels(selection);
-	
-	// Show toast notification
-	showArenaToast(result, selection);
-}
+const actions: PopupAction[] = [
+	{
+		title: "Quote",
+		shortcut: "q",
+		onClick: sendSelection,
+	},
+];
 
 export default defineContentScript({
 	matches: ["<all_urls>"],
 	cssInjectionMode: "ui",
 
-	async main(ctx) {
-		const ui = await createUi(ctx);
-		ui.mount();
+	main(ctx) {
+		watchSelection({
+			canShow: checkSidepanelOpen,
+			mount: (state) => mountPopup(ctx, state),
+			signal: ctx.signal,
+		});
 	},
 });
 
-async function createUi(ctx: ContentScriptContext) {
+function Popup({ visible, position }: PopupState) {
+	return visible.value ? <MultiButtonSelectionPopup position={position} actions={actions} /> : null;
+}
+
+async function mountPopup(ctx: ContentScriptContext, state: PopupState) {
 	const ui = await createShadowRootUi(ctx, {
 		name: "selection-popup-ui",
 		position: "inline",
-		anchor: "body",
-		append: "first",
+		anchor: () => document.documentElement,
+		css: HOST_CSS,
 		onMount(container: HTMLElement) {
-			const actions = [
-				{
-					title: "Quote",
-					shortcut: "q",
-					onClick: sendSelection,
-					icon: "💬"
-				},
-				{
-					title: "Arena",
-					shortcut: "a",
-					onClick: searchArena,
-					icon: "🔍"
-				}
-			];
-			
-			const root = render(
-				<SelectionPopupManagerV2
-					canShowPopup={checkSidepanelOpen}
-					actions={actions}
-				/>,
-				container,
-			);
-			return root;
+			render(<Popup {...state} />, container);
 		},
 	});
-
-	return ui;
+	ui.mount();
+	return ui.shadowHost;
 }
