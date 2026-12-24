@@ -58,7 +58,6 @@ export function LoginButton() {
 			} catch (error) {
 				if (controller.signal.aborted || atCuteState.peek() !== currentAtCute) return;
 				console.error("Failed to fetch user profile handle:", error);
-				if (error instanceof Error && error.message.includes("invalid_token")) void logout();
 			} finally {
 				if (!controller.signal.aborted && atCuteState.peek() === currentAtCute) isFetchingProfile.value = false;
 			}

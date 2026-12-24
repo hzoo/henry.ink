@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { Client } from "@atcute/client";
 import { TokenRefreshError } from "@atcute/oauth-browser-client";
-import { restoreSession, waitForStoredLogin, awaitingStoredLogin } from "@/src/lib/oauth";
+import { atCuteState, openSession, restoreSession, waitForStoredLogin, awaitingStoredLogin } from "@/src/lib/oauth";
 
 const DID = "did:plc:reader";
 const stored = new Map<string, string>();
@@ -41,4 +42,36 @@ test("reads wait for a restore, but not for one that fails or stalls", async () 
 		await Bun.sleep(20);
 		expect(awaitingStoredLogin.value).toBe(false);
 	}
+});
+
+test("a failed restore forgets only the login that failed", async () => {
+	const runtimeThatSwitches = runtime(async () => {
+		stored.set("atcute-oauth:did", "did:plc:other");
+		throw new TokenRefreshError(DID, "session was revoked");
+	});
+	expect(await restoreSession(DID, runtimeThatSwitches)).toBeNull();
+	expect(stored.get("atcute-oauth:did")).toBe("did:plc:other");
+});
+
+test("a login its server ended signs out; other failures do not", async () => {
+	const session = { info: { sub: DID }, token: { access: "old" } };
+	const open = (challenge: string, failure: Error) => {
+		class OAuthUserAgent {
+			session = session;
+			handle = async () => Response.json({ error: "InvalidToken" }, { status: 401, headers: { "www-authenticate": challenge } });
+		}
+		const state = openSession(session as never, { Client, OAuthUserAgent, TokenRefreshError, getSession: async () => { throw failure; } } as never);
+		atCuteState.value = state;
+		return state.rpc.get("app.bsky.actor.getProfile", { params: { actor: DID } });
+	};
+	const revoked = new TokenRefreshError(DID, "session was revoked");
+	try {
+		await open('DPoP error="invalid_token"', new TypeError("offline"));
+		await open('DPoP error="insufficient_scope"', revoked);
+		expect(atCuteState.value).not.toBeNull();
+		expect(stored.get("atcute-oauth:did")).toBe(DID);
+		expect((await open('DPoP error="invalid_token"', revoked)).status).toBe(401);
+		expect(atCuteState.value).toBeNull();
+		expect(stored.has("atcute-oauth:did")).toBe(false);
+	} finally { atCuteState.value = null; }
 });

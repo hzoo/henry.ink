@@ -96,13 +96,44 @@ export async function waitForStoredLogin(restore: Promise<unknown>, limit = REST
 	}
 }
 
+function forgetLogin(did: string): void {
+	if (atCuteState.peek()?.session.info.sub === did) atCuteState.value = null;
+	if (readLocal(DID_KEY) === did) removeLocal(DID_KEY);
+	removeLocal(`bskyUserHandle_${did}`);
+	removeLocal(`bskyUserAvatar_${did}`);
+}
+
+/** Every login goes through here: one that its server has ended signs out instead of failing each read. */
+export function openSession(session: Session, runtime: OAuthRuntime): AtCuteState {
+	const agent = new runtime.OAuthUserAgent(session);
+	const rpc = new runtime.Client({
+		handler: {
+			async handle(pathname, init) {
+				const token = agent.session.token.access;
+				const response = await agent.handle(pathname, init);
+				const rejected = response.status === 401 && response.headers.get("www-authenticate")?.includes('error="invalid_token"');
+				if (!rejected || agent.session.token.access !== token) return response;
+				try { await runtime.getSession(session.info.sub, { staleAccessToken: token }); }
+				catch (error) { if (error instanceof runtime.TokenRefreshError) forgetLogin(session.info.sub); }
+				return response;
+			},
+		},
+	});
+	return { agent, rpc, session };
+}
+
+// Another tab or side panel signed out.
+if (typeof window !== "undefined") {
+	window.addEventListener?.("storage", event => {
+		if (event.key === DID_KEY && event.newValue === null) atCuteState.value = null;
+	});
+}
+
 export async function restoreSession(did: string, runtime: OAuthRuntime): Promise<AtCuteState | null> {
 	try {
-		const session = await runtime.getSession(did as `did:${string}:${string}`, { allowStale: false });
-		const agent = new runtime.OAuthUserAgent(session);
-		return { agent, rpc: new runtime.Client({ handler: agent }), session };
+		return openSession(await runtime.getSession(did as `did:${string}:${string}`, { allowStale: false }), runtime);
 	} catch (error) {
-		if (error instanceof runtime.TokenRefreshError) removeLocal(DID_KEY);
+		if (error instanceof runtime.TokenRefreshError) forgetLogin(did);
 		else console.error("Session restoration error:", error);
 		return null;
 	}
@@ -141,6 +172,7 @@ export const useAtCute = () => {
 		let isMounted = true;
 
 		const loadSession = async () => {
+			let opened: AtCuteState | null = null;
 			const params = oauthCallbackParams(new URL(window.location.href), import.meta.env.VITE_OAUTH_REDIRECT_URI);
 			if (params) {
 				// Load the runtime before stripping callback params so transient chunk failures remain retryable.
@@ -148,14 +180,12 @@ export const useAtCute = () => {
 				try {
 					history.replaceState(null, "", location.pathname);
 					const { session } = await runtime.finalizeAuthorization(params);
-					const agent = new runtime.OAuthUserAgent(session);
-					const rpc = new runtime.Client({ handler: agent });
+					opened = openSession(session, runtime);
 					// Always persist the finalized session DID even if this effect unmounted mid-flight.
 					writeLocal(DID_KEY, session.info.sub);
-					if (isMounted) atCuteState.value = { agent, rpc, session };
+					if (isMounted) atCuteState.value = opened;
 				} catch (error) {
 					console.error("OAuth finalization error:", error);
-					if (isMounted) removeLocal(DID_KEY);
 				}
 				if (isMounted) {
 					const returnUrl = getReturnUrl();
@@ -164,12 +194,11 @@ export const useAtCute = () => {
 						return;
 					}
 				}
-			} else {
-				const persistedDid = readLocal(DID_KEY);
-				if (persistedDid) {
-					const restored = await restoreSession(persistedDid, await loadOAuthRuntime());
-					if (isMounted && restored) atCuteState.value = restored;
-				}
+			}
+			const persistedDid = opened ? null : readLocal(DID_KEY);
+			if (persistedDid) {
+				const restored = await restoreSession(persistedDid, await loadOAuthRuntime());
+				if (isMounted && restored && readLocal(DID_KEY) === persistedDid) atCuteState.value = restored;
 			}
 		};
 
@@ -214,10 +243,7 @@ export const startLoginProcess = async () => {
 			);
 
 			const { session } = await runtime.finalizeAuthorization(params);
-			const agent = new runtime.OAuthUserAgent(session);
-			const rpc = new runtime.Client({ handler: agent });
-
-			atCuteState.value = { agent, rpc, session };
+			atCuteState.value = openSession(session, runtime);
 			writeLocal(DID_KEY, session.info.sub);
 			isLoadingSession.value = false;
 
@@ -237,11 +263,8 @@ export const startLoginProcess = async () => {
 export const logout = async () => {
 	const did = atCuteState.value?.session.info.sub;
 
-	atCuteState.value = null;
-	removeLocal(DID_KEY);
 	if (did) {
-		removeLocal(`bskyUserHandle_${did}`);
-		removeLocal(`bskyUserAvatar_${did}`);
+		forgetLogin(did);
 		try {
 			const runtime = await loadOAuthRuntime();
 			runtime.deleteStoredSession(did);
