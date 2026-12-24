@@ -125,7 +125,7 @@ export function openSession(session: Session, runtime: OAuthRuntime): AtCuteStat
 // Another tab or side panel signed out.
 if (typeof window !== "undefined") {
 	window.addEventListener?.("storage", event => {
-		if (event.key === DID_KEY && event.newValue === null) atCuteState.value = null;
+		if (event.key === DID_KEY && event.newValue === null && atCuteState.peek()?.session.info.sub === event.oldValue) atCuteState.value = null;
 	});
 }
 

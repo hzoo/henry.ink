@@ -26,7 +26,11 @@ test("a forged sign-in response keeps the saved login, and signing out reaches o
 		expect(window.localStorage.getItem("atcute-oauth:did")).toBe(did);
 		expect(atCuteState.value?.session.info.sub).toBe(did);
 
-		window.dispatchEvent(new window.StorageEvent("storage", { key: "atcute-oauth:did", newValue: null }));
+		const signOutElsewhere = (oldValue: string) =>
+			window.dispatchEvent(new window.StorageEvent("storage", { key: "atcute-oauth:did", oldValue, newValue: null }));
+		signOutElsewhere("did:plc:someone-else");
+		expect(atCuteState.value?.session.info.sub).toBe(did);
+		signOutElsewhere(did);
 		expect(atCuteState.value).toBeNull();
 	} finally {
 		render(null, mount);
