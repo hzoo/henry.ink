@@ -226,3 +226,29 @@ test('matches a saved source that differs only by a trailing slash', async () =>
     expect(result.blocks.map(item => item.id)).toEqual([1, 2]);
   }
 });
+
+test('stale channels refreshing in the background leave room for a new one', async () => {
+  let ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  let gate = Promise.resolve();
+  const clock = spyOn(Date, 'now');
+  const start = clock();
+  const route = createArenaLookupRoute(async input => {
+    const url = new URL(input);
+    if (url.pathname === '/v2/search') return Response.json({ blocks: ids.map(id => block(id)), total_pages: 1 });
+    await gate;
+    return connections([channel('shared')]);
+  });
+  try {
+    await route(request());
+    clock.mockReturnValue(start + 2 * 60 * 60 * 1000);
+    let open!: () => void;
+    gate = new Promise(resolve => { open = resolve; });
+    ids = [...ids, 12];
+    const response = route(request(target, 2));
+    await new Promise(resolve => setImmediate(resolve));
+    open();
+    const page: ArenaLookupPage = await (await response).json();
+    expect(page.blocks).toHaveLength(12);
+    expect(page.blocks.every(item => item.channels.state === 'ready')).toBe(true);
+  } finally { clock.mockRestore(); }
+});

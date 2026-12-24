@@ -182,7 +182,7 @@ export function createArenaLookupRoute(fetcher: Fetcher = fetch, persistPath?: s
   // A page with one failed block is not kept, so keep the blocks that did succeed.
   const channels = new SnapshotCache<ArenaChannels>({
     maxEntries: 500, maxBytes: 16 * 1024 * 1024, ttlMs: FRESH_MS, staleWhileRevalidateMs: KEEP_MS - FRESH_MS,
-    concurrency: 6, maxPending: 6,
+    concurrency: 6, maxPending: 48,
   });
   return async (request: Request): Promise<Response> => {
     const headers = { ...getCorsHeaders(request.headers.get('Origin') || ''), 'Cache-Control': 'no-store' };

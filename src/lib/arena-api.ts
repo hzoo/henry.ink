@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { apiBase } from '@/src/lib/api-url';
 import type { ArenaLookupPage } from '@/src/lib/arena-types';
 
@@ -21,7 +21,15 @@ export async function lookupArenaUrl(url: string, page: number, signal?: AbortSi
 }
 
 export async function refreshArenaUrl(client: QueryClient, url: string): Promise<void> {
+  // Each page asks Are.na again, so start over from the first instead of spending the whole allowance.
+  const queryKey = arenaQueryKey(url);
+  const loaded = client.getQueryData<InfiniteData<ArenaLookupPage>>(queryKey);
+  client.setQueryData<InfiniteData<ArenaLookupPage>>(queryKey, data => data && {
+    pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1),
+  });
   refreshing.add(url);
-  try { await client.invalidateQueries({ queryKey: arenaQueryKey(url) }); }
+  try { await client.invalidateQueries({ queryKey }); }
   finally { refreshing.delete(url); }
+  const query = client.getQueryCache().find({ queryKey });
+  if (query?.state.status === 'error') query.setState({ data: loaded });
 }
