@@ -42,6 +42,11 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true }).cat
   throw error;
 });
 
+async function openNotes(page: Page) {
+  const button = page.getByRole('button', { name: 'Open notes', exact: true });
+  if (await button.isVisible()) await button.click();
+}
+
 async function websiteFlows(width: number) {
   const fixture = readerFixtures[0];
   const source = `${fixture.url}?token=a%2fb&tag=one+two&code=article-code&state=article-state`;
@@ -196,8 +201,8 @@ async function websiteFlows(width: number) {
       }
       await page.keyboard.press('Escape');
       await notes.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: 'Open notes', exact: true }).click();
     }
+    await openNotes(page);
     await page.getByRole('tab', { name: 'Bluesky', exact: true }).click();
     assert.equal(postRequests, 0, 'Manual mode must not search before the user asks');
     await page.getByRole('button', { name: 'Search Bluesky', exact: true }).click();
@@ -206,7 +211,7 @@ async function websiteFlows(width: number) {
     await searchError.waitFor();
     postsUnavailable = false;
     await searchError.getByRole('button', { name: 'Try again', exact: true }).click();
-    await page.frameLocator('iframe[title]').locator('details[data-note-id]').waitFor();
+    await page.frameLocator('iframe[title]').locator('aside[aria-label]').waitFor({ state: 'attached' });
     const discussion = page.locator('[data-post-rkey="shared"]');
     assert.equal(await discussion.locator('blockquote').innerText(), `An earlier passage is missing.\n\n${quote}`, 'A post must open with its passages');
     assert.equal(await page.locator('[data-post-rkey="plain5"]').count(), 0, 'Automated posts must stay out of the list');
@@ -260,7 +265,7 @@ async function websiteFlows(width: number) {
     assert.equal(threadRequests, 2, 'Retry must fetch once; reopening and nested toggles must reuse the thread');
     await discussion.getByRole('button', { name: 'Show quote in article', exact: true }).click();
     await page.waitForFunction(() => !!(document.querySelector('iframe') as HTMLIFrameElement)?.contentDocument?.querySelector('aside')?.shadowRoot?.activeElement);
-    if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+    await openNotes(page);
     const commentButton = page.getByRole('button', { name: 'Add a comment', exact: true });
     await commentButton.click();
     const composer = page.getByRole('dialog', { name: 'Comment on this page', exact: true });
@@ -335,7 +340,7 @@ async function websiteFlows(width: number) {
 
     await page.goto(`${origin}/${source}&post=plain5`);
     await page.locator('[data-post-rkey="plain5"]').waitFor({ state: 'attached' });
-    if (width < 1024 && !await page.getByRole('tab', { name: 'Notes', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+    await openNotes(page);
     await page.getByRole('tab', { name: 'Notes', exact: true }).click();
     await page.getByRole('tab', { name: 'Bluesky', exact: true }).click();
     await page.locator('[data-post-rkey="plain5"]').waitFor({ state: 'attached' });
@@ -386,10 +391,10 @@ async function websiteFlows(width: number) {
     assert.equal(await page.frameLocator('iframe[title]').locator('.arena-channel-link').count(), 0, 'URL discovery must not decorate article text');
     if (width < 1024) await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Text', exact: true }).click();
-    await page.locator('main aside').waitFor();
+    await page.locator('main aside').waitFor({ state: 'attached' });
     assert.equal(await page.getByRole('tab', { name: 'Are.na', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true', 'Reading mode changes must preserve the selected source');
     assert.equal(archiveRequests.length, beforeArena, 'Are.na browsing must reuse the article');
-    if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+    await openNotes(page);
     await page.getByRole('tabpanel').filter({ visible: true }).locator('[aria-busy]').evaluate(el => { el.scrollTop = 0; });
     await page.screenshot({ path: `test-results/website-flows-${width}.png` });
     const beforeHome = archiveRequests.length;
@@ -402,7 +407,7 @@ async function websiteFlows(width: number) {
     assert.equal(archiveRequests.length, beforeHome, 'Returning from Home must reuse the article');
     await page.goto(`${origin}/${unavailableSource}`);
     await page.locator('main button').filter({ hasText: 'Try again' }).waitFor({ state: 'attached' });
-    if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+    await openNotes(page);
     await page.getByRole('tab', { name: 'Are.na', exact: true }).click();
     await page.getByRole('link', { name: 'Saved independently', exact: true }).waitFor();
     assert.equal(await page.locator('main iframe').count(), 0, 'URL lookup must work even without an article document');
@@ -734,12 +739,35 @@ try {
         const iframe = page.locator('iframe[title]').first();
         await iframe.waitFor();
         const frame = page.frameLocator('iframe[title]').first();
-        await frame.locator('aside[aria-label="3 notes on this passage"]').waitFor();
+        await frame.locator('aside[aria-label="3 notes on this passage"]').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('aside[aria-label]').count(), 1, 'Same passage notes must share one host');
-        const shortDetails = frame.locator(`details[data-note-id="${shortComment.uri}"]`);
-        const longDetails = frame.locator(`details[data-note-id="${longComment.uri}"]`);
-        assert(await shortDetails.evaluate(el => (el as HTMLDetailsElement).open), 'Short comments should be readable inline');
-        assert.equal(await longDetails.evaluate(el => (el as HTMLDetailsElement).open), false, 'Long comments should begin with a preview');
+        const mark = frame.locator('aside[aria-label] .mark');
+        const longVoice = frame.locator(`[data-note-id="${longComment.uri}"]`);
+        assert.equal(await mark.getAttribute('aria-expanded'), 'false', 'Notes must wait to be asked for');
+        const layout = () => iframe.evaluate(el => {
+          const doc = (el as HTMLIFrameElement).contentDocument!;
+          return [...doc.querySelectorAll('h1, h2, p, table, img, blockquote')].map(node => { const { top, left, width, height } = node.getBoundingClientRect(); return [top + doc.defaultView!.scrollY, left, width, height].map(Math.round).join(); });
+        });
+        const atRest = await layout();
+        await iframe.evaluate(el => (el as HTMLIFrameElement).contentDocument!.querySelectorAll('aside[aria-label]').forEach(host => { (host as HTMLElement).style.display = 'none'; }));
+        assert.deepEqual(atRest, await layout(), 'Closed notes must not move the article');
+        await iframe.evaluate(el => (el as HTMLIFrameElement).contentDocument!.querySelectorAll('aside[aria-label]').forEach(host => { (host as HTMLElement).style.display = 'block'; }));
+        await mark.scrollIntoViewIfNeeded();
+        await mark.focus();
+        const line = () => iframe.evaluate((el, text) => {
+          const doc = (el as HTMLIFrameElement).contentDocument!;
+          return Math.round([...doc.querySelectorAll('p, td, div')].filter(node => node.textContent!.includes(text.slice(0, 40))).at(-1)!.getBoundingClientRect().top);
+        }, quote);
+        const lineBefore = await line();
+        await page.keyboard.press('Enter');
+        await frame.locator(`[data-note-id="${shortComment.uri}"]`).waitFor();
+        assert.equal(await mark.getAttribute('aria-expanded'), 'true');
+        await page.screenshot({ path: `test-results/${fixture.id}-${width}-opened.png` });
+        await page.keyboard.press('Escape');
+        await longVoice.waitFor({ state: 'detached' });
+        assert.equal(await line(), lineBefore, 'Closing must return to the exact line');
+        assert(await mark.evaluate(el => el === (el.getRootNode() as ShadowRoot).activeElement), 'Closing must return focus to the mark');
+        await iframe.evaluate(el => (el as HTMLIFrameElement).contentWindow!.scrollTo(0, 0));
         const content = await frame.locator('body').innerText();
         for (const paragraph of fixture.paragraphs) assert(content.replace(/\s+/g, ' ').includes(paragraph), `Missing article paragraph: ${paragraph}`);
         assert.equal(await iframe.getAttribute('sandbox'), 'allow-same-origin');
@@ -772,10 +800,10 @@ try {
           return [...(view.CSS.highlights.get('henry-notes') || [])].map(range => range.toString());
         });
         assert(highlight.includes(quote), 'The visible highlight must cover the expected passage');
-        const before = await frame.locator('aside[aria-label]').evaluate(el => el.getBoundingClientRect().top);
+        const before = await frame.locator('aside[aria-label] .mark').evaluate(el => el.getBoundingClientRect().top);
         assert(before > 800, 'Jump fixture must start outside the viewport');
         await page.screenshot({ path: `test-results/${fixture.id}-${width}-original.png` });
-        if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+        await openNotes(page);
         const tabs = page.getByRole('tablist', { name: 'Discussion source' });
         const tabHeight = await tabs.locator('..').evaluate(el => el.getBoundingClientRect().height);
         await page.getByRole('tab', { name: 'Notes', exact: true }).focus();
@@ -798,7 +826,7 @@ try {
         await page.getByRole('button', { name: 'Show passage in article', exact: true }).first().click();
         await page.waitForFunction(() => {
           const frame = document.querySelector('iframe') as HTMLIFrameElement;
-          const note = frame?.contentDocument?.querySelector('aside[aria-label]');
+          const note = frame?.contentDocument?.querySelector('aside[aria-label]')?.shadowRoot?.querySelector('[data-note-id]');
           if (!note) return false;
           const rect = note.getBoundingClientRect();
           return rect.top >= 0 && rect.bottom <= frame.clientHeight;
@@ -821,7 +849,7 @@ try {
         await page.waitForFunction(() => (document.querySelector('iframe') as HTMLIFrameElement)?.contentWindow!.scrollY === 0);
         await frame.getByRole('link', { name: 'Jump to ending', exact: true }).click();
         const scrollBeforeContext = await iframe.evaluate(el => (el as HTMLIFrameElement).contentWindow!.scrollY);
-        if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+        await openNotes(page);
         await page.getByRole('tab', { name: 'Are.na', exact: true }).click();
         releaseArena();
         await page.getByRole('link', { name: 'Shared reading', exact: true }).waitFor();
@@ -831,7 +859,7 @@ try {
         assert(Math.abs(scrollAfterContext - scrollBeforeContext) <= 2, `Late context must retain reading position (${scrollBeforeContext} → ${scrollAfterContext})`);
         await page.getByRole('tab', { name: 'Notes', exact: true }).click();
         await page.locator('.note-attribution').filter({ hasText: 'Long Reader' }).getByRole('button', { name: 'Show passage in article', exact: true }).click();
-        assert(await longDetails.evaluate(el => (el as HTMLDetailsElement).open), 'Jump must open the selected comment in a group');
+        assert(await longVoice.isVisible(), 'Jump must open the selected comment in a group');
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Reader chrome overflows on mobile');
         await page.screenshot({ path: `test-results/${fixture.id}-${width}-jump.png` });
         await page.getByRole('button', { name: 'Text', exact: true }).click();
@@ -839,15 +867,27 @@ try {
         await page.locator('p').filter({ hasText: quote }).first().waitFor();
         const textParagraphs = await page.locator('p').allTextContents();
         for (const paragraph of fixture.paragraphs) assert(textParagraphs.some(text => text.replace(/\s+/g, ' ').trim() === paragraph), `Text mode lost paragraph: ${paragraph}`);
-        await page.locator('main aside[aria-label="3 notes on this passage"]').waitFor();
+        await page.locator('main aside[aria-label="3 notes on this passage"]').waitFor({ state: 'attached' });
         assert.equal(await page.locator('main aside[aria-label]').count(), 1, 'Text mode must group and place the same notes');
-        if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+        await openNotes(page);
         await page.getByRole('button', { name: 'Show passage in article', exact: true }).first().click();
         await page.waitForFunction(() => {
           const host = document.querySelector('main aside[aria-label]');
-          return host?.shadowRoot?.activeElement?.tagName === 'SUMMARY';
-        });
-        assert(await page.locator('main details[data-note-id]').first().locator('summary').evaluate(el => el === (el.getRootNode() as ShadowRoot).activeElement), 'Text mode passage jump must focus its note');
+          return !!(host?.shadowRoot?.activeElement as HTMLElement)?.dataset.noteId;
+        }).catch(() => assert.fail('Text mode passage jump must focus its note'));
+        const drift = await page.locator('[data-reader-scroll]').evaluate((scroller, text) => {
+          const article = scroller.querySelector<HTMLElement>('.reader-prose')!;
+          const gap = () => scroller.querySelector('aside[aria-label]')!.shadowRoot!.querySelector('.mark')!.getBoundingClientRect().top
+            - [...article.querySelectorAll('p')].find(node => node.textContent!.includes(text))!.getBoundingClientRect().top;
+          article.style.paddingBottom = '3000px';
+          scroller.scrollTop = 0;
+          const before = gap();
+          scroller.scrollTop = 200;
+          const moved = Math.round(gap() - before);
+          article.style.paddingBottom = '';
+          return moved + (scroller.scrollTop ? 0 : 1000);
+        }, quote);
+        assert.equal(drift, 0, 'Text mode notes must scroll with their passage');
         const textHighlight = await page.evaluate(() => [...(CSS.highlights.get('henry-notes') || [])].map(range => range.toString()));
         assert(textHighlight.includes(quote), 'Text mode must retain passage highlighting');
         assert.equal(requests.filter(url => new URL(url).pathname === '/api/archive').length, 1, 'Text mode must reuse the archive');

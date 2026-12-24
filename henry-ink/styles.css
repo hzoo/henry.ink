@@ -34,7 +34,8 @@ html, body {
   color: var(--ink-text);
 }
 
-::highlight(henry-notes) { background: var(--ink-highlight); color: inherit; }
+::highlight(henry-notes) { background: color-mix(in srgb, var(--ink-highlight) 60%, transparent); color: inherit; }
+::highlight(henry-notes-open) { background: var(--ink-highlight); color: inherit; }
 
 .reader-prose {
   font-family: var(--font-reading);

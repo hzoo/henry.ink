@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { indexPassages, type QuotingPost } from "@/src/lib/annotations/passages";
+import { indexPassages, ownWords, type QuotingPost } from "@/src/lib/annotations/passages";
 
 const find = (article: string, post: string, more: Partial<QuotingPost> = {}) =>
 	indexPassages(article)({ text: post, marked: [], titles: [], blurbs: [], ...more }).map(({ start, end }) => article.slice(start, end));
@@ -48,4 +48,17 @@ test("matches Chinese and Japanese, which do not separate words", () => {
 	expect(find(`开头。${chinese}结尾。`, `说得好：安静的阅读正在变成一种奢侈的事情`)).toEqual(["安静的阅读正在变成一种奢侈的事情"]);
 	expect(find("昨日、静かな読書はだんだん贅沢なことになってきたと思う。", "静かな読書はだんだん贅沢なことになってきた 本当に")).toEqual(["静かな読書はだんだん贅沢なことになってきた"]);
 	expect(find(chinese, "安静的阅读很好")).toEqual([]);
+});
+
+test("shows what a post adds, without the passage or the page's own address", () => {
+	const own = (text: string, more: Partial<QuotingPost> = {}) =>
+		ownWords(text, indexPassages(essay)({ text, marked: [], titles: [], blurbs: [], ...more }), "https://www.example.com/essay");
+	expect(own(`“${sentence}.” So true! www.example.com/essay...`)).toBe("So true!");
+	expect(own(`> ${sentence}\n\nI keep a list.`, { marked: [sentence] })).toBe("I keep a list.");
+	expect(own(`“${sentence}” - @ada.test (example.com/essay)\n\nMine too.`)).toBe("@ada.test\nMine too.");
+	expect(own(`Before “${sentence}” after https://other.test/page`)).toBe("Before … after https://other.test/page");
+	expect(own(`"${sentence}." https://example.com/essay`)).toBe("");
+	expect(own(`“${sentence} & control.” Yes.`)).toBe("Yes.");
+	expect(own(`<<${sentence} and so on>>`)).toBe("");
+	expect(own("Nothing quoted here - at all")).toBe("Nothing quoted here - at all");
 });

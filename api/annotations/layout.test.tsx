@@ -109,7 +109,6 @@ for (const device of ["desktop", "mobile"] as const) {
 		test(`${request} opens collapsed ${device} Notes without preventing manual closure`, async () => {
 			desktop = device === "desktop";
 			await show();
-			if (desktop) await clickToggle();
 			expectOpen(false);
 			await act(() => {
 				if (request === "quote") messaging.quotedSelection.value = "Selected passage";
@@ -137,6 +136,7 @@ for (const device of ["desktop", "mobile"] as const) {
 
 test("desktop-to-mobile restores focus from the hidden sidebar", async () => {
 	await show();
+	await clickToggle();
 	composer().focus();
 	await viewport(false);
 	expectOpen(false);
@@ -145,6 +145,7 @@ test("desktop-to-mobile restores focus from the hidden sidebar", async () => {
 
 test("desktop-to-mobile restores focus from the hidden resize handle", async () => {
 	await show();
+	await clickToggle();
 	(mount.querySelector('[role="separator"]') as HTMLElement).focus();
 	await viewport(false);
 	expect(dom.window.document.activeElement).toBe(toggle());
@@ -155,17 +156,6 @@ test("desktop-to-mobile preserves focus outside the sidebar", async () => {
 	articleControl().focus();
 	await viewport(false);
 	expect(dom.window.document.activeElement).toBe(articleControl());
-});
-
-test("mobile-to-desktop restores focus when the desktop sidebar is collapsed", async () => {
-	await show();
-	await clickToggle();
-	await viewport(false);
-	await clickToggle();
-	composer().focus();
-	await viewport(true);
-	expectOpen(false);
-	expect(dom.window.document.activeElement).toBe(toggle());
 });
 
 test("mobile-to-desktop preserves focus in the visible sidebar", async () => {

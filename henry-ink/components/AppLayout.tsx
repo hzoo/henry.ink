@@ -1,15 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { signal, useSignal } from "@preact/signals";
+import { computed, signal, useSignal } from "@preact/signals";
 import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
 import { contentStateSignal, contentModeSignal, videoIdSignal } from "@/henry-ink/signals";
 import { parseReaderTarget } from "@/src/lib/reader-url";
+import { pagePosts, pagePostsUrl } from "@/src/lib/highlights/signals";
+import { readerNotes } from "@/henry-ink/reader/notes";
 
 const sidebarWidth = signal(384);
 const isResizing = signal(false);
 const isMobileSidebarOpen = signal(false);
+const responseCount = computed(() => {
+	const url = currentUrl.value;
+	const notes = readerNotes.value;
+	return (pagePostsUrl.value === url ? pagePosts.value.length : 0)
+		+ (notes.status === "ready" && notes.url === url ? notes.items.filter(note => !note.labels.length).length : 0);
+});
 
 interface AppLayoutProps {
 	children: ComponentChildren;
@@ -201,7 +209,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const articleJumpRef = useRef(false);
 	const resizeControllerRef = useRef<AbortController | null>(null);
 	const sidebarId = useId();
-	const desktopSidebarOpen = useSignal(true);
+	const desktopSidebarOpen = useSignal(false);
 	const isDesktop = useSignal(
 		typeof window !== "undefined" &&
 			window.matchMedia("(min-width: 1024px)").matches,
@@ -214,6 +222,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
 	const article = contentStateSignal.value;
 	const canSwitchMode = article.type === "success" || (article.type === "error" && Boolean(article.held));
+	const responses = responseCount.value;
 	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts);
 
 	useEffect(() => {
@@ -241,6 +250,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 		const updateViewport = () => {
 			if (isDesktop.peek() !== media.matches) {
 				const active = document.activeElement;
+				if (media.matches && isMobileSidebarOpen.peek()) desktopSidebarOpen.value = true;
 				const panelWillClose = !media.matches || !desktopSidebarOpen.peek();
 				restoreViewportFocusRef.current = Boolean(
 					(panelWillClose && sidebarRef.current?.contains(active)) ||
@@ -493,6 +503,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 								aria-controls={sidebarId}
 								aria-expanded={!sidebarClosed}
 								aria-label={sidebarClosed ? "Open notes" : "Close notes"}
+								aria-description={sidebarClosed && responses ? `${responses} from Bluesky and Margin` : undefined}
 								title={sidebarClosed ? "Open notes" : "Close notes"}
 								onClick={() =>
 									isDesktop.value
@@ -507,6 +518,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							>
 								<ReaderIcon name="panel" />
 								<span class="hidden sm:inline">Notes</span>
+								{sidebarClosed && responses > 0 && <span class="tabular-nums text-[var(--ink-accent)]">{responses}</span>}
 							</button>
 						</nav>
 					</div>
@@ -520,7 +532,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					<div
 						ref={scrollContainerRef}
 						data-reader-scroll
-						class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
+						class="relative flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
 					>
 						<div
 							class={

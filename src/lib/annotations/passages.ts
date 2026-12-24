@@ -1,4 +1,4 @@
-export interface Passage { start: number; end: number }
+export interface Passage { start: number; end: number; copy?: { start: number; end: number } }
 
 export interface QuotingPost {
   text: string;
@@ -92,7 +92,7 @@ export function indexPassages(text: string): (post: QuotingPost) => Passage[] {
   };
 
   return ({ text: postText, marked, titles, blurbs }) => {
-    const found: { at: number; length: number }[] = [];
+    const found: { at: number; length: number; copy?: Passage['copy'] }[] = [];
     const prose = postText.replace(ADDRESS, match => ' '.repeat(match.length));
     const words = wordsOf(prose);
     let previous: { from: number; at: number; length: number } | undefined;
@@ -102,9 +102,10 @@ export function indexPassages(text: string): (post: QuotingPost) => Passage[] {
       if (previous && gap >= 0 && gap <= EDIT_GAP && postGap <= EDIT_GAP) {
         previous.length = run.at + run.length - previous.at;
         found[found.length - 1].length = previous.length;
+        found[found.length - 1].copy!.end = words[run.from + run.length - 1].end;
         previous.from = run.from + run.length - previous.length;
       } else {
-        found.push({ at: run.at, length: run.length });
+        found.push({ at: run.at, length: run.length, copy: { start: words[run.from].start, end: words[run.from + run.length - 1].end } });
         previous = run;
       }
     }
@@ -116,8 +117,35 @@ export function indexPassages(text: string): (post: QuotingPost) => Passage[] {
       const { at, length, repeated } = longestRun(quoteWords, 0, article, positions);
       const namesArticle = titleWords.some(title => quoteWords.filter(word => title.has(word.key)).length >= length * TITLE_SHARE);
       if (length !== quoteWords.length || repeated || namesArticle) continue;
-      if (!found.some(run => at < run.at + run.length && run.at < at + length)) found.push({ at, length });
+      if (!found.some(run => at < run.at + run.length && run.at < at + length)) {
+        const copied = postText.replace(/[“”]/g, '"').indexOf(quote.replace(/[“”]/g, '"'));
+        found.push({ at, length, copy: copied < 0 ? undefined : { start: copied, end: copied + quote.length } });
+      }
     }
-    return found.sort((a, b) => a.at - b.at).map(({ at, length }) => ({ start: article[at].start, end: article[at + length - 1].end }));
+    return found.sort((a, b) => a.at - b.at).map(({ at, length, copy }) => ({ start: article[at].start, end: article[at + length - 1].end, copy }));
   };
+}
+
+const QUOTATION = /“[^”]*”|"[^"]*"|«[^»]*»|„[^“”]*[“”]|<<.*?>>/gsu;
+
+export function ownWords(text: string, passages: Passage[], pageUrl: string): string {
+  const host = new URL(pageUrl).hostname.replace(/^www\./, '');
+  const copies = passages.flatMap(({ copy }) => copy ? [copy] : []);
+  const quotations = Array.from(text.matchAll(QUOTATION), match => ({ start: match.index, end: match.index + match[0].length }))
+    .filter(({ start, end }) => copies.reduce((sum, copy) => copy.start >= start && copy.end <= end ? sum + copy.end - copy.start : sum, 0) * 2 > end - start);
+  let rest = '';
+  let at = 0;
+  for (const { start, end } of [...copies, ...quotations].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    if (start < at) continue;
+    rest += text.slice(at, start).replace(/[ \t>*_"“„«‘'❝([]*$/, ' ') + '\u0000';
+    at = end;
+    at += /^[.,;:!?…]*["”»’'❞*_)\]]*[.,;:]?/.exec(text.slice(at))![0].length;
+  }
+  return (rest + text.slice(at))
+    .replace(/\(\s*(https?:\/\/[^\s)]+|(?:[\w-]+\.)+[a-z]{2,}\/[^\s)]*)\s*\)/gi, '$1')
+    .replace(ADDRESS, address => address.replace(/^https?:\/\//, '').replace(/^www\./, '').startsWith(host) ? '' : address)
+    .split('\n')
+    .map(line => line.replace(/^[\s\u0000–—-]+(?=\s|\u0000|[@\p{L}])|^[\s\u0000]+|[\s\u0000]+$/gu, '').replace(/(?:\s*(?:\.{3}|…)?\s*\u0000)+\s*/g, ' … ').replace(/[ \t]+/g, ' '))
+    .filter(line => /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(line))
+    .join('\n');
 }

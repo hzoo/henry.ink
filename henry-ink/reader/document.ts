@@ -40,7 +40,7 @@ export function createReaderDocument(input: ArchiveDocumentInput, ownerDocument:
   doc.head.appendChild(viewport);
   const style = doc.createElement('style');
   // Raw-text style elements must not allow CSS strings to close the HTML element.
-  style.textContent = input.css.replace(/<\/style/gi, closing => `\\3c ${closing.slice(1)}`) + '\n::highlight(henry-notes){background:#efd49588;color:inherit}';
+  style.textContent = input.css.replace(/<\/style/gi, closing => `\\3c ${closing.slice(1)}`) + '\n::highlight(henry-notes){background:#efd49552;color:inherit}\n::highlight(henry-notes-open){background:#efd4959c;color:inherit}';
   doc.head.appendChild(style);
   for (const [element, attrs] of [
     [doc.documentElement, input.htmlAttrs],

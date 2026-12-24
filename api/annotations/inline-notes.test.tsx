@@ -112,74 +112,28 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     expect(walks).toBe(beforeUnmount);
     render(h(InlineNotes, { root: other, article: { ...article, resolvedUrl: `${url}/` } }), mount);
     await flush();
-    const host = readerAnchors.value!.anchors.get(note.uri)!;
-    expect(host.previousElementSibling?.textContent).toBe('Unmounted root changed');
+    const aside = other.querySelector('aside')!;
+    expect(aside.parentElement?.textContent).toBe('Unmounted root changed');
+    const mark = aside.shadowRoot!.querySelector<HTMLButtonElement>('.mark')!;
+    expect(mark.getAttribute('aria-expanded')).toBe('false');
     let scrolled = false;
-    host.scrollIntoView = () => { scrolled = true; };
+    dom.window.HTMLElement.prototype.scrollIntoView = () => { scrolled = true; };
     expect(showReaderAnchor(note.uri)).toBe(true);
     expect(scrolled).toBe(true);
-    expect(host.shadowRoot?.querySelector('details')).toBeNull();
-    expect(host.shadowRoot?.querySelector('p')).toBeNull();
-    expect(host.shadowRoot?.querySelector('.author')?.textContent).toBe('reader.test');
-    expect(host.shadowRoot?.querySelector('time')?.dateTime).toBe(note.createdAt);
-    expect(host.shadowRoot?.querySelector('a svg')).not.toBeNull();
-    expect(host.shadowRoot?.querySelector('a')?.getAttribute('aria-label')).toContain('Open Margin record');
+    expect(mark.getAttribute('aria-expanded')).toBe('true');
+    const voice = () => other.querySelector('aside')!.shadowRoot!.querySelector<HTMLElement>('[data-note-id]')!;
+    expect(voice().dataset.noteId).toBe(note.uri);
+    expect(voice().querySelector('.words')).toBeNull();
+    expect(voice().querySelector('.who')?.textContent).toBe('reader.test');
+    expect(voice().querySelector('time')?.dateTime).toBe(note.createdAt);
+    expect(voice().querySelector('a svg')).not.toBeNull();
+    expect(voice().querySelector('a')?.getAttribute('aria-label')).toBe('reader.test, open on Margin (new tab)');
     readerNotes.value = { status: 'ready', url, items: [{ ...note, body: { kind: 'text', text: 'A real comment', format: 'text/plain' } }], skipped: 0 };
     await flush();
-    const commentHost = readerAnchors.value!.anchors.get(note.uri)!;
-    expect(commentHost.shadowRoot?.querySelector('details')?.open).toBe(true);
-    commentHost.scrollIntoView = () => {};
-    expect(showReaderAnchor(note.uri)).toBe(true);
-    expect(commentHost.shadowRoot?.querySelector('details')?.open).toBe(true);
-    expect(commentHost.shadowRoot?.querySelector('p')?.textContent).toBe('A real comment');
-    const beforeInert = walks;
-    doc.body.setAttribute('inert', '');
-    await flush();
-    doc.body.removeAttribute('inert');
-    expect(showReaderAnchor(note.uri)).toBe(true);
-    await flush(30);
-    expect(walks).toBe(beforeInert);
-    expect(readerAnchors.value!.anchors.get(note.uri)).toBe(commentHost);
-    expect(commentHost.shadowRoot?.activeElement).toBe(commentHost.shadowRoot?.querySelector('summary'));
-    const beforeResize = walks;
-    for (let event = 0; event < 5; event++) {
-      dom.window.dispatchEvent(new dom.window.Event('resize'));
-      await flush();
-    }
-    expect(walks).toBe(beforeResize);
-    await flush(130);
-    expect(walks).toBe(beforeResize + 1);
-    expect(readerAnchors.value!.anchors.get(note.uri)?.shadowRoot?.querySelector('details')?.open).toBe(true);
-
-    const short = readerAnchors.value!.anchors.get(note.uri)!.shadowRoot!.querySelector('details')!;
-    short.open = false;
-    const longNote: AnnotationView = { ...note, uri: `${note.uri}-long`, author: { did: 'did:plc:other', name: 'Another reader' }, body: { kind: 'text', text: 'A longer comment. '.repeat(40), format: 'text/plain' } };
-    const highlight: AnnotationView = { ...note, uri: `${note.uri}-highlight` };
-    readerNotes.value = { status: 'ready', url, items: [highlight, longNote, longNote, { ...note, body: { kind: 'text', text: 'A real comment', format: 'text/plain' } }], skipped: 0 };
-    await flush();
-    expect(other.querySelectorAll('aside')).toHaveLength(1);
-    const groupHost = readerAnchors.value!.anchors.get(note.uri)!;
-    groupHost.scrollIntoView = () => {};
-    expect(readerAnchors.value!.anchors.get(longNote.uri)).toBe(groupHost);
-    expect(readerAnchors.value!.anchors.get(highlight.uri)).toBe(groupHost);
-    const discussions = [...groupHost.shadowRoot!.querySelectorAll('details')];
-    expect(discussions).toHaveLength(2);
-    expect(discussions.every(details => !details.open)).toBe(true);
-    expect(discussions[0].dataset.noteId).toBe(longNote.uri);
-    expect(discussions[0].querySelector('.preview')?.textContent).toBe(longNote.body?.kind === 'text' ? longNote.body.text.trim() : '');
-    expect(groupHost.shadowRoot!.querySelector('.highlights [data-note-id]')?.getAttribute('data-note-id')).toBe(highlight.uri);
-    expect(showReaderAnchor(longNote.uri)).toBe(true);
-    expect(discussions[0].open).toBe(true);
-    expect(discussions[1].open).toBe(false);
-
-    readerNotes.value = { status: 'ready', url, items: [], skipped: 0 };
-    const beforeEmpty = walks;
-    await flush();
-    expect(other.querySelectorAll('aside')).toHaveLength(0);
-    expect(readerAnchors.value!.anchors.size).toBe(0);
-    other.querySelector('p')!.textContent = 'No notes need an index';
-    await flush();
-    expect(walks).toBe(beforeEmpty);
+    expect(voice().querySelector('.words')?.textContent).toBe('A real comment');
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(other.querySelector('aside')!.shadowRoot!.querySelector('.mark')!.getAttribute('aria-expanded')).toBe('false');
+    expect(other.querySelector('aside')!.shadowRoot!.querySelector('[data-note-id]')).toBeNull();
     render(h(InlineNotes, { root: other, article }), mount);
     await flush();
     expect(readerAnchors.value!.anchors.size).toBe(0);
@@ -200,7 +154,8 @@ test('notes follow their own line when the source has no paragraph elements', as
     ['<table><tbody><tr><td>Two is here.</td><td>Three</td></tr></tbody></table>', '<td>Two is here.|</td>'],
     ['<blockquote><table><tbody><tr><td>Two is here.</td><td>Three</td></tr></tbody></table></blockquote>', '<td>Two is here.|</td>'],
     ['<div>Two is <a href="/x">here</a>. And more<p>Three</p></div>', '. And more|<p>'],
-    ['<h5>Two is here.</h5><p>Three</p>', '</h5>|<p>'],
+    ['<h5>Two is here.</h5><p>Three</p>', 'here.|</h5><p>'],
+    ['<p>Two is here. And more</p><p>Three</p>', 'And more|</p><p>'],
     ['Two is here.', 'Two is here.|'],
   ];
   const dom = new JSDOM('<!doctype html><body><article></article><div id="mount"></div></body>', { url: 'https://henry.ink/', pretendToBeVisual: true });

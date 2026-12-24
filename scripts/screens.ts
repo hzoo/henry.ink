@@ -207,8 +207,8 @@ interface Shot { page: Page; view: View }
 interface State { id: string; area: string; title: string; path?: string; scenario?: Scenario; views?: string[]; act?: (shot: Shot) => Promise<unknown>; popup?: string; load?: 'panel' | 'selection' }
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-const openTab = async ({ page, view }: Shot, name: Tab) => {
-  if (view.phone) await button(page, 'Open notes').click();
+const openTab = async ({ page }: Shot, name: Tab) => {
+  await button(page, 'Open notes').click();
   await page.getByRole('tab', { name, exact: true }).click();
 };
 const tab = (name: Tab, settled: string | RegExp) => async (shot: Shot) => {
@@ -243,14 +243,13 @@ const states: State[] = [
   { id: 'home-no-script', area: 'Home', title: 'Home, JavaScript off', path: '/', scenario: { noScript: true } },
 
   { id: 'page', area: 'Reading', title: 'Page mode', path: reader, act: ({ page }) => page.frameLocator('iframe[title]').locator('#last-paragraph').waitFor() },
-  { id: 'page-inline-notes', area: 'Reading', title: 'Page mode, notes in the article', path: reader, act: async ({ page }) => { const frame = page.frameLocator('iframe[title]'); await frame.locator('aside').last().waitFor(); await frame.locator('#last-paragraph').evaluate(el => el.scrollIntoView({ block: 'center' })); } },
+  { id: 'page-inline-notes', area: 'Reading', title: 'Page mode, notes in the article', path: reader, act: async ({ page }) => { const frame = page.frameLocator('iframe[title]'); await frame.locator('aside .mark').last().click(); await frame.locator('[data-note-id]').first().waitFor(); } },
   { id: 'text', area: 'Reading', title: 'Text mode', path: reader, act: async ({ page }) => { await button(page, 'Text').click(); await page.locator('.reader-prose p').first().waitFor(); } },
-  { id: 'text-inline-notes', area: 'Reading', title: 'Text mode, notes in the article', path: reader, act: async ({ page }) => { await button(page, 'Text').click(); await page.locator('main aside').last().waitFor(); await page.locator('main #last-paragraph, main .reader-prose p').last().evaluate(el => el.scrollIntoView({ block: 'center' })); } },
+  { id: 'text-inline-notes', area: 'Reading', title: 'Text mode, notes in the article', path: reader, act: async ({ page }) => { await button(page, 'Text').click(); await page.locator('main aside .mark').last().click(); await page.locator('main [data-note-id]').first().waitFor(); } },
   { id: 'text-large-text', area: 'Reading', title: 'Text mode, text at 200%', path: reader, scenario: { largeText: true }, views: ['phone-light'], act: async ({ page }) => { await button(page, 'Text').click(); await page.locator('.reader-prose p').first().waitFor(); } },
   { id: 'text-selection', area: 'Reading', title: 'Text mode, passage selected', path: reader, act: selectText, popup: 'selection pill' },
   { id: 'address-edit', area: 'Reading', title: 'Address being edited', path: reader, act: ({ page }) => button(page, /reader-fixtures/).click() },
   { id: 'no-js-cue', area: 'Reading', title: 'No JS explanation open', path: reader, act: ({ page }) => button(page, /^No JS/).click(), popup: 'popover' },
-  { id: 'notes-closed', area: 'Reading', title: 'Notes panel closed', path: reader, views: ['desktop-light', 'desktop-dark'], act: ({ page }) => page.locator('header').getByRole('button', { name: 'Close notes' }).click() },
   { id: 'video', area: 'Reading', title: 'YouTube page', path: '/https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
   { id: 'reading-no-script', area: 'Reading', title: 'Reader page, JavaScript off', path: reader, scenario: { noScript: true } },
 
@@ -288,8 +287,8 @@ const states: State[] = [
   { id: 'composer-large-text', area: 'Writing', title: 'Comment, text at 200%', path: reader, scenario: { largeText: true }, views: ['phone-light'], act: shot => compose(shot), popup: 'modal' },
   { id: 'composer-quote', area: 'Writing', title: 'Quote, long passage expanded', path: reader, scenario: { signedIn: true }, act: async shot => { await selectText(shot); await button(shot.page, 'Quote selection').click(); }, popup: 'modal' },
   { id: 'composer-over-limit', area: 'Writing', title: 'Comment, too long', path: reader, scenario: { signedIn: true }, act: async shot => { await compose(shot); await shot.page.locator('#quote-reply-textarea').fill(longComment); }, popup: 'modal' },
-  { id: 'composer-posting', area: 'Writing', title: 'Comment, sending', path: reader, scenario: { signedIn: 'posting' }, act: async shot => { await compose(shot); await button(shot.page, 'Post').click(); await shot.page.getByText('Posting…').waitFor(); }, popup: 'modal' },
-  { id: 'composer-failed', area: 'Writing', title: 'Comment, not sent', path: reader, scenario: { signedIn: 'failing' }, act: async shot => { await compose(shot); await button(shot.page, 'Post').click(); await shot.page.getByText('couldn’t be sent').waitFor(); }, popup: 'modal' },
+  { id: 'composer-posting', area: 'Writing', title: 'Comment, sending', path: reader, scenario: { signedIn: 'posting' }, act: async shot => { await compose(shot); await shot.page.locator('#quote-reply-textarea').fill('Ours is still blank.'); await button(shot.page, 'Post').click(); await shot.page.getByText('Posting…').waitFor(); }, popup: 'modal' },
+  { id: 'composer-failed', area: 'Writing', title: 'Comment, not sent', path: reader, scenario: { signedIn: 'failing' }, act: async shot => { await compose(shot); await shot.page.locator('#quote-reply-textarea').fill('Ours is still blank.'); await button(shot.page, 'Post').click(); await shot.page.getByText('couldn’t be sent').waitFor(); }, popup: 'modal' },
   { id: 'reply', area: 'Writing', title: 'Reply being written', path: reader, scenario: { signedIn: true }, act: async shot => { await openTab(shot, 'Bluesky'); await button(shot.page, 'Reply').first().click(); await shot.page.getByLabel('Your reply').fill('Ours is still blank.'); } },
   { id: 'reply-failed', area: 'Writing', title: 'Reply not sent', path: reader, scenario: { signedIn: 'failing' }, act: async shot => { await openTab(shot, 'Bluesky'); await button(shot.page, 'Reply').first().click(); await shot.page.getByLabel('Your reply').fill('Ours is still blank.'); await shot.page.getByLabel('Your reply').press('Meta+Enter'); await shot.page.getByText('couldn’t be sent').waitFor(); } },
 
