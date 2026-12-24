@@ -36,8 +36,8 @@ const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'br', 'cite', 'co
 /** The node a passage's note follows: its paragraph, or its line where the source separates lines with <br>. */
 function passageEnd(range: Range, root: HTMLElement): Node {
   const end = range.endContainer;
-  const paragraph = end.parentElement?.closest('p, li, blockquote, pre, h1, h2, h3, h4, h5, h6');
-  if (paragraph && paragraph !== root && root.contains(paragraph)) return paragraph.closest('a') || paragraph;
+  const paragraph = end.parentElement?.closest('p, li, blockquote, pre, h1, h2, h3, h4, h5, h6, td, th, caption');
+  if (paragraph && !paragraph.matches('td, th, caption') && paragraph !== root && root.contains(paragraph)) return paragraph.closest('a') || paragraph;
   let node: Node = end.parentElement?.closest('svg') ?? end;
   const link = node.parentElement?.closest('a');
   if (link && root.contains(link)) node = link;

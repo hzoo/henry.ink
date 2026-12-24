@@ -195,6 +195,7 @@ test('notes follow their own line when the source has no paragraph elements', as
   const cases: [html: string, expected: string][] = [
     ['<table><tbody><tr><td><font>One<br><br>Two is <b>here</b>.<br><br>Three</font></td></tr></tbody></table>', 'One<br><br>Two is <b>here</b>.<br>|<br>Three'],
     ['<table><tbody><tr><td>Two is here.</td><td>Three</td></tr></tbody></table>', '<td>Two is here.|</td>'],
+    ['<blockquote><table><tbody><tr><td>Two is here.</td><td>Three</td></tr></tbody></table></blockquote>', '<td>Two is here.|</td>'],
     ['<div>Two is <a href="/x">here</a>. And more<p>Three</p></div>', '. And more|<p>'],
     ['<h5>Two is here.</h5><p>Three</p>', '</h5>|<p>'],
     ['Two is here.', 'Two is here.|'],
