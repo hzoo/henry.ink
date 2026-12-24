@@ -1,23 +1,10 @@
 @import "tailwindcss";
+@import "./ink.css";
 @source "../";
 
-:root {
-  --ink-paper: #faf8f4;
-  --ink-surface: #f2eee6;
-  --ink-text: #1c1917;
-  --ink-muted: #6c675f;
-  --ink-rule: rgb(28 25 23 / 0.10);
-  --ink-accent: #9a5b13;
-  --ink-highlight: #efd49588;
-}
+:root { color-scheme: light dark; }
 
-.dark {
-  --ink-paper: #161615;
-  --ink-surface: #1f1e1c;
-  --ink-text: #ece8df;
-  --ink-muted: #9c968c;
-  --ink-rule: rgb(236 232 223 / 0.11);
-  --ink-accent: #e3b25e;
-  --ink-highlight: #e3b25e40;
+html, body {
+  background-color: var(--ink-paper);
+  color: var(--ink-text);
 }
-

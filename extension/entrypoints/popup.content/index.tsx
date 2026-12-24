@@ -49,7 +49,6 @@ const actions: PopupAction[] = [
 		title: "Quote",
 		shortcut: "q",
 		onClick: sendSelection,
-		icon: "💬"
 	},
 ];
 

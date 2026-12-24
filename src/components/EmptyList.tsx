@@ -39,7 +39,7 @@ function DenyButton() {
 			onClick={handleDenyFromEmptyState}
 			className="inline-flex min-h-10 items-center rounded-md border border-[var(--ink-rule)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-text)] disabled:cursor-not-allowed disabled:opacity-50"
 		>
-			Deny this site
+			Block this site
 		</button>
 	);
 }

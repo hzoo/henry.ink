@@ -127,9 +127,9 @@ export function LoginButton() {
 							</div>
 							<button
 								onClick={() => { void logout(); }}
-								className="min-h-10 w-full px-3 py-2 text-left text-xs text-red-700 transition-colors hover:bg-[var(--ink-surface)] dark:text-red-400"
+								className="min-h-10 w-full px-3 py-2 text-left text-xs text-[var(--ink-danger)] transition-colors hover:bg-[var(--ink-surface)]"
 							>
-								Logout
+								Sign out
 							</button>
 						</div>
 					)}

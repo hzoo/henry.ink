@@ -36,6 +36,7 @@ function Attribution({ note, placementNotes }: { note: AnnotationView; placement
 
 function Placement({ notes }: { notes: AnnotationView[] }) {
   const placed = notes.find(note => readerAnchors.value?.anchors.has(note.uri));
+  if (!readerAnchors.value) return null;
   return placed
     ? <button class="reader-icon-button text-[var(--ink-accent)]" title="Show passage in article" aria-label="Show passage in article" onClick={() => showReaderAnchor(placed.uri)}><ReaderIcon name="arrow" /></button>
     : <span class="text-[11px] text-[var(--ink-muted)]" title="This passage could not be matched in this version of the article.">Unplaced</span>;
@@ -72,7 +73,7 @@ export function MarginNotes() {
   });
   const state = readerNotes.value;
   if (!currentUrl.value) return <p class="p-5 text-sm text-[var(--ink-muted)]">Open an article to see notes.</p>;
-  if (state.url !== currentUrl.value || state.status === 'loading') return <p class="p-5 text-sm text-[var(--ink-muted)]" role="status">Loading notes...</p>;
+  if (state.url !== currentUrl.value || state.status === 'loading') return <p class="p-5 text-sm text-[var(--ink-muted)]" role="status">Loading notes…</p>;
   if (state.status === 'idle') return <p class="p-5 text-sm text-[var(--ink-muted)]">Automatic lookup is off for this page.</p>;
   if (state.status === 'error') return <div class="p-5 text-sm"><p role="alert">Notes couldn’t be loaded.</p><button class="mt-3 underline underline-offset-4" onClick={() => notesRevision.value++}>Try again</button></div>;
   const { comments, commentGroups, highlights, bookmarks, hidden } = grouped.value;

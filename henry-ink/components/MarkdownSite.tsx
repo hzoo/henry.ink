@@ -123,7 +123,7 @@ export function MarkdownSite() {
 								rel="noopener noreferrer"
 								className="shrink-0 font-medium text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 							>
-								Open source ↗
+								Open original
 							</a>
 						</div>
 					)}
@@ -159,13 +159,13 @@ export function MarkdownSite() {
 			{contentState.type === "idle" && !currentUrl.value && (
 				<div className="flex flex-1 items-center justify-center py-8">
 					<div className="w-full max-w-[34rem]">
-						<div className="mb-8 flex items-center gap-3.5">
+						<div className="mb-8 flex items-center gap-[14px]">
 							<img
 								src="/hnote.webp"
 								alt=""
 								width={48}
 								height={48}
-								className="h-12 w-12 shrink-0 object-contain dark:invert"
+								className="size-[48px] shrink-0 object-contain dark:invert"
 							/>
 							<div>
 								<h1 className="font-serif text-3xl font-normal tracking-tight text-[var(--ink-text)]">

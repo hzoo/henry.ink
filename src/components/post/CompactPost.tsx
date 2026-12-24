@@ -65,7 +65,7 @@ export function CompactPost({
 
 	return (
 		<article className="relative min-w-0" data-post-rkey={getPostId(post.uri)}>
-			<div className="flex-1 min-w-0 pb-1 text-gray-600 dark:text-gray-400">
+			<div className="flex-1 min-w-0 pb-1 text-[var(--ink-muted)]">
 				<div className="flex items-center gap-x-1.5 flex-wrap text-sm">
 					<ExpandButton isExpanded={isExpanded} />
 					{isExpanded.value && (
@@ -84,7 +84,7 @@ export function CompactPost({
 							href={postAuthorUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="max-w-full font-semibold truncate hover:underline text-gray-800 dark:text-gray-100"
+							className="max-w-full font-semibold truncate hover:underline text-[var(--ink-text)]"
 						>
 							{post.author.displayName}
 						</a>
@@ -116,7 +116,7 @@ export function CompactPost({
 				</div>
 				{isExpanded.value && (
 					<div className="pl-11">
-						<div className="text-sm break-words text-gray-900 dark:text-gray-100">
+						<div className="text-sm break-words text-[var(--ink-text)]">
 							<PostText post={post} />
 							<PostEmbed post={post} />
 						</div>
@@ -128,10 +128,10 @@ export function CompactPost({
 				<div className="pl-4">
 					{/* Show loading/error only if we are the ones fetching (initialReplies was undefined) */}
 					{initialReplies === undefined && repliesError && (
-						<div role="alert" className="pl-1 pt-1 text-xs text-red-700 dark:text-red-400">
+						<div role="alert" className="pl-1 pt-1 text-xs text-[var(--ink-danger)]">
 							<p>Replies could not be loaded.</p>
 							<button type="button" disabled={isFetching} onClick={() => { void refetch(); }}
-								className="min-h-10 rounded px-2 underline focus-visible:outline-2 focus-visible:outline-gray-500 disabled:opacity-50">Try again</button>
+								className="min-h-10 rounded px-2 underline focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
 						</div>
 					)}
 					{actualReplies && actualReplies.length > 0 && (

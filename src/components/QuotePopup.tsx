@@ -276,7 +276,7 @@ function QuoteComposer() {
 							<svg
 								role="img"
 								aria-label="Posting…"
-								className="motion-safe:animate-spin h-4 w-4 text-white"
+								className="motion-safe:animate-spin h-4 w-4"
 								xmlns="http://www.w3.org/2000/svg"
 								fill="none"
 								viewBox="0 0 24 24"
@@ -306,14 +306,14 @@ function QuoteComposer() {
 					<div className="flex gap-3">
 						{/* User avatar */}
 						{userProfile.value?.avatar ? (
-							<img 
-								src={userProfile.value.avatar} 
+							<img
+								src={userProfile.value.avatar}
 								alt={userProfile.value.handle}
 								className="w-10 h-10 rounded-full object-cover"
 							/>
 						) : (
-							<div className="w-10 h-10 rounded-full bg-blue-600 flex-shrink-0 flex items-center justify-center">
-								<span className="text-white text-sm font-semibold">
+							<div className="w-10 h-10 rounded-full bg-[var(--ink-text)] flex-shrink-0 flex items-center justify-center">
+								<span className="text-[var(--ink-paper)] text-sm font-medium">
 									{userProfile.value?.handle?.charAt(0).toUpperCase() || 'U'}
 								</span>
 							</div>
@@ -321,21 +321,21 @@ function QuoteComposer() {
 						<div className="flex-1 min-w-0">
 							{/* User info */}
 							<div className="flex items-center gap-1 text-sm mb-1">
-								<span className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+								<span className="font-semibold text-[var(--ink-text)] truncate">
 									{userProfile.value?.handle || 'your-handle'}
 								</span>
-								<span className="text-gray-500 dark:text-gray-400">·</span>
-								<span className="text-gray-500 dark:text-gray-400">now</span>
+								<span className="text-[var(--ink-muted)]">·</span>
+								<span className="text-[var(--ink-muted)]">now</span>
 							</div>
 							{/* Editable textarea styled like a post */}
 							<textarea
 								id="quote-reply-textarea"
 								aria-label={initialQuote ? "Your comment" : "Your thoughts about this page"}
 								autoFocus
-								className="w-full bg-transparent outline-none resize-none text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 whitespace-pre-wrap break-words"
+								className="w-full bg-transparent outline-none resize-none text-sm text-[var(--ink-text)] placeholder:text-[var(--ink-muted)] whitespace-pre-wrap break-words"
 								rows={4}
 								style={{ fieldSizing: "content", minHeight: "60px", maxHeight: "300px" }}
-								placeholder={initialQuote ? "Add your comment..." : "Share your thoughts about this page..."}
+								placeholder={initialQuote ? "Add a comment…" : "Add a comment…"}
 								value={userText.value}
 								onInput={(e) => {
 									userText.value = (e.target as HTMLTextAreaElement).value;
@@ -347,17 +347,17 @@ function QuoteComposer() {
 							/>
 							{/* External embed preview */}
 							{previewMetadata.value && originalUrl && (
-								<div className="mt-1 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-									<div className="px-3 pt-2 pb-1 bg-gray-50 dark:bg-gray-900">
-										<div className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+								<div className="mt-1 border border-[var(--ink-rule)] rounded-lg overflow-hidden">
+									<div className="px-3 pt-2 pb-1 bg-[var(--ink-surface)]">
+										<div className="font-medium text-sm text-[var(--ink-text)] truncate">
 											{previewMetadata.value.title}
 										</div>
-										<div className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
+										<div className="text-xs text-[var(--ink-muted)] mt-1 line-clamp-2">
 											{previewMetadata.value.description}
 										</div>
 										{/* hr */}
-										<hr className="my-1 border-gray-200 dark:border-gray-700" />
-										<div className="text-xs text-gray-600 dark:text-gray-300 truncate">
+										<hr className="my-1 border-[var(--ink-rule)]" />
+										<div className="text-xs text-[var(--ink-muted)] truncate">
 											{new URL(originalUrl).hostname}
 										</div>
 									</div>
@@ -371,20 +371,19 @@ function QuoteComposer() {
 				{postError.value && (
 					<div role="alert" className="px-4 pb-2 text-xs">
 						{postError.value === "You must be logged in to post." ? (
-							<div className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
-								<span>Not logged in</span>
-								<span>→</span>
+							<div className="flex items-center gap-2 text-[var(--ink-muted)]">
+								<span>Not signed in</span>
 								<a
 									href={`https://bsky.app/intent/compose?text=${encodeURIComponent(failedPostText.value)}`}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
+									className="text-[var(--ink-accent)] font-medium"
 								>
 									Post on Bluesky
 								</a>
 							</div>
 						) : (
-							<div className="text-red-600 dark:text-red-400">
+							<div className="text-[var(--ink-danger)]">
 								{postError.value}
 							</div>
 						)}
@@ -396,18 +395,18 @@ function QuoteComposer() {
 							{/* Quote truncation info */}
 							{initialQuote && quotePreview.length > MAX_QUOTE_DISPLAY && (
 								<div className="space-y-2">
-									<div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
-										<span>Quote truncated ({quotePreview.length}→{MAX_QUOTE_DISPLAY} chars)</span>
+									<div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+										<span>Quote shortened to {MAX_QUOTE_DISPLAY} characters</span>
 										<button
 											onClick={() => isQuoteExpanded.value = !isQuoteExpanded.value}
-											className="inline-flex size-6 items-center justify-center text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+											className="inline-flex size-6 items-center justify-center text-[var(--ink-accent)]"
 											aria-label={isQuoteExpanded.value ? "Hide full quote" : "Show full quote"}
 											aria-expanded={isQuoteExpanded.value}
 										>
-											<svg 
+											<svg
 												className={`w-3 h-3 transition-transform ${isQuoteExpanded.value ? 'rotate-90' : ''}`}
-												fill="none" 
-												stroke="currentColor" 
+												fill="none"
+												stroke="currentColor"
 												viewBox="0 0 24 24"
 											>
 												<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -415,12 +414,12 @@ function QuoteComposer() {
 										</button>
 									</div>
 									{isQuoteExpanded.value && (
-										<div className="bg-gray-100 dark:bg-gray-800 rounded p-2 border border-gray-200 dark:border-gray-700 max-w-md">
+										<div className="bg-[var(--ink-surface)] rounded p-2 border border-[var(--ink-rule)] max-w-md">
 											<div className="flex items-start justify-between gap-2 mb-2">
-												<span className="text-xs font-medium text-gray-700 dark:text-gray-300">Full quote:</span>
+												<span className="text-xs font-medium text-[var(--ink-text)]">Full quote:</span>
 												<button
 													onClick={() => navigator.clipboard.writeText(initialQuote).catch(() => {})}
-													className="min-h-6 min-w-6 text-xs text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1 flex-shrink-0"
+													className="min-h-6 min-w-6 text-xs text-[var(--ink-accent)] flex items-center gap-1 flex-shrink-0"
 													aria-label="Copy full quote"
 													title="Copy full quote"
 												>
@@ -430,7 +429,7 @@ function QuoteComposer() {
 													Copy
 												</button>
 											</div>
-											<div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
+											<div className="text-xs text-[var(--ink-muted)] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
 												{initialQuote}
 											</div>
 										</div>
@@ -439,10 +438,10 @@ function QuoteComposer() {
 							)}
 							{/* Henry.ink link info */}
 							{userText.value.includes('[h↗]') && (
-								<div className="text-xs text-gray-600 dark:text-gray-400">
-									<span className="font-mono bg-gray-100 dark:bg-gray-700 dark:text-gray-300 px-1 rounded text-xs">[h↗]</span>
+								<div className="text-xs text-[var(--ink-muted)]">
+									<span className="font-mono bg-[var(--ink-surface)] px-1 rounded text-xs">[h↗]</span>
 									<span className="ml-1">
-									→ <a className="hover:text-gray-800 dark:hover:text-gray-200 font-normal" href={discussionShareUrl(originalUrl || 'your-url', postRkey)} target="_blank" rel="noopener noreferrer">henry.ink/{new URL(originalUrl || 'https://example.com').hostname}...</a>
+									→ <a className="hover:text-[var(--ink-text)] font-normal" href={discussionShareUrl(originalUrl || 'your-url', postRkey)} target="_blank" rel="noopener noreferrer">henry.ink/{new URL(originalUrl || 'https://example.com').hostname}...</a>
 									</span>
 								</div>
 							)}
@@ -450,7 +449,7 @@ function QuoteComposer() {
 						{/* Character count */}
 						<div className="ml-3">
 							<span
-								className={`text-sm ${remainingChars.value < 0 || remainingBytes.value < 0 ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-600 dark:text-gray-400"}`}
+								className={`text-sm ${remainingChars.value < 0 || remainingBytes.value < 0 ? "text-[var(--ink-danger)] font-semibold" : "text-[var(--ink-muted)]"}`}
 							>
 								{remainingBytes.value < 0 ? `${-remainingBytes.value} bytes over limit` : remainingChars.value}
 							</span>

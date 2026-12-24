@@ -23,14 +23,14 @@ export function EmbeddedRecordView({ record }: EmbeddedRecordViewProps) {
 	} as AppBskyFeedDefs.PostView;
 
 	return (
-		<article className="relative min-w-0 pl-3 mt-2 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 p-2">
+		<article className="relative min-w-0 pl-3 mt-2 border border-[var(--ink-rule)] rounded-md hover:bg-[var(--ink-surface)] p-2">
 			<div className="flex-1 min-w-0 pb-1">
-				<div className="flex items-center gap-x-1.5 flex-wrap text-gray-600 dark:text-gray-400 text-sm">
+				<div className="flex items-center gap-x-1.5 flex-wrap text-[var(--ink-muted)] text-sm">
 					<a
 						href={postAuthorUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="hover:underline font-medium text-gray-800 dark:text-gray-100 truncate max-w-[100px]"
+						className="hover:underline font-medium text-[var(--ink-text)] truncate max-w-[100px]"
 						title={record.author.displayName ?? record.author.handle}
 					>
 						{record.author.handle}
@@ -46,7 +46,7 @@ export function EmbeddedRecordView({ record }: EmbeddedRecordViewProps) {
 						{timeAgo}
 					</a>
 				</div>
-				<div className="text-sm break-words text-gray-900 dark:text-gray-100">
+				<div className="text-sm break-words text-[var(--ink-text)]">
 					<PostText post={postForText} />
 					{record.embeds && record.embeds.length > 0 && (
 						<div className="mt-2 flex flex-col gap-2">

@@ -156,7 +156,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 
 	return (
 		<div className="mt-1">
-			<div className="flex justify-between gap-4 text-gray-600 dark:text-gray-400 text-sm">
+			<div className="flex justify-between gap-4 text-[var(--ink-muted)] text-xs">
 				<Action
 					buttonRef={replyButtonRef}
 					name="Reply"
@@ -164,7 +164,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 					count={displayedReplyCount}
 					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleReplyClick}
-					className="hover:text-blue-700 dark:hover:text-blue-400"
+					className="hover:text-[var(--ink-text)]"
 					aria-expanded={isReplying.value}
 					disabled={replyMutation.isPending}
 				/>
@@ -174,7 +174,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 					count={repostCount ?? 0}
 					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleRepostClick}
-					className={`${reposted ? "text-green-700 dark:text-green-400" : "hover:text-green-700 dark:hover:text-green-400"} ${isRepostPending ? "opacity-75" : ""}`}
+					className={`${reposted ? "text-[var(--ink-accent)]" : "hover:text-[var(--ink-text)]"} ${isRepostPending ? "opacity-75" : ""}`}
 					aria-pressed={reposted}
 					disabled={isRepostPending}
 				/>
@@ -184,7 +184,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 					count={likeCount ?? 0}
 					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleLikeClick}
-					className={`${liked ? "text-pink-700 dark:text-pink-400" : "hover:text-pink-700 dark:hover:text-pink-400"} ${isLikePending ? "opacity-75" : ""}`}
+					className={`${liked ? "text-[var(--ink-accent)]" : "hover:text-[var(--ink-text)]"} ${isLikePending ? "opacity-75" : ""}`}
 					aria-pressed={liked}
 					disabled={isLikePending}
 				/>
@@ -200,7 +200,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 				/>
 			)}
 			{actionError.value && !submitError && (
-				<p role="alert" className="text-red-700 dark:text-red-400 text-xs mt-1">That didn’t go through. Try again.</p>
+				<p role="alert" className="text-[var(--ink-danger)] text-xs mt-1">That didn’t go through. Try again.</p>
 			)}
 		</div>
 	);

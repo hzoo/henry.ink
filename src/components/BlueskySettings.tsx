@@ -29,16 +29,16 @@ export function BlueskySettings() {
 	return (
 		<div className="space-y-4">
 			{/* Privacy Settings */}
-			<div className="p-4 border-b border-gray-200 dark:border-gray-700">
+			<div className="p-4 border-b border-[var(--ink-rule)]">
 				<div className="flex items-center justify-between mb-2 gap-1">
 					<div>
 						<label
 							htmlFor="auto-fetch"
-							className="text-sm font-medium text-gray-900 dark:text-gray-100"
+							className="text-sm font-medium text-[var(--ink-text)]"
 						>
 							Auto-search posts
 						</label>
-						<p className="text-xs text-gray-500 dark:text-gray-400">
+						<p className="text-xs text-[var(--ink-muted)]">
 							{autoFetchEnabled.value
 								? "Auto-search enabled for allowed sites"
 								: "Manual search only"}
@@ -54,11 +54,11 @@ export function BlueskySettings() {
 							onChange={handleAutoFetchToggle}
 						/>
 						<div
-							className={`w-9 h-5 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800 ${
+							className={`w-9 h-5 rounded-full transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ink-accent)] ${
 								autoFetchEnabled.value
-									? "bg-green-600"
-									: "bg-gray-300 dark:bg-gray-600"
-							} after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all ${
+									? "bg-[var(--ink-text)]"
+									: "bg-[var(--ink-muted)]"
+							} after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[var(--ink-paper)] after:rounded-full after:h-4 after:w-4 after:transition-all ${
 								autoFetchEnabled.value ? "after:translate-x-4" : ""
 							}`}
 						/>
@@ -67,30 +67,30 @@ export function BlueskySettings() {
 
 				{/* Domain status management for current site */}
 				{autoFetchEnabled.value && currentDomain.value && (
-					<div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+					<div className="mt-4 pt-4 border-t border-[var(--ink-rule)]">
 						<div className="flex flex-col gap-2">
-							<div className="flex items-center justify-between">
+							<div className="flex flex-col">
 								<div>
-									<p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+									<p className="text-sm font-medium text-[var(--ink-text)]">
 										{currentDomain.value}
 									</p>
 									{(() => {
 										const status = domainSettings.value[currentDomain.value];
 										if (status === "b") {
 											return (
-												<p className="text-xs text-red-700 dark:text-red-300">
+												<p className="text-xs text-[var(--ink-danger)]">
 													Site Blocked. Auto-search disabled.
 												</p>
 											);
 										} else if (status === "a") {
 											return (
-												<p className="text-xs text-green-700 dark:text-green-300">
+												<p className="text-xs text-[var(--ink-muted)]">
 													Site Allowed. Auto-search enabled.
 												</p>
 											);
 										} else {
 											return (
-												<p className="text-xs text-gray-700 dark:text-gray-300">
+												<p className="text-xs text-[var(--ink-text)]">
 													Default. Auto-search disabled (site not explicitly
 													allowed).
 												</p>
@@ -99,39 +99,39 @@ export function BlueskySettings() {
 									})()}
 								</div>
 								{/* Action buttons for current domain status */}
-								<div className="flex items-center gap-1 flex-shrink-0">
+								<div className="flex items-center gap-1 -ml-2">
 									<button
 										title="Allow this site for auto-search"
 										aria-label="Allow this site for auto-search"
 										onClick={() => handleSetCurrentDomainStatus("a")}
 										disabled={isAllowed.value}
-										className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-600"
+										className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 									>
-										<Icon name="arrowPath" className="w-3 h-3" />
+										Allow
 									</button>
 									<button
 										title="Block this site"
 										aria-label="Block this site"
 										onClick={() => handleSetCurrentDomainStatus("b")}
 										disabled={isBlocked.value}
-										className="p-1.5 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
+										className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 									>
-										<Icon name="xMark" className="w-3 h-3" />
+										Block
 									</button>
 									<button
 										title="Clear setting for this site"
 										aria-label="Clear setting for this site"
 										onClick={() => handleSetCurrentDomainStatus(null)}
 										disabled={!domainSettings.value[currentDomain.value]}
-										className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-500"
+										className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 									>
-										<Icon name="funnel" className="w-3 h-3" />
+										Clear
 									</button>
 								</div>
 							</div>
 							<button
 								onClick={() => (showDomainManager.value = true)}
-								className="text-xs text-slate-600 dark:text-slate-400 hover:underline hover:text-slate-800 dark:hover:text-slate-300 text-left flex items-center gap-1"
+								className="text-xs text-[var(--ink-muted)] hover:underline hover:text-[var(--ink-text)] text-left flex items-center gap-1"
 							>
 								<span>Manage all site settings</span>
 								<Icon name="chevronRight" className="h-3 w-3" />
@@ -141,15 +141,15 @@ export function BlueskySettings() {
 				)}
 
 				{/* New toggle for showQuotePopupOnSelection */}
-				<div className="flex items-center justify-between mb-2 gap-1 pt-4 border-t border-gray-200 dark:border-gray-700 mt-4">
+				<div className="flex items-center justify-between mb-2 gap-1 pt-4 border-t border-[var(--ink-rule)] mt-4">
 					<div>
 						<label
 							htmlFor="show-quote-popup"
-							className="text-sm font-medium text-gray-900 dark:text-gray-100"
+							className="text-sm font-medium text-[var(--ink-text)]"
 						>
 							Show quote popup on selection
 						</label>
-						<p className="text-xs text-gray-500 dark:text-gray-400">
+						<p className="text-xs text-[var(--ink-muted)]">
 							{showQuotePopupOnSelection.value
 								? "Popup will show on text selection"
 								: "Popup will not show on text selection"}
@@ -165,11 +165,11 @@ export function BlueskySettings() {
 							onChange={handleShowQuotePopupToggle}
 						/>
 						<div
-							className={`w-9 h-5 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800 ${
+							className={`w-9 h-5 rounded-full transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ink-accent)] ${
 								showQuotePopupOnSelection.value
-									? "bg-green-600"
-									: "bg-gray-300 dark:bg-gray-600"
-							} after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all ${
+									? "bg-[var(--ink-text)]"
+									: "bg-[var(--ink-muted)]"
+							} after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[var(--ink-paper)] after:rounded-full after:h-4 after:w-4 after:transition-all ${
 								showQuotePopupOnSelection.value ? "after:translate-x-4" : ""
 							}`}
 						/>

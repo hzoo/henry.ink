@@ -19,7 +19,7 @@ export const ErrorMessage = memo(
 			typeof message === "object" && message?.link ? message.link : null;
 
 		return (
-			<div class="p-4 m-3 text-red-700 bg-red-100 rounded-md dark:bg-red-900/30 dark:text-red-300">
+			<div class="px-4 pt-4 text-sm text-[var(--ink-text)]">
 				<span>
 					{messageText}
 					{messageLink && (
@@ -27,7 +27,7 @@ export const ErrorMessage = memo(
 							href={messageLink}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="ml-1 underline text-red-800 dark:text-red-200 hover:text-red-900 dark:hover:text-red-100 font-medium"
+							class="ml-1 underline underline-offset-4"
 						>
 							Link
 						</a>

@@ -16,12 +16,12 @@ interface ProfilePostProps {
 }
 
 export function ProfilePost({ 
-	post, 
-	displayItems = ["avatar", "displayName", "handle"] 
+	post,
+	displayItems = ["avatar", "displayName", "handle"]
 }: ProfilePostProps) {
 	if (!post || !post.author) {
 		return (
-			<div className="p-4 text-center text-gray-600 dark:text-gray-400">
+			<div className="p-4 text-center text-[var(--ink-muted)]">
 				Post data not available
 			</div>
 		);
@@ -36,12 +36,12 @@ export function ProfilePost({
 			: null;
 
 	return (
-		<article 
-			className="border-b border-gray-300 text-gray-900 dark:border-gray-600 dark:text-gray-100"
+		<article
+			className="border-b border-[var(--ink-rule)] text-[var(--ink-text)]"
 			data-post-uri={post.uri}
 			data-post-rkey={getPostId(post.uri)}
 		>
-			<div className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors rounded-md p-3">
+			<div className="hover:bg-[var(--ink-surface)] transition-colors rounded-md p-3">
 				<div className="flex flex-col">
 					<div className="flex items-center pb-1">
 						{displayItems.includes("avatar") && post.author.avatar && (
@@ -69,27 +69,27 @@ export function ProfilePost({
 										href={postAuthorUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="max-w-full break-all text-gray-600 dark:text-gray-400"
+										className="max-w-full break-all text-[var(--ink-muted)]"
 									>
 										{post.author.handle}
 									</a>
 								)}
 								{(displayItems.includes("displayName") ||
 									displayItems.includes("handle")) && (
-									<span className="text-gray-600 dark:text-gray-400">·</span>
+									<span className="text-[var(--ink-muted)]">·</span>
 								)}
 								<a
 									href={getPost(post.uri)}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-gray-600 hover:underline dark:text-gray-400"
+									className="text-[var(--ink-muted)] hover:underline"
 								>
 									{timeAgo}
 								</a>
 								<QuoteIndicator postUri={post.uri} />
 							</div>
 							{rootPost && (
-								<div className="flex items-center gap-x-1 text-gray-600 dark:text-gray-400">
+								<div className="flex items-center gap-x-1 text-[var(--ink-muted)]">
 									<a
 										href={getPost(rootPost.uri)}
 										target="_blank"
@@ -108,7 +108,7 @@ export function ProfilePost({
 					</div>
 
 					<div className="ml-0">
-						<div className="text-gray-900 dark:text-gray-100">
+						<div className="text-[var(--ink-text)]">
 							<PostText post={post} />
 						</div>
 						

@@ -45,7 +45,7 @@ export function SettingsToggle() {
 		>
 			<button
 				ref={triggerRef}
-				className="relative p-1.5 rounded-full text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+				className="relative inline-flex size-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 				onClick={toggleDropdown}
 				aria-label={autoFetchEnabled.value ? "Settings, auto-search on" : "Settings, auto-search off"}
 				aria-expanded={isOpen.value}
@@ -65,35 +65,35 @@ export function SettingsToggle() {
 						<Icon name="circle" className="h-2.5 w-2.5" />
 					)}
 				</div>
-				<Icon name="cog" className="h-5 w-5" />
+				<Icon name="cog" className="h-4 w-4" />
 			</button>
 
 			{isOpen.value && (
-				<div id="settings-menu" className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-md overflow-hidden z-20 border border-gray-200 dark:border-gray-700">
-					<div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+				<div id="settings-menu" className="absolute right-0 mt-2 w-80 bg-[var(--ink-paper)] rounded-md z-20 border border-[var(--ink-rule)] shadow-md">
+					<div className="px-4 py-3 border-b border-[var(--ink-rule)]">
 						<LoginButton />
 					</div>
 
-					<div className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600 py-2 px-4 flex items-center justify-between">
-						<h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
-							Privacy & Settings
+					<div className="bg-[var(--ink-surface)] border-b border-[var(--ink-rule)] py-2 px-4 flex items-center justify-between">
+						<h3 className="text-sm font-medium text-[var(--ink-text)]">
+							Settings
 						</h3>
 					</div>
 					<BlueskySettings />
 
-					<div className="border-t border-gray-200 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-700">
+					<div className="border-t border-[var(--ink-rule)] divide-y divide-[var(--ink-rule)]">
 						<a
 							href="https://github.com/hzoo/henry.ink"
 							target="_blank"
 							rel="noopener noreferrer"
-							className="flex items-center justify-between px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer"
+							className="flex items-center justify-between px-4 py-2 hover:bg-[var(--ink-surface)] cursor-pointer"
 						>
-							<span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-								Source Code
+							<span className="text-sm font-medium text-[var(--ink-text)]">
+								Source code
 							</span>
 							<Icon
 								name="github"
-								className="h-4 w-4 text-gray-400 dark:text-gray-500"
+								className="h-4 w-4 text-[var(--ink-muted)]"
 							/>
 						</a>
 						<button
@@ -101,15 +101,11 @@ export function SettingsToggle() {
 								lastSeenVersion.value = "0.0.0";
 								isOpen.value = false;
 							}}
-							className="flex items-center justify-between w-full px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer text-left"
+							className="flex items-center justify-between w-full px-4 py-2 hover:bg-[var(--ink-surface)] cursor-pointer text-left"
 						>
-							<span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-								Show Welcome
+							<span className="text-sm font-medium text-[var(--ink-text)]">
+								Show welcome
 							</span>
-							<Icon
-								name="arrowPath"
-								className="h-4 w-4 text-gray-400 dark:text-gray-500"
-							/>
 						</button>
 					</div>
 				</div>

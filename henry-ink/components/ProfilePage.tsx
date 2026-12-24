@@ -40,7 +40,7 @@ export function ProfilePage() {
 	});
 
 	// Filter posts to only show ones with links or quotes
-	const filteredPosts = feedQuery.data?.feed 
+	const filteredPosts = feedQuery.data?.feed
 		? filterProfilePosts(feedQuery.data.feed.map(item => item.post))
 		: [];
 
@@ -64,43 +64,29 @@ export function ProfilePage() {
 				)}
 
 				{error && !signedInOnly && (
-					<div role="alert" className="mb-6 p-4 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl">
-						<div className="flex items-center">
-							<svg
-								aria-hidden="true"
-								className="w-5 h-5 mr-2"
-								fill="currentColor"
-								viewBox="0 0 20 20"
-							>
-								<path
-									fillRule="evenodd"
-									d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-									clipRule="evenodd"
-								/>
-							</svg>
-							<span>This profile couldn’t be loaded.</span>
-						</div>
+					<div role="alert" className="py-4 text-sm text-[var(--ink-text)]">
+						<p>This profile couldn’t be loaded.</p>
 						<button type="button" disabled={profileQuery.isFetching || feedQuery.isFetching}
 							onClick={() => {
 								if (profileQuery.isError) void profileQuery.refetch();
 								if (feedQuery.isError) void feedQuery.refetch();
 							}}
-							className="mt-2 inline-flex min-h-10 items-center rounded px-3 text-sm font-medium hover:bg-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:hover:bg-red-900/50">Try again</button>
+							className="mt-1 inline-flex min-h-10 items-center rounded text-xs text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
 					</div>
 				)}
 
 				{profile && (
 					<>
 						{/* Profile Header */}
-						<ProfileHeader 
+						<ProfileHeader
 							profile={profile}
 						/>
 
 						{/* Posts Section */}
 						<div className="mb-3 sm:mb-4">
-							<h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">
+							<h2 className="text-base sm:text-lg font-semibold text-[var(--ink-text)]">
 								Annotations in recent activity
-								{feedQuery.data && <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
+								{feedQuery.data && <span className="ml-2 text-sm font-normal text-[var(--ink-muted)]">
 									({filteredPosts.length} posts)
 								</span>}
 							</h2>
@@ -110,7 +96,7 @@ export function ProfilePage() {
 							<div className="divide-y divide-[var(--ink-rule)] border-t border-[var(--ink-rule)]">
 								{filteredPosts.map((post) => (
 									<div key={post.uri}>
-										<ProfilePost 
+										<ProfilePost
 											post={post}
 											displayItems={["avatar", "displayName", "handle"]}
 										/>

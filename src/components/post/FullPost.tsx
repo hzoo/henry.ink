@@ -44,7 +44,7 @@ function CollapsePost({
 			type="button"
 			aria-label={isExpanded.value ? 'Hide replies' : 'Load replies'}
 			aria-expanded={isExpanded.value}
-			className="inline-flex min-h-10 items-center gap-1 rounded px-2 text-xs hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-gray-500 dark:hover:bg-gray-800"
+			className="inline-flex min-h-10 items-center gap-1 rounded px-2 text-xs hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 			onClick={() => (isExpanded.value = !isExpanded.value)}
 		>
 			{isExpanded.value ? (
@@ -95,7 +95,7 @@ export function FullPost({
 
 	if (!finalPostUri) {
 		return (
-			<div role="alert" className="p-4 text-center text-red-700 dark:text-red-400">
+			<div role="alert" className="p-4 text-center text-[var(--ink-danger)]">
 				This post couldn’t be found.
 			</div>
 		);
@@ -116,7 +116,7 @@ export function FullPost({
 		}
 
 		return (
-			<div role="alert" className="p-4 text-center text-red-700 dark:text-red-400 flex flex-col items-center">
+			<div role="alert" className="p-4 text-center text-[var(--ink-danger)] flex flex-col items-center">
 				<span>This post couldn’t be loaded.</span>
 			</div>
 		);
@@ -128,7 +128,7 @@ export function FullPost({
 		// The `if (error)` block above should catch this. If somehow error is null and post is null,
 		// this is a fallback.
 		return (
-			<div className="p-4 text-center text-gray-600 dark:text-gray-400">
+			<div className="p-4 text-center text-[var(--ink-muted)]">
 				Post data not available.
 			</div>
 		);
@@ -147,7 +147,7 @@ export function FullPost({
 			: null;
 
 	return (
-		<article 
+		<article
 			className="border-b border-[var(--ink-rule)]"
 			data-post-uri={post.uri}
 			data-post-rkey={getPostId(post.uri)}
@@ -233,11 +233,11 @@ export function FullPost({
 				filters={filters}
 				displayItems={displayItems}
 			/>
-			{isLoading && initialPost && isExpanded.value && <p className="p-3 text-xs text-gray-500" role="status">Loading replies…</p>}
-			{error && initialPost && isExpanded.value && <div className="p-3 text-xs text-gray-600 dark:text-gray-400" role="alert">
+			{isLoading && initialPost && isExpanded.value && <p className="p-3 text-xs text-[var(--ink-muted)]" role="status">Loading replies…</p>}
+			{error && initialPost && isExpanded.value && <div className="p-3 text-xs text-[var(--ink-muted)]" role="alert">
 				<p>Replies could not be loaded.</p>
 				<button type="button" disabled={isFetching} onClick={() => { void refetch(); }}
-					className="min-h-10 rounded px-2 underline focus-visible:outline-2 focus-visible:outline-gray-500 disabled:opacity-50">Try again</button>
+					className="min-h-10 rounded px-2 underline focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
 			</div>}
 		</article>
 	);

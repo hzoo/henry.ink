@@ -53,7 +53,7 @@ export function PostList({ posts }: PostListProps) {
 						className="inline-flex min-h-10 items-center rounded-md bg-[var(--ink-text)] px-4 py-2 text-xs font-medium text-[var(--ink-paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]"
 					>
 						<Icon name="send" className="mr-2 h-3.5 w-3.5" />
-						Add your comment
+						Add a comment
 					</button>
 					<p className="text-xs text-[var(--ink-muted)]">
 						Select page <span className="rounded bg-[var(--ink-highlight)] px-1 py-0.5 text-[var(--ink-text)]">text</span> to quote

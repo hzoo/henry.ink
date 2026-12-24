@@ -80,13 +80,13 @@ function renderWelcomeStep(): JSX.Element {
 				<em className="font-bold">browsing becomes searching</em>: relevant
 				discussions appear as you navigate the sites you allow.
 			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				akin to an early internet idea of{" "}
 				<a
 					href="https://en.wikipedia.org/wiki/Web_annotation"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-700 underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					web annotations
 				</a>
@@ -104,7 +104,7 @@ function renderWhatsNewStep(
 ): JSX.Element {
 	return (
 		<div>
-			<h3 className="font-semibold mb-1">
+			<h3 className="font-medium mb-1">
 				What's New (
 				{showWelcome ? `Up to v${currentVersion}` : `Since v${lastVersion}`})
 			</h3>
@@ -128,7 +128,7 @@ function renderWhatsNewStep(
 function renderHowItWorksStep(currentVersion: string): JSX.Element {
 	return (
 		<>
-			<h3 className="font-semibold">How it works + privacy</h3>
+			<h3 className="font-medium">How it works + privacy</h3>
 			<p>
 				Automatic search is off for each site until you allow it. A search
 				sends the page URL, and your IP address with it.
@@ -138,13 +138,13 @@ function renderHowItWorksStep(currentVersion: string): JSX.Element {
 				(bsky-search.henry.ink), which asks Bluesky. Signed in, it goes to
 				Bluesky.
 			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				Have questions or feedback? Find the code on{" "}
 				<a
 					href="https://github.com/hzoo/henry.ink"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-700 underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					GitHub (v{currentVersion})
 				</a>
@@ -164,20 +164,20 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/emilyliu.me/post/3lbssu4hrck2i"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-700 underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					Community Notes for the entire internet
 				</a>
 				"! Being able to tap into the existing conversations of the entire
 				Bluesky user base and more is powerful.
 			</p>
-			<p className="text-xs text-blue-700">
+			<p className="text-xs text-[var(--ink-muted)]">
 				Hoping for this project to work towards a similar{" "}
 				<a
 					href="https://atproto.com/articles/atproto-ethos"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-700 underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					ethos
 				</a>
@@ -190,7 +190,7 @@ function renderEthosStep(): JSX.Element {
 					href="https://bsky.app/profile/henryzoo.com"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-blue-700 underline"
+					className="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 				>
 					Henry
 				</a>
@@ -301,14 +301,14 @@ function FirstTimeDialog() {
 		<dialog
 			ref={dialogRef}
 			aria-label="Welcome to Bluesky Sidebar"
-			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center p-4 backdrop:bg-black/50"
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center p-4 backdrop:bg-black/30"
 			onCancel={(event) => {
 				event.preventDefault();
 				handleDismiss();
 			}}
 		>
-			<div className="relative bg-blue-100 border border-blue-300 p-4 rounded-lg max-h-[85vh] max-w-lg w-full flex flex-col">
-				<div className="text-sm text-blue-900 space-y-3 overflow-y-auto flex-grow mb-4">
+			<div className="relative bg-[var(--ink-paper)] border border-[var(--ink-rule)] p-4 rounded-lg shadow-xl max-h-[85vh] max-w-lg w-full flex flex-col">
+				<div className="text-sm text-[var(--ink-text)] space-y-3 overflow-y-auto flex-grow mb-4">
 					{/* Render the current step safely */}
 					{/* Check if steps[currentStep.value] exists before accessing .content */}
 					{steps.value[currentStep.value]?.content}
@@ -320,15 +320,15 @@ function FirstTimeDialog() {
 								// Use the unique step ID as the key
 								key={step.id}
 								onClick={() => (currentStep.value = index)}
-								className="group flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+								className="group flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 								aria-label={`Go to step ${index + 1}`}
 								aria-current={currentStep.value === index ? "step" : undefined}
 							>
 								<span
 									className={`h-2 w-2 rounded-full ${
 										currentStep.value === index
-											? "bg-blue-600"
-											: "bg-blue-300 group-hover:bg-blue-400"
+											? "bg-[var(--ink-text)]"
+											: "bg-[var(--ink-rule)] group-hover:bg-[var(--ink-muted)]"
 									}`}
 								/>
 							</button>
@@ -338,18 +338,18 @@ function FirstTimeDialog() {
 				<div className="flex justify-between gap-1">
 					<button
 						onClick={handleDismiss}
-						className="px-3 py-1.5 text-sm font-semibold text-white bg-yellow-700 rounded-md hover:bg-yellow-800 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-yellow-700"
+						className={`${isLastStep.value ? "invisible " : ""}min-h-10 px-3 text-xs font-medium text-[var(--ink-muted)] rounded-md hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]`}
 					>
 						Skip
 					</button>
 					<button
 						onClick={handleNext}
 						autoFocus
-						className="w-full px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						className="min-h-10 px-4 text-xs font-medium text-[var(--ink-paper)] bg-[var(--ink-text)] rounded-md transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]"
 					>
 						{isLastStep.value
-							? "Got it!"
-							: `Next (${currentStep.value + 1}/${totalSteps.value})`}
+							? "Done"
+							: "Next"}
 					</button>
 				</div>
 			</div>

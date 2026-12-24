@@ -14,8 +14,8 @@ import { EmbeddedRecordView } from "@/src/components/post/EmbeddedRecordView";
 // Helper component for informational messages (can be moved to a separate file later)
 function Info({ children }: { children: React.ReactNode }) {
 	return (
-		<div className="w-full rounded-xl border py-2 px-2.5 flex-row flex gap-2 bg-neutral-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 my-1">
-			<p className="text-sm text-slate-600 dark:text-slate-300">{children}</p>
+		<div className="w-full rounded-md border py-2 px-2.5 flex-row flex gap-2 bg-[var(--ink-surface)] border-[var(--ink-rule)] my-1">
+			<p className="text-sm text-[var(--ink-muted)]">{children}</p>
 		</div>
 	);
 }
@@ -24,11 +24,11 @@ function ImageEmbed({ content }: { content: AppBskyEmbedImages.View }) {
 	const images = content.images.slice(0, 4);
 	const count = images.length;
 	if (!count) return null;
-	return <div className={`mt-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
+	return <div className={`mt-2 overflow-hidden rounded-lg border border-[var(--ink-rule)] ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
 		{images.map((image, index) => <a key={image.thumb || index} href={webUrl(image.fullsize) ?? webUrl(image.thumb)}
 			target="_blank" rel="noopener noreferrer" title="Open full-size image (new tab)"
 			aria-label={image.alt || `Open image ${index + 1}`}
-			className={`block min-h-0 min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${count === 3 && index === 0 ? 'row-span-2' : ''}`}>
+			className={`block min-h-0 min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink-accent)] ${count === 3 && index === 0 ? 'row-span-2' : ''}`}>
 			<img src={image.thumb} alt={image.alt} loading="lazy"
 				className={`w-full object-cover ${count === 1 ? 'h-auto max-h-[500px]' : count === 2 ? 'aspect-square' : 'h-full'}`} />
 		</a>)}
@@ -65,28 +65,28 @@ function ExternalEmbed({
 			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="block w-full rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+			className="block w-full rounded-lg border border-[var(--ink-rule)] overflow-hidden hover:bg-[var(--ink-surface)] transition-colors duration-150"
 		>
 			{content.external.thumb && (
 				<img
 					src={content.external.thumb}
 					loading="lazy"
 					alt={`Thumbnail for ${content.external.title}`}
-					className="w-full aspect-[1.91/1] object-cover border-b border-slate-200 dark:border-slate-700"
+					className="w-full aspect-[1.91/1] object-cover border-b border-[var(--ink-rule)]"
 				/>
 			)}
 			<div className="p-2">
-				<p className="font-semibold text-sm text-slate-800 dark:text-slate-100 line-clamp-2 mb-0.5">
+				<p className="font-semibold text-sm text-[var(--ink-text)] line-clamp-2 mb-0.5">
 					{content.external.title}
 				</p>
 				{content.external.description && (
-					<p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+					<p className="text-xs text-[var(--ink-muted)] line-clamp-2">
 						{content.external.description}
 					</p>
 				)}
-				<div className="mt-1 pt-1 border-t border-slate-200 dark:border-slate-700">
-					<p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-						🌐 {toNiceDomain(content.external.uri)}
+				<div className="mt-1 pt-1 border-t border-[var(--ink-rule)]">
+					<p className="text-xs text-[var(--ink-muted)] line-clamp-1">
+						{toNiceDomain(content.external.uri)}
 					</p>
 				</div>
 			</div>
@@ -133,7 +133,7 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 				href={getPost(record.uri)}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="mt-2 block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline p-2 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
+				className="mt-2 block text-sm text-[var(--ink-accent)] hover:underline p-2 border border-[var(--ink-rule)] rounded-md hover:bg-[var(--ink-surface)]"
 			>
 				View Record
 			</a>
@@ -156,7 +156,7 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 	if (type === "app.bsky.embed.video#view") {
 		return (
 			<a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer"
-				className="inline-flex min-h-10 items-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline">
+				className="inline-flex min-h-10 items-center text-sm text-[var(--ink-accent)] hover:underline">
 				Watch video on Bluesky
 			</a>
 		);

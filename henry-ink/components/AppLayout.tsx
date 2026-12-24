@@ -162,7 +162,7 @@ function NoJsCue({ url }: { url: string }) {
 				No JS
 			</button>
 			{open.value && (
-				<div class="absolute left-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] p-3 text-xs shadow-md sm:left-auto sm:right-0">
+				<div class="absolute top-full z-50 mt-1 w-64 max-sm:fixed max-sm:inset-x-3 max-sm:top-11 max-sm:w-auto rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] p-3 text-xs shadow-md sm:right-0">
 					<p class="font-medium text-[var(--ink-text)]">Scripts are paused</p>
 					<p class="mt-1 leading-relaxed text-[var(--ink-muted)]">
 						Pages load without JavaScript so highlights stay safe. Interactive parts may appear blank.
@@ -174,7 +174,7 @@ function NoJsCue({ url }: { url: string }) {
 							rel="noopener noreferrer"
 							class="text-[var(--ink-text)] underline decoration-[var(--ink-rule)] underline-offset-4 hover:decoration-[var(--ink-accent)]"
 						>
-							Open source ↗
+							Open original
 						</a>
 						<a
 							href="https://github.com/hzoo/henry.ink/tree/main/extension"
@@ -182,7 +182,7 @@ function NoJsCue({ url }: { url: string }) {
 							rel="noopener noreferrer"
 							class="text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4"
 						>
-							Extension ↗
+							Extension
 						</a>
 					</div>
 				</div>
@@ -438,11 +438,11 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							href={currentUrl.value}
 							target="_blank"
 							rel="noopener noreferrer"
-							aria-label="Open original source (new tab)"
-							title="Open original source"
+							aria-label="Open original (new tab)"
+							title="Open original"
 							class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 						>
-							<span class="hidden md:inline">Source</span>
+							<span class="hidden md:inline">Original</span>
 							<svg
 								aria-hidden="true"
 								class="h-3 w-3"
@@ -594,7 +594,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					<div ref={mobileSidebarHeaderRef} class="absolute right-1 top-0 z-10 flex h-11 items-center lg:hidden">
 						<button
 							type="button"
-							class="inline-flex min-h-10 min-w-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+							class="inline-flex size-[40px] items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 							aria-label="Close notes"
 							title="Close notes"
 							onClick={() => (isMobileSidebarOpen.value = false)}

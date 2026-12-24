@@ -257,7 +257,7 @@ async function websiteFlows(width: number) {
     await discussion.getByRole('button', { name: 'Show quote in article', exact: true }).click();
     await page.waitForFunction(() => !!(document.querySelector('iframe') as HTMLIFrameElement)?.contentDocument?.querySelector('aside')?.shadowRoot?.activeElement);
     if (width < 1024) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
-    const commentButton = page.getByRole('button', { name: 'Add your comment', exact: true });
+    const commentButton = page.getByRole('button', { name: 'Add a comment', exact: true });
     await commentButton.click();
     const composer = page.getByRole('dialog', { name: 'Comment on this page', exact: true });
     await composer.waitFor();

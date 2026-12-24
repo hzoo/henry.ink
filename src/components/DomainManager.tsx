@@ -20,7 +20,7 @@ export function DomainManager({ onClose }: Props) {
 		<dialog
 			ref={dialogRef}
 			aria-labelledby="domain-manager-title"
-			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center backdrop:bg-black/50 dark:backdrop:bg-black/70"
+			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center backdrop:bg-black/30"
 			onCancel={(e) => {
 				e.preventDefault();
 				onClose();
@@ -32,15 +32,15 @@ export function DomainManager({ onClose }: Props) {
 				}
 			}}
 		>
-			<div className="bg-white dark:bg-gray-800 rounded-lg w-full max-w-md mx-4 flex flex-col max-h-[min(32rem,90vh)]">
+			<div className="bg-[var(--ink-paper)] border border-[var(--ink-rule)] shadow-xl rounded-lg w-full max-w-md mx-4 flex flex-col max-h-[min(32rem,90vh)]">
 				{/* Fixed Header */}
-				<div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-					<h2 id="domain-manager-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-						Manage Site Settings
+				<div className="flex items-center justify-between p-4 border-b border-[var(--ink-rule)] flex-shrink-0">
+					<h2 id="domain-manager-title" className="text-sm font-medium text-[var(--ink-text)]">
+						Site settings
 					</h2>
 					<button
 						onClick={onClose}
-						className="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"
+						className="inline-flex size-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 						aria-label="Close"
 					>
 						<Icon name="xMark" className="h-5 w-5" />
@@ -50,53 +50,53 @@ export function DomainManager({ onClose }: Props) {
 				{/* Scrollable Content */}
 				<div className="overflow-y-auto flex-1 overscroll-contain">
 					{currentSettingsArray.length > 0 ? (
-						<div className="divide-y divide-gray-200 dark:divide-gray-700">
+						<div className="divide-y divide-[var(--ink-rule)]">
 							{currentSettingsArray.map(([domain, status]) => (
 								<div
 									key={domain}
-									className="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-700/50 group gap-2"
+									className="flex flex-col px-3 pt-3 pb-1 hover:bg-[var(--ink-surface)]"
 								>
-									<span className="text-sm text-gray-900 dark:text-gray-100 truncate flex-1">
+									<span className="text-sm text-[var(--ink-text)] truncate">
 										{domain}
 										<span
-											className={`ml-2 text-xs px-1.5 py-0.5 rounded-full ${status === "a" ? "bg-green-100 text-green-700 dark:bg-green-700 dark:text-green-100" : "bg-red-100 text-red-700 dark:bg-red-700 dark:text-red-100"}`}
+											className={`ml-2 text-xs ${status === "a" ? "text-[var(--ink-muted)]" : "text-[var(--ink-danger)]"}`}
 										>
 											{status === "a" ? "Allowed" : "Blocked"}
 										</span>
 									</span>
-									<div className="flex items-center gap-1 flex-shrink-0">
+									<div className="flex items-center gap-1 -ml-2">
 										<button
 											title={`Allow ${domain}`}
 											aria-label={`Allow ${domain}`}
 											onClick={() => setDomainStatus(domain, "a")}
 											disabled={status === "a"}
-											className="p-1.5 rounded text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-green-600"
+											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 										>
-											<Icon name="arrowPath" className="w-3 h-3" />
+											Allow
 										</button>
 										<button
 											title={`Block ${domain}`}
 											aria-label={`Block ${domain}`}
 											onClick={() => setDomainStatus(domain, "b")}
 											disabled={status === "b"}
-											className="p-1.5 rounded text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-red-500"
+											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 										>
-											<Icon name="xMark" className="w-3 h-3" />
+											Block
 										</button>
 										<button
 											title={`Clear setting for ${domain}`}
 											aria-label={`Clear setting for ${domain}`}
 											onClick={() => setDomainStatus(domain, null)}
-											className="p-1.5 rounded text-gray-700 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-1 focus:ring-offset-1 focus:ring-gray-500"
+											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 										>
-											<Icon name="funnel" className="w-3 h-3" />
+											Clear
 										</button>
 									</div>
 								</div>
 							))}
 						</div>
 					) : (
-						<p className="text-center text-gray-500 dark:text-gray-400 p-4">
+						<p className="text-center text-[var(--ink-muted)] p-4">
 							No sites have specific settings yet. Default behavior applies.
 						</p>
 					)}

@@ -79,7 +79,7 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 					}
 				/>
 				<button type="button" disabled={isFetching} onClick={handleSearch}
-					className="mx-3 mb-3 min-h-10 rounded px-3 text-sm underline focus-visible:outline-2 focus-visible:outline-gray-500 disabled:opacity-50">Try again</button>
+					className="mx-4 mb-3 min-h-10 rounded text-xs text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
 			</div>}
 			{queryIsLoading || (wanted && restoring) ? (
 				<LoadingItemList />

@@ -48,12 +48,12 @@ export function TabbedSidebar({ autoAllowDomain }: TabbedSidebarProps) {
 
 	return (
 		<div className="relative flex h-full flex-col bg-[var(--ink-paper)] text-[var(--ink-text)]">
-			<div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-3 max-lg:pr-11">
+			<div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] px-[12px] max-lg:pr-[44px]">
 				<div
 					ref={tabsRef}
 					role="tablist"
 					aria-label="Discussion source"
-					className="flex min-w-0 items-center gap-1"
+					className="flex min-w-0 items-center gap-[4px]"
 					onKeyDown={event => {
 						const index = sources.findIndex(source => source.id === activeTab);
 						const next = event.key === "ArrowRight" ? (index + 1) % sources.length
@@ -76,7 +76,7 @@ export function TabbedSidebar({ autoAllowDomain }: TabbedSidebarProps) {
 							aria-controls={`${id}-${source.id}-panel`}
 							tabIndex={activeTab === source.id ? 0 : -1}
 							onClick={() => selectSource(source.id)}
-							className={`relative flex h-11 items-center justify-center px-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-accent)] ${
+							className={`relative flex h-11 items-center justify-center px-[10px] text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-accent)] ${
 								activeTab === source.id
 									? "font-medium text-[var(--ink-text)] after:absolute after:inset-x-1.5 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink-accent)]"
 									: "text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
@@ -86,7 +86,7 @@ export function TabbedSidebar({ autoAllowDomain }: TabbedSidebarProps) {
 						</button>
 					))}
 				</div>
-				<div className="flex h-10 w-10 shrink-0 items-center justify-end">
+				<div className="flex size-[40px] shrink-0 items-center justify-end">
 					{activeTab === "notes" && (
 						<button
 							type="button"

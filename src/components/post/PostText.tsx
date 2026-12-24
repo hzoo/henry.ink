@@ -34,7 +34,7 @@ export function PostText(props: Props) {
 					<>
 						{feature.did && (
 							<a
-								className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline dark:underline break-after-auto"
+								className="text-[var(--ink-accent)] hover:underline break-after-auto"
 								target="_blank"
 								rel="noopener noreferrer"
 								href={`https://bsky.app/profile/${encodeURIComponent(feature.did)}`}
@@ -59,7 +59,7 @@ export function PostText(props: Props) {
 							rel="noopener noreferrer"
 							aria-label="Open post on Bluesky"
 							title="Open post on Bluesky"
-							className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline text-xs"
+							className="text-[var(--ink-accent)] hover:underline text-xs"
 							onClick={(e: MouseEvent) => e.stopPropagation()}
 						>
 							[↗]
@@ -80,7 +80,7 @@ export function PostText(props: Props) {
 				text: segment.text,
 				component: (
 					<a
-						className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline dark:underline break-all"
+						className="text-[var(--ink-accent)] hover:underline break-all"
 						href={href}
 						target="_blank"
 						rel="noopener noreferrer"
@@ -99,7 +99,7 @@ export function PostText(props: Props) {
 						href={`https://bsky.app/hashtag/${encodedTag}`}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline dark:underline"
+						className="text-[var(--ink-accent)] hover:underline"
 						onClick={(e: MouseEvent) => e.stopPropagation()}
 					>
 						{segment.text}
@@ -117,7 +117,7 @@ export function PostText(props: Props) {
 	return (
 		<div
 			dir="auto"
-			className="text-gray-900 dark:text-gray-100 whitespace-pre-wrap [overflow-wrap:break-word] flex-1 text-sm"
+			className="text-[var(--ink-text)] whitespace-pre-wrap [overflow-wrap:break-word] flex-1 text-sm"
 		>
 			{content.map((segment, i) => (
 				<Fragment key={`${segment.text}-${i}`}>{segment.component}</Fragment>
@@ -127,7 +127,7 @@ export function PostText(props: Props) {
 					{tags.map((tag: string) => (
 						<span
 							key={tag}
-							className="text-blue-600 dark:text-blue-400 text-sm"
+							className="text-[var(--ink-accent)] text-sm"
 						>
 							#{tag}
 						</span>
