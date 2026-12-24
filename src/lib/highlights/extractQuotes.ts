@@ -1,4 +1,21 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
+import type { QuotingPost } from "@/src/lib/annotations/passages";
+
+export function postText(post: AppBskyFeedDefs.PostView): string {
+	const { text } = post.record as { text?: unknown };
+	return typeof text === "string" ? text : "";
+}
+
+export function quotingPost(post: AppBskyFeedDefs.PostView, titles: string[]): QuotingPost {
+	const view = post.embed?.$type === "app.bsky.embed.recordWithMedia#view" ? post.embed.media : post.embed;
+	const card = view?.$type === "app.bsky.embed.external#view" ? view.external : undefined;
+	return {
+		text: postText(post),
+		marked: extractQuotes(post),
+		titles: card?.title ? [...titles, card.title] : titles,
+		blurbs: card?.description ? [card.description] : [],
+	};
+}
 
 /**
  * Extract quoted text from a Bluesky post
@@ -100,21 +117,4 @@ function extractNameColonQuotes(text: string): string[] {
 	}
 
 	return quotes;
-}
-
-/**
- * Process an array of posts and extract all quotes
- */
-export function extractQuotesFromPosts(
-	posts: AppBskyFeedDefs.PostView[],
-): Array<{
-	post: AppBskyFeedDefs.PostView;
-	quotes: string[];
-}> {
-	return posts
-		.map((post) => ({
-			post,
-			quotes: extractQuotes(post),
-		}))
-		.filter((item) => item.quotes.length > 0);
 }

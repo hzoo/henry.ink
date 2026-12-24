@@ -1,9 +1,17 @@
 export interface QuoteAnchor { exact: string; prefix?: string; suffix?: string }
 
+export interface ArticleIndex {
+  text: string;
+  /** Elements left out because they were not visible, such as an article that has yet to fade in. */
+  unseen: WeakSet<Element>;
+  find: (anchor: QuoteAnchor) => Range | null;
+  range: (start: number, end: number) => Range | null;
+}
+
 const normalize = (text: string) => text.replace(/\s+/g, ' ');
 
 /** Index once per document, without changing article markup or selecting the first ambiguous match. */
-export function indexArticle(root: HTMLElement): (anchor: QuoteAnchor) => Range | null {
+export function indexArticle(root: HTMLElement): ArticleIndex {
   const doc = root.ownerDocument;
   const styles = new WeakMap<Element, CSSStyleDeclaration>();
   const styleFor = (element: Element) => {
@@ -14,9 +22,11 @@ export function indexArticle(root: HTMLElement): (anchor: QuoteAnchor) => Range 
     }
     return style;
   };
+  const unseen = new WeakSet<Element>();
   const excluded = 'script, style, noscript, nav, [hidden], [aria-hidden="true"]';
   const rootStyle = styleFor(root);
-  if (root.closest(excluded) || rootStyle?.display === 'none' || rootStyle?.opacity === '0') return () => null;
+  if (rootStyle?.opacity === '0') unseen.add(root);
+  if (root.closest(excluded) || rootStyle?.display === 'none' || rootStyle?.opacity === '0') return { text: '', unseen, find: () => null, range: () => null };
   const walker = doc.createTreeWalker(root, 5, {
     acceptNode(node) {
       const element = node.nodeType === 1 ? node as Element : node.parentElement;
@@ -24,6 +34,7 @@ export function indexArticle(root: HTMLElement): (anchor: QuoteAnchor) => Range 
         const style = styleFor(element);
         // Rejecting an element also prunes its descendants; no ancestor scan is
         // needed for display or opacity. Visibility can be overridden by a child.
+        if (node.nodeType === 1 && (style?.opacity === '0' || style?.visibility === 'hidden')) unseen.add(element);
         if (node.nodeType === 1 && (element.matches(excluded) || style?.display === 'none' || style?.opacity === '0')) return 2;
         if (node.nodeType === 3 && (style?.visibility === 'hidden' || style?.visibility === 'collapse')) return 2;
       }
@@ -75,7 +86,16 @@ export function indexArticle(root: HTMLElement): (anchor: QuoteAnchor) => Range 
     const item = nodes[first];
     return item && item.start <= offset ? item : undefined;
   };
-  return (anchor: QuoteAnchor): Range | null => {
+  const range = (from: number, to: number): Range | null => {
+    const start = nodeAt(from);
+    const end = nodeAt(to - 1);
+    if (!start || !end) return null;
+    const found = doc.createRange();
+    found.setStart(start.node, start.offsets[from - start.start]);
+    found.setEnd(end.node, end.offsets[to - 1 - end.start] + 1);
+    return found;
+  };
+  const find = (anchor: QuoteAnchor): Range | null => {
     const exact = normalize(anchor.exact).trim();
     if (!exact || exact.length > 20000) return null;
     const prefix = normalize(anchor.prefix ?? '');
@@ -88,15 +108,9 @@ export function indexArticle(root: HTMLElement): (anchor: QuoteAnchor) => Range 
       match = at;
     }
     if (match === -1) return null;
-    const start = nodeAt(match);
-    const endAt = match + exact.length - 1;
-    const end = nodeAt(endAt);
-    if (!start || !end) return null;
-    const range = doc.createRange();
-    range.setStart(start.node, start.offsets[match - start.start]);
-    range.setEnd(end.node, end.offsets[endAt - end.start] + 1);
-    return range;
+    return range(match, match + exact.length);
   };
+  return { text, unseen, find, range };
 }
 
 export function sameArticle(left: string, right: string): boolean {

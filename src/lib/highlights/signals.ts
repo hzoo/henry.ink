@@ -2,20 +2,13 @@ import { signal } from "@preact/signals";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 import type { ArticleContent } from "@/henry-ink/signals";
 
-export interface QuoteHighlight {
-	id: string;
-	postUri: string;
-	quote: string;
-	postData: AppBskyFeedDefs.PostView;
-}
-
-// Extracted quotes and completed placement in the current reader document.
-export const extractedQuotes = signal<QuoteHighlight[]>([]);
-export const quotesUrl = signal('');
+// The page's posts and their completed placement in the current reader document.
+export const pagePosts = signal<AppBskyFeedDefs.PostView[]>([]);
+export const pagePostsUrl = signal('');
 export const readerAnchors = signal<{
 	article: ArticleContent;
 	root: HTMLElement;
-	quotes: QuoteHighlight[] | null;
+	posts: AppBskyFeedDefs.PostView[] | null;
 	anchors: Map<string, HTMLElement>;
 } | null>(null);
 export const targetPostRkey = signal<string | null>(null);

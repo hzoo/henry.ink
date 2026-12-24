@@ -7,7 +7,7 @@ import { currentUrl } from "@/src/lib/messaging";
 import { MarkdownSite } from "@/henry-ink/components/MarkdownSite";
 import { contentStateSignal, activeTabSignal, type ContentMode } from "@/henry-ink/signals";
 import { isDarkMode } from "@/src/lib/settings";
-import { extractedQuotes, quotesUrl, readerAnchors, showReaderAnchor, linkedPostRkey, targetPostRkey } from '@/src/lib/highlights/signals';
+import { pagePosts, pagePostsUrl, readerAnchors, showReaderAnchor, linkedPostRkey, targetPostRkey } from '@/src/lib/highlights/signals';
 
 // Update page title based on content title or current URL
 effect(() => {
@@ -53,22 +53,22 @@ export function App() {
 		const target = targetPostRkey.value;
 		const url = currentUrl.value;
 		const article = contentStateSignal.value;
-		const quotes = extractedQuotes.value;
+		const posts = pagePosts.value;
 		const placement = readerAnchors.value;
 		if (!target || completedJump.current?.url !== url || completedJump.current?.post !== target) completedJump.current = null;
-		if (!target || article.type !== 'success' || article.url !== url || quotesUrl.value !== url) return;
+		if (!target || article.type !== 'success' || article.url !== url || pagePostsUrl.value !== url) return;
 		if (completedJump.current?.mode === article.mode) return;
-		const postQuotes = quotes.filter(quote => quote.postUri.split('/').at(-1) === target);
-		const currentPlacement = placement?.article === article && placement.root.isConnected && placement.quotes === quotes;
-		const placed = currentPlacement ? postQuotes.find(quote => placement.anchors.has(quote.id)) : undefined;
+		const targetPost = posts.find(post => post.uri.split('/').at(-1) === target);
+		const currentPlacement = placement?.article === article && placement.root.isConnected && placement.posts === posts;
+		const placed = currentPlacement && targetPost && placement.anchors.has(targetPost.uri);
 		if (placed) {
 			completedJump.current = { url, mode: article.mode, post: target };
-			showReaderAnchor(placed.id);
+			showReaderAnchor(targetPost.uri);
 			return;
 		}
 		// Wait for this document's completed placement, then show the discussion
 		// if a passage was removed or cannot be matched. Embeds have no text root.
-		if (postQuotes.length && article.mode !== 'embed' && !currentPlacement) return;
+		if (targetPost && article.mode !== 'embed' && !currentPlacement) return;
 		activeTabSignal.value = 'bluesky';
 		window.dispatchEvent(new Event('henry:show-notes'));
 		const frame = window.requestAnimationFrame(() => {

@@ -1,12 +1,14 @@
 import { useSignal, useSignalEffect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { indexArticle, matchesArticleTarget } from '@/src/lib/annotations/anchors';
+import { type ArticleIndex, indexArticle, matchesArticleTarget } from '@/src/lib/annotations/anchors';
+import { indexPassages } from '@/src/lib/annotations/passages';
+import { postText, quotingPost } from '@/src/lib/highlights/extractQuotes';
 import { readerNotes, noteSource, noteText } from '@/henry-ink/reader/notes';
-import { extractedQuotes, quotesUrl, readerAnchors } from '@/src/lib/highlights/signals';
+import { pagePosts, pagePostsUrl, readerAnchors } from '@/src/lib/highlights/signals';
 import type { ArticleContent } from '@/henry-ink/signals';
 import { createProviderLogo } from '@/src/components/ProviderLogo';
 
-interface InlineNote { id: string; exact: string; prefix?: string; suffix?: string; author: string; text: string; source: string; href: string; createdAt?: string }
+interface InlineNote { id: string; find: () => (Range | null)[]; author: string; text: string; source: string; href: string; createdAt?: string }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const olderDateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -88,7 +90,7 @@ function appendAttribution(doc: Document, parent: HTMLElement, note: InlineNote,
 export function InlineNotes({ root, article }: { root: HTMLElement; article: ArticleContent }) {
   const { url, resolvedUrl } = article;
   const revision = useSignal(0);
-  const index = useRef<{ root: HTMLElement; resolve: ReturnType<typeof indexArticle> } | null>(null);
+  const index = useRef<{ root: HTMLElement; article: ArticleIndex; passages: ReturnType<typeof indexPassages>; titles: string[] } | null>(null);
   const observer = useRef<MutationObserver | null>(null);
   const ownedHosts = useRef(new WeakSet<Node>());
   const expandedNotes = useRef(new Map<string, boolean>());
@@ -121,6 +123,11 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(invalidate, 100);
     };
+    const appeared = (event: Event) => {
+      if (index.current?.article.unseen.has(event.target as Element)) invalidate();
+    };
+    root.ownerDocument.addEventListener('animationend', appeared, { signal: controller.signal });
+    root.ownerDocument.addEventListener('transitionend', appeared, { signal: controller.signal });
     view.addEventListener('resize', resize, { signal: controller.signal });
     view.visualViewport?.addEventListener('resize', resize, { signal: controller.signal });
     return () => {
@@ -138,32 +145,34 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     const entries: InlineNote[] = notes.status === 'ready' && notes.url === url ? notes.items
       .filter(note => !note.labels.length && matchesArticleTarget(note.target, url, resolvedUrl) && note.anchor.kind === 'quote')
       .map(note => ({
-        id: note.uri, ...(note.anchor as { exact: string; prefix?: string; suffix?: string }),
+        id: note.uri, find: () => [index.current!.article.find(note.anchor as { exact: string; prefix?: string; suffix?: string })],
         author: note.author.name || note.author.handle || note.author.did,
         text: note.body?.kind === 'text' ? note.body.text.trim() || note.description?.trim() || ''
           : note.body ? noteText(note) : note.description?.trim() || '',
         source: noteSource(note), createdAt: note.createdAt,
         href: `https://margin.at/annotation/${encodeURIComponent(note.uri)}`,
       })) : [];
-    const quotes = quotesUrl.value === url ? extractedQuotes.value : null;
-    if (quotes) {
-      for (const quote of quotes) {
-        const post = quote.postData;
-        const record = post.record as { text?: unknown; createdAt?: unknown };
-        const [, , repo, , rkey] = quote.postUri.split('/');
-        entries.push({ id: quote.id, exact: quote.quote, author: post.author.displayName || post.author.handle,
-          text: typeof record.text === 'string' ? record.text : '', source: 'Bluesky',
+    const posts = pagePostsUrl.value === url ? pagePosts.value : null;
+    if (posts) {
+      for (const post of posts) {
+        const record = post.record as { createdAt?: unknown };
+        const [, , repo, , rkey] = post.uri.split('/');
+        entries.push({ id: post.uri, author: post.author.displayName || post.author.handle, text: postText(post), source: 'Bluesky',
+          find: () => index.current!.passages(quotingPost(post, index.current!.titles)).map(({ start, end }) => index.current!.article.range(start, end)),
           createdAt: typeof record.createdAt === 'string' ? record.createdAt : undefined,
           href: `https://bsky.app/profile/${encodeURIComponent(repo)}/post/${encodeURIComponent(rkey)}` });
       }
     }
     if (sourceChanged(observer.current?.takeRecords() ?? [])) index.current = null;
     const matched = new Map<string, HTMLElement>();
-    const placement = { article, root, quotes, anchors: matched };
+    const placement = { article, root, posts, anchors: matched };
     const clearPlacement = () => { if (readerAnchors.peek() === placement) readerAnchors.value = null; };
     if (!entries.length) { readerAnchors.value = placement; return clearPlacement; }
-    if (index.current?.root !== root) index.current = { root, resolve: indexArticle(root) };
-    const resolve = index.current.resolve;
+    if (index.current?.root !== root) {
+      const indexed = indexArticle(root);
+      const titles = [article.title, ...Array.from(root.querySelectorAll('h1'), heading => heading.textContent)].filter(title => !!title?.trim()) as string[];
+      index.current = { root, article: indexed, passages: indexPassages(indexed.text), titles };
+    }
     const hosts: HTMLElement[] = [];
     const controller = new AbortController();
     // Resolve before inserting discussion text so notes can never match other notes.
@@ -172,7 +181,8 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
       if (seen.has(note.id)) return false;
       seen.add(note.id);
       return true;
-    }).sort((a, b) => Number(!!b.text) - Number(!!a.text)).slice(0, 100).map(note => ({ note, range: resolve(note) }));
+    }).sort((a, b) => Number(!!b.text) - Number(!!a.text))
+      .flatMap(note => note.find().flatMap(range => range ? [{ note, range }] : [])).slice(0, 100);
     const nodeIds = new WeakMap<Node, number>();
     let nextNodeId = 0;
     const nodeId = (node: Node) => {
@@ -181,7 +191,6 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     };
     const groups = new Map<string, { range: Range; after: Node; notes: InlineNote[] }>();
     for (const { note, range } of resolved) {
-      if (!range) continue;
       const key = `${nodeId(range.startContainer)}:${range.startOffset}:${nodeId(range.endContainer)}:${range.endOffset}`;
       const group = groups.get(key);
       if (group) group.notes.push(note);
@@ -224,7 +233,7 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
           content.querySelector<HTMLElement>('.attribution')!.tabIndex = -1;
           highlights.appendChild(content);
         }
-        matched.set(note.id, host);
+        if (!matched.has(note.id)) matched.set(note.id, host);
       }
       if (highlights.childNodes.length) shadow.appendChild(highlights);
       after.parentNode?.insertBefore(host, (insertionTails.get(after) ?? after).nextSibling);

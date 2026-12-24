@@ -6,6 +6,7 @@ Henry.ink reads existing annotation records (currently Margin's `at.margin.note`
 
 - Source HTML and CSS render inside a same-origin HTML blob iframe with `sandbox="allow-same-origin"` (no script permission) plus a document CSP. Blob URLs are revoked on cleanup; using blobs rather than `srcdoc` preserves legacy rendering modes.
 - Parent-owned reader code handles selection, highlights, anchors, and link navigation. Source styles never enter the parent `<head>`. Inline note bodies render in shadow roots as plain text; CSS Highlights mark resolved quotes without mutating paragraph DOM.
+- Bluesky posts carry no selector, so their words are matched against the article's (`src/lib/annotations/passages.ts`): eight in a row, or a shorter phrase the author set apart. Titles, link-card text, and passages that occur twice are never placed.
 - The API sanitizes pages with the same allowlist the browser uses; the browser still sanitizes with its own parser on read.
 - **DOM-clobbering guard:** Anchors keep source `id`/`name` (even DOM property names like `id="title"` or `<a name="links">`) so in-page jumps work. Only property-clobbering `name`/`id` on images and non-link `name` attributes are stripped (embeds, forms, iframes, and objects are removed whole).
 - Flattened CSS `@import`s stay within capture budgets; `data-src`/`data-srcset` recover lazy images through the signed asset proxy. Script-driven typesetting, widgets, and media playback are not reproduced.

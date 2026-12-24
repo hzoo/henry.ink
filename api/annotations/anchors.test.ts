@@ -19,59 +19,59 @@ describe('reader quote anchoring', () => {
   test('matches across inline markup without changing the source DOM', () => {
     const root = article('<p>Before a <em>quoted</em> passage after.</p>');
     const before = root.innerHTML;
-    const range = indexArticle(root)({ exact: 'a quoted passage', prefix: 'Before ', suffix: ' after.' });
+    const range = indexArticle(root).find({ exact: 'a quoted passage', prefix: 'Before ', suffix: ' after.' });
     expect(range?.toString()).toBe('a quoted passage');
     expect(root.innerHTML).toBe(before);
   });
   test('rejects repeated quotes unless surrounding context uniquely identifies one', () => {
-    const find = indexArticle(article('<p>First repeated phrase.</p><p>Second repeated phrase.</p>'));
+    const find = indexArticle(article('<p>First repeated phrase.</p><p>Second repeated phrase.</p>')).find;
     expect(find({ exact: 'repeated phrase' })).toBeNull();
     const range = find({ exact: 'repeated phrase', prefix: 'Second ' });
     expect(range?.startContainer.parentElement?.textContent).toBe('Second repeated phrase.');
   });
   test('normalizes whitespace and retains correct DOM offsets', () => {
-    const range = indexArticle(article('<p>  A\n\t quoted <strong> passage</strong>  ends.</p>'))({ exact: 'A quoted passage' });
+    const range = indexArticle(article('<p>  A\n\t quoted <strong> passage</strong>  ends.</p>')).find({ exact: 'A quoted passage' });
     expect(range?.toString().replace(/\s+/g, ' ')).toBe('A quoted passage');
   });
   test('adds a text boundary between adjacent paragraphs', () => {
-    const range = indexArticle(article('<p>First sentence.</p><p>Next sentence.</p>'))({ exact: 'sentence. Next' });
+    const range = indexArticle(article('<p>First sentence.</p><p>Next sentence.</p>')).find({ exact: 'sentence. Next' });
     expect(range?.startContainer.parentElement?.tagName).toBe('P');
     expect(range?.endContainer.textContent).toBe('Next sentence.');
   });
   test('excludes scripts, navigation, hidden text, and unmatched quotes', () => {
-    const find = indexArticle(article('<nav>Not content</nav><script>Danger</script><p hidden>Hidden</p><p>Real text</p>'));
+    const find = indexArticle(article('<nav>Not content</nav><script>Danger</script><p hidden>Hidden</p><p>Real text</p>')).find;
     for (const exact of ['Not content', 'Danger', 'Hidden', 'missing', '']) expect(find({ exact })).toBeNull();
     expect(find({ exact: 'Real text' })?.toString()).toBe('Real text');
   });
   test('does not fold case or unrelated URL query parameters', () => {
-    expect(indexArticle(article('<p>Case sensitive</p>'))({ exact: 'case sensitive' })).toBeNull();
+    expect(indexArticle(article('<p>Case sensitive</p>')).find({ exact: 'case sensitive' })).toBeNull();
     expect(sameArticle('https://example.com/a#one', 'https://example.com/a#two')).toBe(true);
     expect(sameArticle('https://example.com/a?id=1', 'https://example.com/a?id=2')).toBe(false);
     expect(sameArticle('https://example.com/a', 'https://other.example/a')).toBe(false);
   });
   test('excludes CSS-hidden copies and treats line breaks as spaces', () => {
     const root = article('<p style="display:none">Hello world</p><p>Hello<br>world</p>');
-    const range = indexArticle(root)({ exact: 'Hello world' });
+    const range = indexArticle(root).find({ exact: 'Hello world' });
     expect(range).not.toBeNull();
     expect(range?.startContainer.parentElement?.hasAttribute('style')).toBe(false);
     expect(range?.endContainer.textContent).toBe('world');
   });
   test('prunes hidden ancestors but permits children that restore visibility', () => {
     const root = article('<div style="display:none"><p>Hidden display copy</p></div><div style="opacity:0"><p style="opacity:1">Hidden opacity copy</p></div><div aria-hidden="true"><p>Hidden accessibility copy</p></div><div style="visibility:hidden">Hidden text<p style="visibility:visible">Visible override</p></div><p>Readable end</p>');
-    const find = indexArticle(root);
+    const find = indexArticle(root).find;
     for (const exact of ['Hidden display copy', 'Hidden opacity copy', 'Hidden accessibility copy', 'Hidden text']) expect(find({ exact })).toBeNull();
     expect(find({ exact: 'Visible override' })?.toString()).toBe('Visible override');
     expect(find({ exact: 'Readable end' })?.toString()).toBe('Readable end');
     root.style.display = 'none';
-    expect(indexArticle(root)({ exact: 'Readable end' })).toBeNull();
+    expect(indexArticle(root).find({ exact: 'Readable end' })).toBeNull();
   });
   test('maps late endpoints across empty text nodes and block boundaries', () => {
     const root = article(`${'<p>Supporting text</p>'.repeat(200)}<p> \n </p><p>Prefix <em>late</em> quote</p><p>next block.</p>`);
-    const range = indexArticle(root)({ exact: 'late quote next', prefix: 'Prefix ', suffix: ' block.' });
+    const range = indexArticle(root).find({ exact: 'late quote next', prefix: 'Prefix ', suffix: ' block.' });
     expect(range?.startContainer.textContent).toBe('late');
     expect(range?.startOffset).toBe(0);
     expect(range?.endContainer.textContent).toBe('next block.');
     expect(range?.endOffset).toBe(4);
-    expect(indexArticle(root)({ exact: 'Supporting text' })).toBeNull();
+    expect(indexArticle(root).find({ exact: 'Supporting text' })).toBeNull();
   });
 });
