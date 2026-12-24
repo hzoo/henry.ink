@@ -190,3 +190,49 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
     dom.window.close();
   }
 });
+
+test('notes follow their own line when the source has no paragraph elements', async () => {
+  const cases: [html: string, expected: string][] = [
+    ['<table><tbody><tr><td><font>One<br><br>Two is <b>here</b>.<br><br>Three</font></td></tr></tbody></table>', 'One<br><br>Two is <b>here</b>.<br>|<br>Three'],
+    ['<table><tbody><tr><td>Two is here.</td><td>Three</td></tr></tbody></table>', '<td>Two is here.|</td>'],
+    ['<div>Two is <a href="/x">here</a>. And more<p>Three</p></div>', '. And more|<p>'],
+    ['<h5>Two is here.</h5><p>Three</p>', '</h5>|<p>'],
+    ['Two is here.', 'Two is here.|'],
+  ];
+  const dom = new JSDOM('<!doctype html><body><article></article><div id="mount"></div></body>', { url: 'https://henry.ink/', pretendToBeVisual: true });
+  dom.window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  const painted = new Map<string, { size: number }>();
+  Object.assign(dom.window, { CSS: { highlights: painted }, Highlight: class { size: number; constructor(...ranges: Range[]) { this.size = ranges.length; } } });
+  const prior = { window: globalThis.window, document: globalThis.document, AbortController: globalThis.AbortController, Event: globalThis.Event };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, AbortController: dom.window.AbortController, Event: dom.window.Event });
+  const { h, render, options } = await import('preact');
+  const previousAnimationFrame = options.requestAnimationFrame;
+  options.requestAnimationFrame = callback => { setTimeout(callback, 0); };
+  const { InlineNotes } = await import('@/henry-ink/reader/InlineNotes');
+  const { extractedQuotes, quotesUrl } = await import('@/src/lib/highlights/signals');
+  const root = dom.window.document.querySelector('article') as HTMLElement;
+  const mount = dom.window.document.querySelector('#mount') as HTMLElement;
+  const url = 'https://example.com/table';
+  try {
+    for (const [html, expected] of cases) {
+      root.innerHTML = html;
+      quotesUrl.value = url;
+      extractedQuotes.value = [{ id: 'q', quote: 'Two is here.', postUri: 'at://did:plc:test/app.bsky.feed.post/1',
+        postData: { author: { did: 'did:plc:test', handle: 'reader.test' }, record: { text: 'Comment' } } }] as unknown as typeof extractedQuotes.value;
+      render(h(InlineNotes, { root, article: { type: 'success', url, content: '', mode: 'archive' } }), mount);
+      for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setTimeout(resolve, 1));
+      expect(root.innerHTML.replace(/<aside.*?<\/aside>/, '|')).toContain(expected);
+      expect(painted.get('henry-notes')?.size).toBe(1);
+      render(null, mount);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      expect(root.innerHTML).toBe(html);
+    }
+  } finally {
+    render(null, mount);
+    options.requestAnimationFrame = previousAnimationFrame;
+    extractedQuotes.value = [];
+    quotesUrl.value = '';
+    Object.assign(globalThis, prior);
+    dom.window.close();
+  }
+});

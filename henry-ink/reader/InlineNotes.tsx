@@ -30,6 +30,30 @@ a:hover{opacity:.65}
 a:focus-visible,summary:focus-visible,.attribution:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:3px}
 `;
 
+const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'br', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd',
+  'label', 'mark', 'picture', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'svg', 'time', 'tt', 'u', 'var', 'wbr']);
+
+/** The node a passage's note follows: its paragraph, or its line where the source separates lines with <br>. */
+function passageEnd(range: Range, root: HTMLElement): Node {
+  const end = range.endContainer;
+  const paragraph = end.parentElement?.closest('p, li, blockquote, pre, h1, h2, h3, h4, h5, h6');
+  if (paragraph && paragraph !== root && root.contains(paragraph)) return paragraph.closest('a') || paragraph;
+  let node: Node = end.parentElement?.closest('svg') ?? end;
+  const link = node.parentElement?.closest('a');
+  if (link && root.contains(link)) node = link;
+  for (;;) {
+    while (node.nodeName !== 'BR') {
+      const next = node.nextSibling;
+      if (!next) break;
+      if (next.nodeType === 1 && !INLINE.has((next as Element).localName)) return node;
+      node = next;
+    }
+    const parent = node.parentElement;
+    if (node.nodeName === 'BR' || !parent || parent === root || !INLINE.has(parent.localName)) return node;
+    node = parent;
+  }
+}
+
 function appendAttribution(doc: Document, parent: HTMLElement, note: InlineNote, controller: AbortController) {
   const attribution = doc.createElement('span');
   attribution.className = 'attribution';
@@ -155,19 +179,17 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
       if (!nodeIds.has(node)) nodeIds.set(node, nextNodeId++);
       return nodeIds.get(node)!;
     };
-    const groups = new Map<string, { range: Range; notes: InlineNote[] }>();
+    const groups = new Map<string, { range: Range; after: Node; notes: InlineNote[] }>();
     for (const { note, range } of resolved) {
       if (!range) continue;
       const key = `${nodeId(range.startContainer)}:${range.startOffset}:${nodeId(range.endContainer)}:${range.endOffset}`;
       const group = groups.get(key);
       if (group) group.notes.push(note);
-      else groups.set(key, { range, notes: [note] });
+      else groups.set(key, { range, after: passageEnd(range, root), notes: [note] });
     }
     const ranges: Range[] = [];
-    const insertionTails = new Map<Element, HTMLElement>();
-    for (const { notes: passageNotes, range } of groups.values()) {
-      const paragraph = range.endContainer.parentElement?.closest('p, li, blockquote, pre, h1, h2, h3, h4');
-      if (!paragraph || !root.contains(paragraph)) continue;
+    const insertionTails = new Map<Node, HTMLElement>();
+    for (const { notes: passageNotes, range, after } of groups.values()) {
       const host = root.ownerDocument.createElement('aside');
       ownedHosts.current.add(host);
       host.setAttribute('aria-label', passageNotes.length === 1 ? `${passageNotes[0].source} note by ${passageNotes[0].author}` : `${passageNotes.length} notes on this passage`);
@@ -205,10 +227,8 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
         matched.set(note.id, host);
       }
       if (highlights.childNodes.length) shadow.appendChild(highlights);
-      const insertionPoint = paragraph.closest('a') || paragraph;
-      const tail = insertionTails.get(insertionPoint) || insertionPoint;
-      insertionPoint.parentNode?.insertBefore(host, tail.nextSibling);
-      insertionTails.set(insertionPoint, host);
+      after.parentNode?.insertBefore(host, (insertionTails.get(after) ?? after).nextSibling);
+      insertionTails.set(after, host);
       hosts.push(host);
       ranges.push(range);
     }
