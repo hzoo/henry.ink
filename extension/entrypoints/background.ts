@@ -18,12 +18,12 @@ export default defineBackground({
 		else browser.runtime.onInstalled.addListener(() => void setupContextMenus());
 
 		// Context menu selections by window, until that window's side panel takes them.
-		const pending = new Map<number, string>();
+		const pending = new Map<number, { tabId?: number; selection: string }>();
 
 		browser.contextMenus.onClicked.addListener((info, tab) => {
 			const windowId = tab?.windowId;
 			if (info.menuItemId !== CONTEXT_MENU_ID_SELECTION || !info.selectionText || windowId === undefined) return;
-			pending.set(windowId, info.selectionText);
+			pending.set(windowId, { tabId: tab?.id, selection: info.selectionText });
 			// Opening must happen before any await, while the click still counts as a user gesture.
 			const opened: Promise<void> = import.meta.env.FIREFOX
 				? firefoxSidebar().open()

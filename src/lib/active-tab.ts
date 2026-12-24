@@ -20,8 +20,8 @@ export async function followActiveTab(): Promise<void> {
 	// The background holds a context menu selection until this window's panel takes it.
 	const takePendingSelection = async () => {
 		try {
-			const selection: string | null | undefined = await browser.runtime.sendMessage({ type: "TAKE_SELECTION", windowId });
-			if (selection) quotedSelection.value = selection;
+			const taken: { tabId?: number; selection: string } | null | undefined = await browser.runtime.sendMessage({ type: "TAKE_SELECTION", windowId });
+			if (taken && taken.tabId === activeTabId) quotedSelection.value = taken.selection;
 		} catch (error) {
 			console.error("Error reading the pending selection:", error);
 		}
