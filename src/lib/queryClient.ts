@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type Query } from "@tanstack/react-query";
 import { experimental_createQueryPersister, type PersistedQuery } from "@tanstack/react-query-persist-client";
 import { openDB, type IDBPDatabase } from 'idb';
 import type { AppBskyFeedDefs } from '@atcute/bluesky';
@@ -151,6 +151,19 @@ export function updatePostActionCache(
 	}
 }
 
+// A fetch already under way answers from before the write, and replaces the data when it lands.
+function applyNowAndAfterFetch(client: QueryClient, query: Query | undefined, apply: () => void) {
+	apply();
+	if (!query || query.state.fetchStatus === 'idle') return;
+	const stop = client.getQueryCache().subscribe(event => {
+		if (event.query !== query) return;
+		if (event.type === 'removed') return stop();
+		if (event.type !== 'updated' || query.state.fetchStatus !== 'idle') return;
+		stop();
+		apply();
+	});
+}
+
 // Show the viewer's new post at once. Refetching instead can lose it: Bluesky indexes writes late.
 export function addOwnPostCache(
 	client: QueryClient,
@@ -164,8 +177,10 @@ export function addOwnPostCache(
 	};
 	if ('pageUrl' in target) {
 		const key = ['posts', target.pageUrl, did];
-		const posts = client.getQueryData<AppBskyFeedDefs.PostView[]>(key);
-		if (posts && !posts.some(item => item.uri === post.uri)) save(key, [post, ...posts]);
+		applyNowAndAfterFetch(client, client.getQueryCache().find({ queryKey: key }), () => {
+			const posts = client.getQueryData<AppBskyFeedDefs.PostView[]>(key);
+			if (posts && !posts.some(item => item.uri === post.uri)) save(key, [post, ...posts]);
+		});
 		return;
 	}
 
@@ -189,12 +204,20 @@ export function addOwnPostCache(
 	for (const query of client.getQueryCache().findAll({
 		predicate: query => query.queryKey[2] === did && ['posts', 'authorFeed', 'thread'].includes(query.queryKey[0] as string),
 	})) {
+		if (query.queryKey[0] === 'thread') {
+			applyNowAndAfterFetch(client, query, () => {
+				if (!query.state.data) return;
+				changed = false;
+				const next = addReply(query.state.data as Thread);
+				if (changed) save(query.queryKey, next);
+			});
+			continue;
+		}
 		const previous = query.state.data;
 		if (!previous) continue;
 		changed = false;
 		let next: unknown;
 		if (query.queryKey[0] === 'posts') next = (previous as AppBskyFeedDefs.PostView[]).map(bump);
-		else if (query.queryKey[0] === 'thread') next = addReply(previous as Thread);
 		else {
 			const feed = previous as { feed: AppBskyFeedDefs.FeedViewPost[] };
 			next = { ...feed, feed: feed.feed.map(item => ({ ...item, post: bump(item.post) })) };

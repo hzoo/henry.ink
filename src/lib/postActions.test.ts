@@ -147,3 +147,45 @@ test('a posted comment joins the list for its page only', () => {
     queryClient.clear();
   }
 });
+
+test('a fetch under way when the viewer posts cannot take the post away', async () => {
+  const persist = spyOn(appPersister, 'persistQueryByKey').mockResolvedValue();
+  const did = 'did:plc:writer';
+  const state = { session: { info: { sub: did } } } as unknown as AtCuteState;
+  const record = { $type: 'app.bsky.feed.post' as const, text: 'Mine', createdAt: '2026-01-01T00:00:00Z' };
+  const post = (rkey: string): AppBskyFeedDefs.PostView => ({
+    uri: `at://did:plc:author/app.bsky.feed.post/${rkey}`, cid: rkey, author: { did: 'did:plc:author', handle: 'author.test' },
+    indexedAt: '2026-01-01T00:00:00Z', replyCount: 0, record: { ...record, text: rkey },
+  });
+  const under = <T>(key: unknown[], initial: T | undefined) => {
+    if (initial) queryClient.setQueryData(key, initial);
+    let answer!: (value: T) => void;
+    const fetching = queryClient.fetchQuery({ queryKey: key, staleTime: 0, persister: undefined,
+      queryFn: () => new Promise<T>(resolve => { answer = resolve; }) });
+    return async (value: T) => { answer(value); await fetching; await Bun.sleep(5); };
+  };
+  const uris = (key: unknown[]) => queryClient.getQueryData<AppBskyFeedDefs.PostView[]>(key)?.map(item => item.uri);
+  const mine = `at://${did}/app.bsky.feed.post/mine` as const;
+  try {
+    for (const initial of [[post('old')], undefined]) {
+      const key = ['posts', `https://example.com/${initial ? 'loaded' : 'first'}`, did];
+      const land = under(key, initial);
+      await Bun.sleep(0);
+      showOwnPost(state, { uri: mine, cid: 'mine' }, record, { pageUrl: key[1] as string });
+      expect(uris(key)).toEqual(initial ? [mine, initial[0].uri] : undefined);
+      await land([post('new')]);
+      expect(uris(key)).toEqual([mine, post('new').uri]);
+      expect(queryClient.getQueryState(key)?.fetchStatus).toBe('idle');
+    }
+    const parent = post('parent');
+    const key = ['thread', parent.uri, did];
+    const land = under<Thread>(key, { post: parent, replies: [] });
+    await Bun.sleep(0);
+    showOwnPost(state, { uri: mine, cid: 'mine' }, record, { parent });
+    await land({ post: parent, replies: [] });
+    expect(queryClient.getQueryData<Thread>(key)?.replies?.map(reply => reply.post.uri)).toEqual([mine]);
+  } finally {
+    persist.mockRestore();
+    queryClient.clear();
+  }
+});
