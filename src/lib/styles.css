@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./ink.css";
+@import "./controls.css";
 @source "../";
 
 :root { color-scheme: light dark; }

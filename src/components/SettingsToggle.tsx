@@ -1,41 +1,31 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { BlueskySettings } from "./BlueskySettings";
-import { autoFetchEnabled } from "@/src/lib/settings";
-import { Icon } from "@/src/components/Icon";
+import { BlueskySettings } from "@/src/components/BlueskySettings";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { lastSeenVersion } from "@/src/lib/extension-signals";
 import { LoginButton } from "@/src/components/LoginButton";
 
+const row = "flex min-h-10 w-full items-center px-4 text-left text-xs text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink-accent)]";
+
 export function SettingsToggle() {
 	const isOpen = useSignal(false);
-	const dropdownRef = useRef<HTMLDivElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 
-	const toggleDropdown = () => {
-		isOpen.value = !isOpen.value;
-	};
-
 	useEffect(() => {
-		const handleClickOutside = (event: MouseEvent) => {
-			if (
-				dropdownRef.current &&
-				!dropdownRef.current.contains(event.target as Node)
-			) {
-				isOpen.value = false;
-			}
-		};
-
-		document.addEventListener("mousedown", handleClickOutside);
-		return () => {
-			document.removeEventListener("mousedown", handleClickOutside);
-		};
-	}, [isOpen]);
+		if (!isOpen.value) return;
+		const controller = new AbortController();
+		document.addEventListener("mousedown", event => {
+			if (!menuRef.current?.contains(event.target as Node)) isOpen.value = false;
+		}, { signal: controller.signal });
+		return () => controller.abort();
+	}, [isOpen.value]);
 
 	return (
 		<div
-			className="relative"
-			ref={dropdownRef}
-			onKeyDown={(event) => {
+			class="relative"
+			ref={menuRef}
+			onKeyDown={event => {
 				if (event.key !== "Escape" || !isOpen.value) return;
 				event.preventDefault();
 				event.stopPropagation();
@@ -45,68 +35,26 @@ export function SettingsToggle() {
 		>
 			<button
 				ref={triggerRef}
-				className="relative inline-flex size-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-				onClick={toggleDropdown}
-				aria-label={autoFetchEnabled.value ? "Settings, auto-search on" : "Settings, auto-search off"}
+				type="button"
+				class="reader-icon-button text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
+				onClick={() => { isOpen.value = !isOpen.value; }}
+				aria-label="Settings"
+				title="Settings"
 				aria-expanded={isOpen.value}
 				aria-controls="settings-menu"
 			>
-				<div
-					className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ${
-						autoFetchEnabled.value ? "bg-green-500" : "bg-yellow-500"
-					} flex items-center justify-center`}
-					title={
-						autoFetchEnabled.value
-							? "Auto-fetch enabled - Posts are automatically loaded"
-							: "Auto-fetch disabled - Manual refresh only"
-					}
-				>
-					{autoFetchEnabled.value && (
-						<Icon name="circle" className="h-2.5 w-2.5" />
-					)}
-				</div>
-				<Icon name="cog" className="h-4 w-4" />
+				<ReaderIcon name="settings" />
 			</button>
-
 			{isOpen.value && (
-				<div id="settings-menu" className="absolute right-0 mt-2 w-80 bg-[var(--ink-paper)] rounded-md z-20 border border-[var(--ink-rule)] shadow-md">
-					<div className="px-4 py-3 border-b border-[var(--ink-rule)]">
-						<LoginButton />
-					</div>
-
-					<div className="bg-[var(--ink-surface)] border-b border-[var(--ink-rule)] py-2 px-4 flex items-center justify-between">
-						<h3 className="text-sm font-medium text-[var(--ink-text)]">
-							Settings
-						</h3>
-					</div>
+				<div id="settings-menu" class="absolute right-0 top-full z-20 max-h-[calc(100dvh-60px)] w-[min(20rem,calc(100vw-8px))] divide-y divide-[var(--ink-rule)] overflow-y-auto rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] text-[var(--ink-text)] shadow-md">
+					<div class="px-4 py-1"><LoginButton row /></div>
 					<BlueskySettings />
-
-					<div className="border-t border-[var(--ink-rule)] divide-y divide-[var(--ink-rule)]">
-						<a
-							href="https://github.com/hzoo/henry.ink"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="flex items-center justify-between px-4 py-2 hover:bg-[var(--ink-surface)] cursor-pointer"
-						>
-							<span className="text-sm font-medium text-[var(--ink-text)]">
-								Source code
-							</span>
-							<Icon
-								name="github"
-								className="h-4 w-4 text-[var(--ink-muted)]"
-							/>
-						</a>
-						<button
-							onClick={() => {
-								lastSeenVersion.value = "0.0.0";
-								isOpen.value = false;
-							}}
-							className="flex items-center justify-between w-full px-4 py-2 hover:bg-[var(--ink-surface)] cursor-pointer text-left"
-						>
-							<span className="text-sm font-medium text-[var(--ink-text)]">
-								Show welcome
-							</span>
-						</button>
+					<div>
+						<button type="button" class={row} onClick={() => {
+							lastSeenVersion.value = "0.0.0";
+							isOpen.value = false;
+						}}>Show welcome</button>
+						<a href="https://github.com/hzoo/henry.ink" target="_blank" rel="noopener noreferrer" class={row}>Source code</a>
 					</div>
 				</div>
 			)}

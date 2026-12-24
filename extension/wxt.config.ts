@@ -1,7 +1,6 @@
 import { defineConfig } from "wxt";
 import tailwindcss from "@tailwindcss/vite";
 import preact from "@preact/preset-vite";
-import svgr from "vite-plugin-svgr";
 import { version } from "./package.json";
 import { injectOauthEnvForExtension } from "../scripts/inject-oauth-plugin";
 import { resolve } from "node:path";
@@ -48,7 +47,6 @@ export default defineConfig({
 		plugins: [
 			preact(),
 			tailwindcss(),
-			svgr(),
 			injectOauthEnvForExtension(env.browser),
 		]
 	}),

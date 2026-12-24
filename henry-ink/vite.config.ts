@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import preact from "@preact/preset-vite";
-import svgr from "vite-plugin-svgr";
 import { validateApiEnv } from '../scripts/api-env-plugin';
 import {
 	injectOauthEnv,
@@ -18,7 +17,7 @@ export default defineConfig({
 		outDir: "dist",
 		emptyOutDir: true,
 	},
-	plugins: [preact(), tailwindcss(), svgr(), injectOauthEnv(), validateApiEnv()],
+	plugins: [preact(), tailwindcss(), injectOauthEnv(), validateApiEnv()],
 	resolve: {
 		alias: {
 			"@": path.resolve(__dirname, "../"),

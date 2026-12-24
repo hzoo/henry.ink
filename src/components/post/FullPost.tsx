@@ -1,244 +1,60 @@
 import { useSignal } from "@preact/signals";
-import { useQuery } from "@tanstack/react-query";
+import type { AppBskyFeedDefs } from "@atcute/bluesky";
 
 import { PostReplies } from "@/src/components/post/PostReplies";
+import { RepliesError } from "@/src/components/post/RepliesError";
 import { CompactPostActions } from "@/src/components/post/CompactPostActions";
-import { Icon } from "@/src/components/Icon";
 import { PostEmbed } from "@/src/components/post/PostEmbed";
+import { PostMeta } from "@/src/components/post/PostMeta";
 import { PostText } from "@/src/components/post/PostText";
 import { QuoteIndicator } from "@/src/components/highlights/QuoteIndicator";
-
-import {
-	getAuthorUrl,
-	getPost,
-	getAtUriFromUrl,
-	getPostId,
-} from "@/src/lib/utils/postUrls";
-import { getTimeAgo } from "@/src/lib/utils/time";
-import { fetchProcessedThread, type Thread } from "@/src/lib/threadUtils";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
+import { useThread } from "@/src/hooks/useThread";
 import { isRecord } from "@/src/lib/postActions";
-import type { PostFilter } from "@/src/lib/postFilters";
-import { applyFilters } from "@/src/lib/postFilters";
-import type { Signal } from "@preact/signals";
-import { hasShownError } from "@/src/lib/signals";
-import type { AppBskyFeedDefs } from '@atcute/bluesky';
-import { atCuteState } from "@/src/lib/oauth";
+import { postParts } from "@/src/lib/post-quote";
+import { getPost, getPostId } from "@/src/lib/utils/postUrls";
 
-export type DisplayableItem = "avatar" | "displayName" | "handle";
-
-interface FullPostProps {
-	uri?: string;
-	postUri?: string;
-	filters?: PostFilter[];
-	displayItems: DisplayableItem[];
-	initialPost?: AppBskyFeedDefs.PostView;
-}
-
-function CollapsePost({
-	isExpanded,
-}: {
-	isExpanded: Signal<boolean>;
-}) {
-	return (
-		<button
-			type="button"
-			aria-label={isExpanded.value ? 'Hide replies' : 'Load replies'}
-			aria-expanded={isExpanded.value}
-			className="inline-flex min-h-10 items-center gap-1 rounded px-2 text-xs hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-			onClick={() => (isExpanded.value = !isExpanded.value)}
-		>
-			{isExpanded.value ? (
-				<Icon name="minusCircle" className="size-4" />
-			) : (
-				<Icon name="plusCircle" className="size-4" />
-			)}
-			Replies
-		</button>
-	);
-}
-
-export function FullPost({
-	postUri: initialPostUri,
-	uri,
-	filters,
-	displayItems,
-	initialPost,
-}: FullPostProps) {
-	let finalPostUri: string | undefined;
-	if (initialPostUri) {
-		finalPostUri = initialPostUri;
-	} else if (uri) {
-		finalPostUri = getAtUriFromUrl(uri);
-	}
-
-	if (!displayItems) {
-		displayItems = ["avatar", "displayName", "handle"];
-	}
-
-	const isExpanded = useSignal(!initialPost);
-	const state = atCuteState.value;
-	const rpc = state?.rpc ?? null;
-	const {
-		data: threadData,
-		isLoading,
-		isFetching,
-		refetch,
-		error,
-	} = useQuery<Thread, Error>({
-		queryKey: ["thread", finalPostUri, state?.session.info.sub ?? null],
-		queryFn: ({ signal }) => {
-			return fetchProcessedThread(finalPostUri!, signal, rpc);
-		},
-		staleTime: 1000 * 60,
-		enabled: !!finalPostUri && (!initialPost || isExpanded.value),
-	});
-
-	if (!finalPostUri) {
-		return (
-			<div role="alert" className="p-4 text-center text-[var(--ink-danger)]">
-				This post couldn’t be found.
-			</div>
-		);
-	}
-
-	const post = threadData?.post || initialPost;
-	const replies = threadData?.replies;
-
-	if (isLoading && !initialPost) {
-		return null;
-	}
-
-	if (error && !initialPost) {
-		if (!hasShownError.value) {
-			hasShownError.value = true;
-		} else {
-			return null;
-		}
-
-		return (
-			<div role="alert" className="p-4 text-center text-[var(--ink-danger)] flex flex-col items-center">
-				<span>This post couldn’t be loaded.</span>
-			</div>
-		);
-	}
-
-	if (!post) {
-		// This can happen if the query successfully completes but fetchProcessedThread throws an error
-		// that react-query catches, leading to `error` being set but `data` (and thus `post`) being undefined.
-		// The `if (error)` block above should catch this. If somehow error is null and post is null,
-		// this is a fallback.
-		return (
-			<div className="p-4 text-center text-[var(--ink-muted)]">
-				Post data not available.
-			</div>
-		);
-	}
-
-	if (applyFilters(post, filters)) {
-		return null;
-	}
-
-	const authorName = post.author.displayName || post.author.handle;
-	const postAuthorUrl = getAuthorUrl(post.author.handle);
-	const timeAgo = getTimeAgo(post.indexedAt);
-	const rootPost =
-		isRecord(post.record) && "reply" in post.record
-			? post.record.reply?.root
-			: null;
+export function FullPost({ post: listed }: { post: AppBskyFeedDefs.PostView }) {
+	const isExpanded = useSignal(false);
+	const thread = useThread(listed.uri, isExpanded.value);
+	const post = thread.data?.post ?? listed;
+	const replies = thread.data?.replies;
+	const record = isRecord(post.record) ? post.record : null;
+	const { quote } = postParts(record);
+	const root = record?.reply?.root;
 
 	return (
 		<article
-			className="border-b border-[var(--ink-rule)]"
+			class="border-b border-[var(--ink-rule)] px-4 pb-1 text-sm"
 			data-post-uri={post.uri}
 			data-post-rkey={getPostId(post.uri)}
 		>
-			<div className="px-4 py-3 transition-colors hover:bg-[var(--ink-surface)]/50">
-				<div className="flex flex-col">
-					<div className="flex items-center pb-1.5">
-						{displayItems.includes("avatar") && post.author.avatar && (
-							<img
-								loading="lazy"
-								src={post.author.avatar}
-								alt={authorName}
-								className="mr-2 h-6 w-6 flex-shrink-0 rounded-full object-cover"
-							/>
-						)}
-						<div className="min-w-0 flex-1 flex flex-col text-xs">
-							<div className="flex items-center flex-wrap gap-x-1 min-w-0">
-								{displayItems.includes("displayName") && (
-									<a
-										href={postAuthorUrl}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="max-w-full truncate font-medium text-[var(--ink-text)] hover:underline"
-									>
-										{authorName}
-									</a>
-								)}
-								{displayItems.includes("handle") && (
-									<a
-										href={postAuthorUrl}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="max-w-full break-all text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
-									>
-										{post.author.handle}
-									</a>
-								)}
-								{(displayItems.includes("displayName") ||
-									displayItems.includes("handle")) && (
-									<span className="text-[var(--ink-muted)]">·</span>
-								)}
-								<a
-									href={getPost(post.uri)}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-[var(--ink-muted)] hover:underline"
-								>
-									{timeAgo}
-								</a>
-								<QuoteIndicator postUri={post.uri} />
-							</div>
-							<div className="flex items-center gap-x-1 text-[var(--ink-muted)]">
-								{rootPost && (
-									<a
-										href={getPost(rootPost.uri)}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="hover:underline"
-									>
-										<Icon
-											name="arrowUturnLeft"
-											className="inline-block h-3 w-3"
-										/>{" "}
-										Reply
-									</a>
-								)}
-								{((post.replyCount ?? 0) > 0 || !!replies?.length) && (
-									<CollapsePost isExpanded={isExpanded} />
-								)}
-							</div>
-						</div>
-					</div>
-					<PostText post={post} />
-					<PostEmbed post={post} />
-					<CompactPostActions post={post} />
-				</div>
-			</div>
-			<PostReplies
-				replies={replies} // Pass replies from query
-				depth={0}
-				isExpanded={isExpanded} // This controls visibility of the direct replies section
-				op={post.author.handle}
-				filters={filters}
-				displayItems={displayItems}
-			/>
-			{isLoading && initialPost && isExpanded.value && <p className="p-3 text-xs text-[var(--ink-muted)]" role="status">Loading replies…</p>}
-			{error && initialPost && isExpanded.value && <div className="p-3 text-xs text-[var(--ink-muted)]" role="alert">
-				<p>Replies could not be loaded.</p>
-				<button type="button" disabled={isFetching} onClick={() => { void refetch(); }}
-					className="min-h-10 rounded px-2 underline focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
-			</div>}
+			{quote && <blockquote class="ink-passage mt-3">{quote}</blockquote>}
+			<PostMeta post={post}>
+				{root && <a href={getPost(root.uri)} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-10 shrink-0 items-center hover:text-[var(--ink-text)] hover:underline">in a thread</a>}
+				<QuoteIndicator postUri={post.uri} />
+			</PostMeta>
+			<PostText post={post} quoteShown />
+			<PostEmbed post={post} />
+			<CompactPostActions post={post}>
+				{((post.replyCount ?? 0) > 0 || !!replies?.length) && (
+					<button
+						type="button"
+						aria-label={isExpanded.value ? "Hide replies" : "Load replies"}
+						aria-expanded={isExpanded.value}
+						class="ink-choice -mr-2 ml-auto gap-1"
+						onClick={() => { isExpanded.value = !isExpanded.value; }}
+					>
+						Replies
+						<ReaderIcon name="chevron" class={isExpanded.value ? "rotate-90" : ""} />
+					</button>
+				)}
+			</CompactPostActions>
+			{isExpanded.value && <>
+				{thread.isLoading && <p class="flex min-h-10 items-center text-xs text-[var(--ink-muted)]" role="status">Loading replies…</p>}
+				{thread.error && <RepliesError busy={thread.isFetching} onRetry={() => { void thread.refetch(); }} />}
+				{replies && <PostReplies parent={post.uri} replies={replies} op={post.author.handle} />}
+			</>}
 		</article>
 	);
 }

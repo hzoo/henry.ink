@@ -31,8 +31,7 @@ function getRelevantChanges(
 	allChanges: readonly ChangelogEntry[],
 ): ChangelogEntry[] {
 	if (lastVersion === "0.0.0") {
-		// Show only the latest entry for brand new users
-		return allChanges.length > 0 ? [allChanges[0]] : [];
+		return [];
 	}
 
 	const changesToShow: ChangelogEntry[] = [];
@@ -71,13 +70,14 @@ function shouldShowWelcome(lastVersion: string): boolean {
 function renderWelcomeStep(): JSX.Element {
 	return (
 		<>
+			<h2 className="font-serif text-lg">hi there!</h2>
 			<p>
-				hi there! I built this extension to see what people are saying about any
+				I built this extension to see what people are saying about any
 				website.
 			</p>
 			<p>
 				upon using it, I realized that{" "}
-				<em className="font-bold">browsing becomes searching</em>: relevant
+				<em>browsing becomes searching</em>: relevant
 				discussions appear as you navigate the sites you allow.
 			</p>
 			<p className="text-xs text-[var(--ink-muted)]">
@@ -98,16 +98,11 @@ function renderWelcomeStep(): JSX.Element {
 
 function renderWhatsNewStep(
 	changes: ChangelogEntry[],
-	showWelcome: boolean,
 	lastVersion: string,
-	currentVersion: string,
 ): JSX.Element {
 	return (
 		<div>
-			<h3 className="font-medium mb-1">
-				What's New (
-				{showWelcome ? `Up to v${currentVersion}` : `Since v${lastVersion}`})
-			</h3>
+			<h2 className="mb-2 font-serif text-lg">New since {lastVersion}</h2>
 			<ul className="space-y-2 list-disc list-inside pl-0 text-xs">
 				{changes.map((entry) => (
 					<li key={entry.version} className="mt-1">
@@ -128,7 +123,7 @@ function renderWhatsNewStep(
 function renderHowItWorksStep(currentVersion: string): JSX.Element {
 	return (
 		<>
-			<h3 className="font-medium">How it works + privacy</h3>
+			<h2 className="font-serif text-lg">What a search sends</h2>
 			<p>
 				Automatic search is off for each site until you allow it. A search
 				sends the page URL, and your IP address with it.
@@ -239,9 +234,7 @@ function FirstTimeDialog() {
 				id: "whats-new",
 				content: renderWhatsNewStep(
 					relevantChanges.value,
-					showWelcome,
-					lastSeenVersion.value, // Use the reactive value directly
-					currentVersion,
+					lastSeenVersion.value,
 				),
 			});
 		}
@@ -307,8 +300,8 @@ function FirstTimeDialog() {
 				handleDismiss();
 			}}
 		>
-			<div className="relative bg-[var(--ink-paper)] border border-[var(--ink-rule)] p-4 rounded-lg shadow-xl max-h-[85vh] max-w-lg w-full flex flex-col">
-				<div className="text-sm text-[var(--ink-text)] space-y-3 overflow-y-auto flex-grow mb-4">
+			<div className="relative bg-[var(--ink-paper)] border border-[var(--ink-rule)] p-5 rounded-lg shadow-xl max-h-[85vh] max-w-md w-full flex flex-col">
+				<div className="text-sm leading-relaxed text-[var(--ink-text)] space-y-3 overflow-y-auto flex-grow mb-4">
 					{/* Render the current step safely */}
 					{/* Check if steps[currentStep.value] exists before accessing .content */}
 					{steps.value[currentStep.value]?.content}
@@ -325,7 +318,7 @@ function FirstTimeDialog() {
 								aria-current={currentStep.value === index ? "step" : undefined}
 							>
 								<span
-									className={`h-2 w-2 rounded-full ${
+									className={`h-1.5 w-1.5 rounded-full ${
 										currentStep.value === index
 											? "bg-[var(--ink-text)]"
 											: "bg-[var(--ink-rule)] group-hover:bg-[var(--ink-muted)]"
@@ -338,14 +331,14 @@ function FirstTimeDialog() {
 				<div className="flex justify-between gap-1">
 					<button
 						onClick={handleDismiss}
-						className={`${isLastStep.value ? "invisible " : ""}min-h-10 px-3 text-xs font-medium text-[var(--ink-muted)] rounded-md hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]`}
+						className={`ink-action ${isLastStep.value ? "invisible" : ""}`}
 					>
 						Skip
 					</button>
 					<button
 						onClick={handleNext}
 						autoFocus
-						className="min-h-10 px-4 text-xs font-medium text-[var(--ink-paper)] bg-[var(--ink-text)] rounded-md transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]"
+						className="ink-button"
 					>
 						{isLastStep.value
 							? "Done"

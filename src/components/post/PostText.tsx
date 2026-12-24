@@ -6,18 +6,20 @@ import { isRecord } from "@/src/lib/postActions";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
 import { sameArticle } from "@/src/lib/annotations/anchors";
+import { postParts } from "@/src/lib/post-quote";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { webUrl } from "@/src/lib/utils/webUrl";
 
 interface Props {
 	post: AppBskyFeedDefs.PostView;
+	quoteShown?: boolean;
 }
 
 export function PostText(props: Props) {
 	const { post } = props;
 	const { record } = post;
 	const postRecord = isRecord(record) ? record : null;
-	const text = postRecord?.text ?? "";
-	const facets = postRecord?.facets ?? [];
+	const { quote, text, facets } = postParts(postRecord);
 	const tags = postRecord?.tags ?? [];
 
 	const segments = segmentize(text, facets);
@@ -59,10 +61,10 @@ export function PostText(props: Props) {
 							rel="noopener noreferrer"
 							aria-label="Open post on Bluesky"
 							title="Open post on Bluesky"
-							className="text-[var(--ink-accent)] hover:underline text-xs"
+							className="inline-block align-[-3px] text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 							onClick={(e: MouseEvent) => e.stopPropagation()}
 						>
-							[↗]
+							<ReaderIcon name="external" />
 						</a>
 					),
 				});
@@ -114,10 +116,11 @@ export function PostText(props: Props) {
 		}
 	}
 
-	return (
-		<div
+	return (<>
+		{quote && !props.quoteShown && <blockquote className="ink-passage mb-2 text-sm">{quote}</blockquote>}
+		{(text || tags.length > 0) && <div
 			dir="auto"
-			className="text-[var(--ink-text)] whitespace-pre-wrap [overflow-wrap:break-word] flex-1 text-sm"
+			className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--ink-text)] [overflow-wrap:anywhere]"
 		>
 			{content.map((segment, i) => (
 				<Fragment key={`${segment.text}-${i}`}>{segment.component}</Fragment>
@@ -134,6 +137,6 @@ export function PostText(props: Props) {
 					))}
 				</div>
 			)}
-		</div>
-	);
+		</div>}
+	</>);
 }

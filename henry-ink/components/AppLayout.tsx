@@ -586,7 +586,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 					aria-label="Notes and discussions"
 					aria-hidden={sidebarClosed ? true : undefined}
 					inert={sidebarClosed}
-					class={`fixed inset-y-0 right-0 z-40 w-full max-w-[min(28rem,100vw)] flex-col overflow-hidden border-l border-[var(--ink-rule)] bg-[var(--ink-paper)] lg:static lg:max-w-none lg:shrink-0 lg:border-l-0 ${sidebarClosed ? "hidden" : "flex"}`}
+					class={`fixed inset-y-0 right-0 z-40 w-full max-w-[min(28rem,100vw)] flex-col overflow-hidden border-l border-[var(--ink-rule)] bg-[var(--ink-paper)] lg:static lg:z-auto lg:max-w-none lg:shrink-0 lg:border-l-0 ${sidebarClosed ? "hidden" : "flex"}`}
 					style={
 						isDesktop.value ? { width: `${sidebarWidth.value}px` } : undefined
 					}

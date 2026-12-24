@@ -1,14 +1,11 @@
 import { createPortal } from "preact/compat";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { Icon } from "@/src/components/Icon";
-import { domainSettings, setDomainStatus } from "@/src/lib/settings";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
+import { SiteChoice } from "@/src/components/SiteChoice";
+import { domainSettings } from "@/src/lib/settings";
 
-interface Props {
-	onClose: () => void;
-}
-
-export function DomainManager({ onClose }: Props) {
-	const currentSettingsArray = Object.entries(domainSettings.value || {});
+export function DomainManager({ onClose }: { onClose: () => void }) {
+	const domains = Object.keys(domainSettings.value || {});
 	const dialogRef = useRef<HTMLDialogElement>(null);
 	useLayoutEffect(() => {
 		const dialog = dialogRef.current;
@@ -16,94 +13,41 @@ export function DomainManager({ onClose }: Props) {
 		return () => dialog?.close();
 	}, []);
 
-	const modal = (
+	return createPortal(
 		<dialog
 			ref={dialogRef}
 			aria-labelledby="domain-manager-title"
-			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent open:flex items-center justify-center backdrop:bg-black/30"
-			onCancel={(e) => {
-				e.preventDefault();
+			class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 bg-transparent p-4 backdrop:bg-black/30 open:flex"
+			onCancel={event => {
+				event.preventDefault();
 				onClose();
 			}}
-			onMouseDown={(e) => {
-				e.stopPropagation();
-				if (e.target === e.currentTarget) {
-					onClose();
-				}
+			onMouseDown={event => {
+				event.stopPropagation();
+				if (event.target === event.currentTarget) onClose();
 			}}
 		>
-			<div className="bg-[var(--ink-paper)] border border-[var(--ink-rule)] shadow-xl rounded-lg w-full max-w-md mx-4 flex flex-col max-h-[min(32rem,90vh)]">
-				{/* Fixed Header */}
-				<div className="flex items-center justify-between p-4 border-b border-[var(--ink-rule)] flex-shrink-0">
-					<h2 id="domain-manager-title" className="text-sm font-medium text-[var(--ink-text)]">
-						Site settings
-					</h2>
-					<button
-						onClick={onClose}
-						className="inline-flex size-10 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-						aria-label="Close"
-					>
-						<Icon name="xMark" className="h-5 w-5" />
+			<div class="flex max-h-[min(32rem,90vh)] w-full max-w-md flex-col rounded-lg border border-[var(--ink-rule)] bg-[var(--ink-paper)] text-[var(--ink-text)] shadow-xl">
+				<div class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ink-rule)] pl-4 pr-1">
+					<h2 id="domain-manager-title" class="text-xs font-medium">Sites</h2>
+					<button type="button" onClick={onClose} class="reader-icon-button text-[var(--ink-muted)] hover:text-[var(--ink-text)]" aria-label="Close">
+						<ReaderIcon name="close" />
 					</button>
 				</div>
-
-				{/* Scrollable Content */}
-				<div className="overflow-y-auto flex-1 overscroll-contain">
-					{currentSettingsArray.length > 0 ? (
-						<div className="divide-y divide-[var(--ink-rule)]">
-							{currentSettingsArray.map(([domain, status]) => (
-								<div
-									key={domain}
-									className="flex flex-col px-3 pt-3 pb-1 hover:bg-[var(--ink-surface)]"
-								>
-									<span className="text-sm text-[var(--ink-text)] truncate">
-										{domain}
-										<span
-											className={`ml-2 text-xs ${status === "a" ? "text-[var(--ink-muted)]" : "text-[var(--ink-danger)]"}`}
-										>
-											{status === "a" ? "Allowed" : "Blocked"}
-										</span>
-									</span>
-									<div className="flex items-center gap-1 -ml-2">
-										<button
-											title={`Allow ${domain}`}
-											aria-label={`Allow ${domain}`}
-											onClick={() => setDomainStatus(domain, "a")}
-											disabled={status === "a"}
-											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-										>
-											Allow
-										</button>
-										<button
-											title={`Block ${domain}`}
-											aria-label={`Block ${domain}`}
-											onClick={() => setDomainStatus(domain, "b")}
-											disabled={status === "b"}
-											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-										>
-											Block
-										</button>
-										<button
-											title={`Clear setting for ${domain}`}
-											aria-label={`Clear setting for ${domain}`}
-											onClick={() => setDomainStatus(domain, null)}
-											className="min-h-10 rounded px-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
-										>
-											Clear
-										</button>
-									</div>
-								</div>
+				<div class="overflow-y-auto overscroll-contain">
+					{domains.length ? (
+						<ul class="divide-y divide-[var(--ink-rule)]">
+							{domains.map(domain => (
+								<li key={domain} class="flex items-center gap-3 py-1 pl-4 pr-2">
+									<span class="min-w-0 flex-1 truncate font-mono text-xs" title={domain}>{domain}</span>
+									<SiteChoice domain={domain} />
+								</li>
 							))}
-						</div>
-					) : (
-						<p className="text-center text-[var(--ink-muted)] p-4">
-							No sites have specific settings yet. Default behavior applies.
-						</p>
-					)}
+						</ul>
+					) : <p class="p-5 text-sm text-[var(--ink-muted)]">No sites allowed or blocked yet.</p>}
 				</div>
 			</div>
-		</dialog>
+		</dialog>,
+		document.body,
 	);
-
-	return createPortal(modal, document.body);
 }

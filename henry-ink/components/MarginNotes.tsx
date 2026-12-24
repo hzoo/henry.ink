@@ -74,7 +74,7 @@ export function MarginNotes() {
   const state = readerNotes.value;
   if (!currentUrl.value) return <p class="p-5 text-sm text-[var(--ink-muted)]">Open an article to see notes.</p>;
   if (state.url !== currentUrl.value || state.status === 'loading') return <p class="p-5 text-sm text-[var(--ink-muted)]" role="status">Loading notes…</p>;
-  if (state.status === 'idle') return <p class="p-5 text-sm text-[var(--ink-muted)]">Automatic lookup is off for this page.</p>;
+  if (state.status === 'idle') return <p class="p-5 text-sm text-[var(--ink-muted)]">Automatic search is off for this page.</p>;
   if (state.status === 'error') return <div class="p-5 text-sm"><p role="alert">Notes couldn’t be loaded.</p><button class="mt-3 underline underline-offset-4" onClick={() => notesRevision.value++}>Try again</button></div>;
   const { comments, commentGroups, highlights, bookmarks, hidden } = grouped.value;
   const highlightedPassages = highlights.length + commentGroups.filter(group => group.highlights.length).length;

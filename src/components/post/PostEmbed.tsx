@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import type {
 	AppBskyFeedDefs,
 	AppBskyEmbedImages,
@@ -12,19 +13,15 @@ import { webUrl } from "@/src/lib/utils/webUrl";
 import { EmbeddedRecordView } from "@/src/components/post/EmbeddedRecordView";
 
 // Helper component for informational messages (can be moved to a separate file later)
-function Info({ children }: { children: React.ReactNode }) {
-	return (
-		<div className="w-full rounded-md border py-2 px-2.5 flex-row flex gap-2 bg-[var(--ink-surface)] border-[var(--ink-rule)] my-1">
-			<p className="text-sm text-[var(--ink-muted)]">{children}</p>
-		</div>
-	);
+function Info({ children }: { children: ComponentChildren }) {
+	return <p className="mt-2 text-xs text-[var(--ink-muted)]">{children}</p>;
 }
 
 function ImageEmbed({ content }: { content: AppBskyEmbedImages.View }) {
 	const images = content.images.slice(0, 4);
 	const count = images.length;
 	if (!count) return null;
-	return <div className={`mt-2 overflow-hidden rounded-lg border border-[var(--ink-rule)] ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
+	return <div className={`mt-2 overflow-hidden rounded-md border border-[var(--ink-rule)] ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
 		{images.map((image, index) => <a key={image.thumb || index} href={webUrl(image.fullsize) ?? webUrl(image.thumb)}
 			target="_blank" rel="noopener noreferrer" title="Open full-size image (new tab)"
 			aria-label={image.alt || `Open image ${index + 1}`}
@@ -65,30 +62,17 @@ function ExternalEmbed({
 			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="block w-full rounded-lg border border-[var(--ink-rule)] overflow-hidden hover:bg-[var(--ink-surface)] transition-colors duration-150"
+			className="mt-2 flex min-h-14 items-stretch overflow-hidden rounded-md border border-[var(--ink-rule)] hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 		>
 			{content.external.thumb && (
-				<img
-					src={content.external.thumb}
-					loading="lazy"
-					alt={`Thumbnail for ${content.external.title}`}
-					className="w-full aspect-[1.91/1] object-cover border-b border-[var(--ink-rule)]"
-				/>
+				<img src={content.external.thumb} loading="lazy" alt="" className="w-20 shrink-0 border-r border-[var(--ink-rule)] object-cover" />
 			)}
-			<div className="p-2">
-				<p className="font-semibold text-sm text-[var(--ink-text)] line-clamp-2 mb-0.5">
-					{content.external.title}
-				</p>
+			<div className="min-w-0 flex-1 px-3 py-2">
+				<p className="line-clamp-2 text-xs font-medium text-[var(--ink-text)]">{content.external.title || toNiceDomain(content.external.uri)}</p>
 				{content.external.description && (
-					<p className="text-xs text-[var(--ink-muted)] line-clamp-2">
-						{content.external.description}
-					</p>
+					<p className="mt-0.5 line-clamp-2 text-xs text-[var(--ink-muted)]">{content.external.description}</p>
 				)}
-				<div className="mt-1 pt-1 border-t border-[var(--ink-rule)]">
-					<p className="text-xs text-[var(--ink-muted)] line-clamp-1">
-						{toNiceDomain(content.external.uri)}
-					</p>
-				</div>
+				<p className="mt-1 truncate font-mono text-[11px] text-[var(--ink-muted)]">{toNiceDomain(content.external.uri)}</p>
 			</div>
 		</a>
 	);
@@ -133,9 +117,9 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 				href={getPost(record.uri)}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="mt-2 block text-sm text-[var(--ink-accent)] hover:underline p-2 border border-[var(--ink-rule)] rounded-md hover:bg-[var(--ink-surface)]"
+				className="ink-action"
 			>
-				View Record
+				Open on Bluesky
 			</a>
 		);
 	}
@@ -156,14 +140,14 @@ export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
 	if (type === "app.bsky.embed.video#view") {
 		return (
 			<a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer"
-				className="inline-flex min-h-10 items-center text-sm text-[var(--ink-accent)] hover:underline">
+				className="ink-action">
 				Watch video on Bluesky
 			</a>
 		);
 	}
 
 	if (type) {
-		return <Info>Unsupported embed type: {type}</Info>;
+		return <a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer" className="ink-action">See the attachment on Bluesky</a>;
 	}
 
 	return null;

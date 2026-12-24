@@ -13,7 +13,9 @@ import { PostList } from "@/src/components/PostList";
 import { publishQuotes } from "@/src/lib/highlights/publishQuotes";
 import { searchBskyPosts } from "@/src/lib/bsky";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
+import { targetPostRkey } from "@/src/lib/highlights/signals";
+import { isHiddenPost } from "@/src/lib/postFilters";
 import { atCuteState, awaitingStoredLogin, useAtCute } from "@/src/lib/oauth";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 
@@ -56,9 +58,12 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 		cacheTimeAgo.value = dataUpdatedAt || null;
 	}, [dataUpdatedAt]);
 
+	const target = targetPostRkey.value;
+	const posts = useMemo(() => fetchedPostsData?.filter(post => post.uri.split("/").at(-1) === target || !isHiddenPost(post)), [fetchedPostsData, target]);
+
 	useEffect(() => {
-		if (fetchedPostsData) publishQuotes(fetchedPostsData, url);
-	}, [fetchedPostsData, url]);
+		if (posts) publishQuotes(posts, url);
+	}, [posts, url]);
 
 	const handleSearch = () => {
 		if (isSearchableUrl.peek() && !isBlocked.peek()) void refetch();
@@ -79,12 +84,12 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 					}
 				/>
 				<button type="button" disabled={isFetching} onClick={handleSearch}
-					className="mx-4 mb-3 min-h-10 rounded text-xs text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
+					className="ink-action mx-5 mb-3">Try again</button>
 			</div>}
 			{queryIsLoading || (wanted && restoring) ? (
-				<LoadingItemList />
-			) : fetchedPostsData?.length ? (
-				<PostList posts={fetchedPostsData} />
+				<LoadingItemList label="Loading discussions…" />
+			) : posts?.length ? (
+				<PostList posts={posts} />
 			) : !queryIsError && <EmptyList autoAllowDomain={autoAllowDomain} onSearch={handleSearch} />}
 			</>}
 		</div>

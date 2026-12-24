@@ -3,7 +3,7 @@ import { useRoute } from "preact-iso";
 import { useQuery } from "@tanstack/react-query";
 import { getProfile, getAuthorFeed, SignedInOnlyError } from "@/src/lib/bsky";
 import { filterProfilePosts } from "@/src/lib/profileFilters";
-import { ProfilePost } from "@/henry-ink/components/ProfilePost";
+import { FullPost } from "@/src/components/post/FullPost";
 import { ProfileHeader } from "@/src/components/ProfileHeader";
 import { atCuteState, awaitingStoredLogin, useAtCute } from "@/src/lib/oauth";
 
@@ -51,8 +51,8 @@ export function ProfilePage() {
 
 	return (
 		<div className="min-h-screen bg-[var(--ink-paper)] text-[var(--ink-text)]">
-			<div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-				<a href="/" className="mb-6 inline-flex min-h-10 items-center font-serif text-sm text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]">← henry.ink</a>
+			<div className="mx-auto max-w-[34rem] px-4 py-8">
+				<a href="/" className="mb-6 inline-flex min-h-10 items-center font-serif text-sm text-[var(--ink-muted)] hover:text-[var(--ink-text)] hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]">henry.ink</a>
 			{isLoading && (
 				<div class="flex items-center gap-2 py-8 text-xs text-[var(--ink-muted)]" role="status">
 					Loading profile…
@@ -71,44 +71,16 @@ export function ProfilePage() {
 								if (profileQuery.isError) void profileQuery.refetch();
 								if (feedQuery.isError) void feedQuery.refetch();
 							}}
-							className="mt-1 inline-flex min-h-10 items-center rounded text-xs text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50">Try again</button>
+							className="ink-action">Try again</button>
 					</div>
 				)}
 
 				{profile && (
 					<>
-						{/* Profile Header */}
-						<ProfileHeader
-							profile={profile}
-						/>
-
-						{/* Posts Section */}
-						<div className="mb-3 sm:mb-4">
-							<h2 className="text-base sm:text-lg font-semibold text-[var(--ink-text)]">
-								Annotations in recent activity
-								{feedQuery.data && <span className="ml-2 text-sm font-normal text-[var(--ink-muted)]">
-									({filteredPosts.length} posts)
-								</span>}
-							</h2>
-						</div>
-
-						{filteredPosts.length > 0 ? (
-							<div className="divide-y divide-[var(--ink-rule)] border-t border-[var(--ink-rule)]">
-								{filteredPosts.map((post) => (
-									<div key={post.uri}>
-										<ProfilePost
-											post={post}
-											displayItems={["avatar", "displayName", "handle"]}
-										/>
-									</div>
-								))}
-							</div>
-						) : feedQuery.data && (
-							<div className="py-8 text-sm text-[var(--ink-muted)]">
-								<p>No annotations found in recent activity.</p>
-							</div>
-						)}
-
+						<ProfileHeader profile={profile} />
+						{feedQuery.data && <h2 className="border-b border-[var(--ink-rule)] pb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Recent annotations</h2>}
+						{feedQuery.data && !filteredPosts.length && <p className="py-5 text-sm text-[var(--ink-muted)]">No recent annotations.</p>}
+						<div className="-mx-4">{filteredPosts.map(post => <FullPost key={post.uri} post={post} />)}</div>
 					</>
 				)}
 			</div>

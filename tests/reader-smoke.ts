@@ -54,10 +54,11 @@ async function websiteFlows(width: number) {
   const longHandle = `${'a'.repeat(63)}.example`;
   const posts = Array.from({ length: 25 }, (_, index) => ({
     uri: `at://did:plc:fixture/app.bsky.feed.post/${index ? `plain${index}` : 'shared'}`,
-    cid: `fixture${index}`, author: { did: 'did:plc:fixture', handle: index < 2 ? longHandle : 'reader.test' },
+    cid: `fixture${index}`, author: { did: 'did:plc:fixture', handle: index < 2 ? longHandle : 'reader.test', ...(index === 5 && { displayName: 'Hacker News Bot' }) },
     indexedAt: '2026-01-01T00:00:00Z', likeCount: 0, replyCount: index === 0 ? 1 : 0, repostCount: 0,
     record: { $type: 'app.bsky.feed.post', createdAt: '2026-01-01T00:00:00Z',
       text: index === 1 ? linkedText : index === 4 ? '> This passage is absent from this edition.\n\nDiscuss the earlier wording.'
+        : index === 5 ? `> ${fixture.paragraphs[0]}\n\nAutomated repost.`
         : index ? `An observation about the article, number ${index}.` : `> An earlier passage is missing.\n\n> ${quote}\n\nLeave room for another reader.`,
       _annotation: index === 4 ? { quote: { unexpected: 'custom data' } } : undefined,
       facets: index === 1 ? [
@@ -207,6 +208,9 @@ async function websiteFlows(width: number) {
     await searchError.getByRole('button', { name: 'Try again', exact: true }).click();
     await page.frameLocator('iframe[title]').locator('details[data-note-id]').waitFor();
     const discussion = page.locator('[data-post-rkey="shared"]');
+    assert.equal(await discussion.locator('blockquote').innerText(), `An earlier passage is missing.\n\n${quote}`, 'A post must open with its passages');
+    assert.equal(await page.locator('[data-post-rkey="plain5"]').count(), 0, 'Automated posts must stay out of the list');
+    assert.equal(await page.frameLocator('iframe[title]').getByText('Automated repost.').count(), 0, 'Automated posts must stay out of the article');
     assert.equal(postRequests, 2, 'Manual search and explicit retry must each fetch once');
     postsUnavailable = true;
     await page.getByRole('button', { name: 'Refresh Bluesky discussions', exact: true }).click();
@@ -263,16 +267,25 @@ async function websiteFlows(width: number) {
     await composer.waitFor();
     assert(await composer.locator('textarea').evaluate(el => el === document.activeElement), 'The composer must focus its editor');
     const editor = composer.locator('textarea');
-    const postButton = composer.getByRole('button', { name: 'Post', exact: true });
-    await editor.fill('🙂'.repeat(300));
+    const postButton = composer.getByRole('button', { name: 'Post on Bluesky', exact: true });
+    const postLink = composer.getByRole('link', { name: 'Post on Bluesky', exact: true });
+    assert(await postButton.isDisabled(), 'An empty comment must not post');
+    const composed = async () => new URL((await postLink.getAttribute('href'))!).searchParams.get('text')!;
+    await editor.fill('x');
+    const ending = (await composed()).slice(1);
+    assert.equal(ending, `\n\n${source}`, 'A signed-out post must link the page');
+    const room = 300 - ending.length;
+    await editor.fill('🙂'.repeat(room));
     await composer.getByText('0', { exact: true }).waitFor();
-    assert(!await postButton.isDisabled(), 'A 300-grapheme emoji post must remain valid');
-    await editor.fill('a'.repeat(301));
+    assert(await postLink.isVisible(), 'A 300-grapheme emoji post must remain valid');
+    await editor.fill('a'.repeat(room + 1));
     assert(await postButton.isDisabled(), 'Posts above 300 graphemes must be blocked');
-    await editor.fill('👨‍👩‍👧‍👦'.repeat(120));
-    assert.equal(await editor.inputValue(), '👨‍👩‍👧‍👦'.repeat(120), 'The input cap must preserve valid ZWJ emoji');
-    assert(!await postButton.isDisabled(), 'A post at the 3000-byte limit must remain valid');
-    await editor.fill('👨‍👩‍👧‍👦'.repeat(121));
+    const byteRoom = 3000 - ending.length;
+    const family = '👨‍👩‍👧‍👦'.repeat(Math.floor(byteRoom / 25)) + 'a'.repeat(byteRoom % 25);
+    await editor.fill(family);
+    assert.equal(await editor.inputValue(), family, 'The input cap must preserve valid ZWJ emoji');
+    assert(await postLink.isVisible(), 'A post at the 3000-byte limit must remain valid');
+    await editor.fill(`${family}👨‍👩‍👧‍👦`);
     await composer.getByText('25 bytes over limit', { exact: true }).waitFor();
     assert(await postButton.isDisabled(), 'Posts above 3000 bytes must be blocked');
     await page.keyboard.press('Escape');
@@ -281,9 +294,10 @@ async function websiteFlows(width: number) {
     if (width < 1024) await page.getByRole('dialog', { name: 'Notes and discussions', exact: true }).waitFor();
     await commentButton.click();
     await composer.waitFor();
-    const draft = 'A draft that stays with this article. [h↗]';
+    assert.equal(await editor.inputValue(), `${family}👨‍👩‍👧‍👦`, 'Dismissing the composer must keep what was written');
+    const draft = 'A draft that stays with this article.';
     await editor.fill(draft);
-    const draftLink = composer.getByRole('link', { name: /^henry\.ink\// });
+    const draftLink = postLink;
     const draftHref = await draftLink.getAttribute('href');
     await page.goBack();
     await page.waitForFunction(() => location.pathname === '/not-a-web-address' && !!document.querySelector('#page-url'));
@@ -316,6 +330,9 @@ async function websiteFlows(width: number) {
     if (width < 1024) await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Page', exact: true }).click();
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain4');
+
+    await page.goto(`${origin}/${source}&post=plain5`);
+    await page.locator('[data-post-rkey="plain5"]').waitFor({ state: 'attached' });
 
     await page.goto(`${origin}/${source}&post=plain24`);
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain24');

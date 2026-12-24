@@ -5,13 +5,15 @@ import {
 	logout,
 	atCuteState,
 	isLoadingSession,
+	loginFailed,
 } from "@/src/lib/oauth";
+import { Avatar } from "@/src/components/Avatar";
 import { ProviderLogo } from "@/src/components/ProviderLogo";
 
 const getStorageKey = (did: string) => `bskyUserHandle_${did}`;
 const getAvatarStorageKey = (did: string) => `bskyUserAvatar_${did}`;
 
-export function LoginButton() {
+export function LoginButton({ row = false }: { row?: boolean }) {
 	const userHandle = useSignal<string | null>(null);
 	const userAvatar = useSignal<string | null>(null);
 	const isFetchingProfile = useSignal(false);
@@ -84,8 +86,18 @@ export function LoginButton() {
 			(isFetchingProfile.value ? "..." : currentAtCute.session.info.sub)
 		: "";
 
+	if (row && currentAtCute) {
+		return (
+			<div className="flex min-h-10 items-center gap-2 text-xs">
+				<Avatar src={userAvatar.value} name={displayName} />
+				<span className="min-w-0 flex-1 truncate">{displayName}</span>
+				<button type="button" className="ink-action" onClick={() => { void logout(); }}>Sign out</button>
+			</div>
+		);
+	}
+
 	return (
-		<>
+		<div className="relative">
 			{currentAtCute ? (
 				<div ref={accountRef} className="relative"
 					onFocusOut={event => {
@@ -108,17 +120,7 @@ export function LoginButton() {
 						aria-expanded={isDropdownOpen.value}
 						aria-controls={dropdownId}
 					>
-						{userAvatar.value ? (
-							<img
-								src={userAvatar.value}
-								alt={displayName}
-								className="h-6 w-6 rounded-full object-cover"
-							/>
-						) : (
-							<div className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--ink-text)] text-xs font-medium text-[var(--ink-paper)]">
-								{displayName ? displayName[0]?.toUpperCase() : "?"}
-							</div>
-						)}
+						<Avatar src={userAvatar.value} name={displayName} size={24} />
 					</button>
 					{isDropdownOpen.value && (
 						<div id={dropdownId} className="absolute right-0 top-full z-50 mt-1 w-max min-w-[140px] max-w-[min(16rem,calc(100vw-9rem))] rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] py-1 shadow-md">
@@ -127,7 +129,7 @@ export function LoginButton() {
 							</div>
 							<button
 								onClick={() => { void logout(); }}
-								className="min-h-10 w-full px-3 py-2 text-left text-xs text-[var(--ink-danger)] transition-colors hover:bg-[var(--ink-surface)]"
+								className="min-h-10 w-full px-3 py-2 text-left text-xs text-[var(--ink-muted)] hover:text-[var(--ink-text)] transition-colors hover:bg-[var(--ink-surface)]"
 							>
 								Sign out
 							</button>
@@ -137,14 +139,19 @@ export function LoginButton() {
 			) : (
 				<button
 					onClick={handleSignIn}
-					className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50"
+					className={`${row ? "-ml-2 " : ""}inline-flex min-h-10 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)] disabled:opacity-50`}
 					disabled={isLoadingSession.value}
 					aria-label="Sign in with Bluesky"
 				>
 					<ProviderLogo provider="Bluesky" />
-					<span className="hidden sm:inline">Sign in</span>
+					<span className={row ? "" : "hidden sm:inline"}>{row ? "Sign in with Bluesky" : "Sign in"}</span>
 				</button>
 			)}
-		</>
+			{loginFailed.value && !currentAtCute && (
+				<p role="alert" className={row ? "pb-2 text-xs" : "absolute right-0 top-full z-50 mt-1 w-max rounded-md border border-[var(--ink-rule)] bg-[var(--ink-paper)] px-3 py-2 text-xs shadow-md"}>
+					Sign-in failed. Try again.
+				</p>
+			)}
+		</div>
 	);
 }

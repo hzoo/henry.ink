@@ -1,14 +1,15 @@
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import type { ComponentProps, JSX, Ref } from "preact";
+import type { ComponentChildren, ComponentProps, JSX, Ref } from "preact";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 import { useMutation } from "@tanstack/react-query";
 
 import { ReplyInput } from "@/src/components/post/ReplyInput";
-import { Icon } from "@/src/components/Icon";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
 
 import { atCuteState, type AtCuteState } from "@/src/lib/oauth";
 import { formatCount } from "@/src/lib/utils/count";
+import { saveDraft } from "@/src/lib/drafts";
 import { submitReply } from "@/src/lib/postActions";
 
 import { useLike } from "@/src/hooks/useLike";
@@ -17,6 +18,7 @@ import { getPost } from "@/src/lib/utils/postUrls";
 
 interface CompactPostActionsProps {
 	post: AppBskyFeedDefs.PostView;
+	children?: ComponentChildren;
 }
 
 interface ReplyMutationVariables {
@@ -27,26 +29,27 @@ interface ReplyMutationResult {
 	success: boolean;
 }
 
-export function CompactPostActions({ post }: CompactPostActionsProps) {
+export function CompactPostActions({ post, children }: CompactPostActionsProps) {
 	const did = atCuteState.value?.session.info.sub ?? null;
-	return <PostActions key={`${did}:${post.uri}`} post={post} />;
+	return <PostActions key={`${did}:${post.uri}`} post={post}>{children}</PostActions>;
 }
 
 interface ActionProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "name" | "icon"> {
 	name: string;
-	icon: ComponentProps<typeof Icon>["name"];
+	icon: ComponentProps<typeof ReaderIcon>["name"];
 	count: number;
+	on?: boolean;
 	signedOutHref?: string;
 	buttonRef?: Ref<HTMLButtonElement>;
 	className: string;
 }
 
-function Action({ name, icon, count, signedOutHref, buttonRef, className, ...button }: ActionProps) {
+function Action({ name, icon, count, on, signedOutHref, buttonRef, className, ...button }: ActionProps) {
 	const content = <>
-		<Icon name={icon} className="w-3.5 h-3.5" />
-		<span style={{ visibility: count === 0 ? "hidden" : "visible" }}>{formatCount(count)}</span>
+		<ReaderIcon name={icon} class={on ? "[&_path]:fill-current" : ""} />
+		{count > 0 && <span className="tabular-nums">{formatCount(count)}</span>}
 	</>;
-	const layout = `flex min-h-10 min-w-10 items-center gap-1 ${className}`;
+	const layout = `flex min-h-10 min-w-10 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink-accent)] ${className}`;
 	if (signedOutHref) {
 		const label = `${name} on Bluesky${count ? `, ${formatCount(count)}` : ""}`;
 		return <a href={signedOutHref} target="_blank" rel="noopener noreferrer" aria-label={label} title={`${name} on Bluesky`}
@@ -56,7 +59,7 @@ function Action({ name, icon, count, signedOutHref, buttonRef, className, ...but
 		className={`${layout} disabled:opacity-50 disabled:cursor-not-allowed`}>{content}</button>;
 }
 
-function PostActions({ post }: CompactPostActionsProps) {
+function PostActions({ post, children }: CompactPostActionsProps) {
 	const isReplying = useSignal(false);
 	const actionError = useSignal<string | null>(null);
 	const replyButtonRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +107,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 			return { success: true };
 		},
 		onSuccess: () => {
+			saveDraft(post.uri, null, "");
 			handleCancelReply();
 		},
 		onError: (err: Error) => {
@@ -155,8 +159,8 @@ function PostActions({ post }: CompactPostActionsProps) {
 	};
 
 	return (
-		<div className="mt-1">
-			<div className="flex justify-between gap-4 text-[var(--ink-muted)] text-xs">
+		<div>
+			<div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">
 				<Action
 					buttonRef={replyButtonRef}
 					name="Reply"
@@ -170,7 +174,7 @@ function PostActions({ post }: CompactPostActionsProps) {
 				/>
 				<Action
 					name="Repost"
-					icon="arrowPath"
+					icon="repost"
 					count={repostCount ?? 0}
 					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleRepostClick}
@@ -180,7 +184,8 @@ function PostActions({ post }: CompactPostActionsProps) {
 				/>
 				<Action
 					name="Like"
-					icon={liked ? "heartFilled" : "heart"}
+					icon="heart"
+					on={liked}
 					count={likeCount ?? 0}
 					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleLikeClick}
@@ -188,10 +193,11 @@ function PostActions({ post }: CompactPostActionsProps) {
 					aria-pressed={liked}
 					disabled={isLikePending}
 				/>
-				<div />
+				{children}
 			</div>
 			{isLoggedIn && isReplying.value && (
 				<ReplyInput
+					postUri={post.uri}
 					onCancel={handleCancelReply}
 					onSubmit={handleSubmitReply}
 					isSubmitting={replyMutation.isPending}

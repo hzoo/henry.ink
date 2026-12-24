@@ -1,13 +1,11 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
 
-export type PostFilter = (post: AppBskyFeedDefs.PostView) => boolean;
-
 const bots = {
   "hacker news": 1,
   "hackernews": 1,
 } as const;
 
-export const Filters = {
+const Filters = {
   NoPins: (post: AppBskyFeedDefs.PostView): boolean => {
     if (post.record && typeof post.record === 'object' && 'text' in post.record) {
       const text = (post.record as { text: string }).text.trim();
@@ -40,14 +38,7 @@ export const Filters = {
   },
 };
 
-export function applyFilters(post: AppBskyFeedDefs.PostView, filters?: PostFilter[]): boolean {
-  if (!filters || filters.length === 0) {
-    return false;
-  }
-  for (const filter of filters) {
-    if (filter(post)) {
-      return true;
-    }
-  }
-  return false;
-}
+const hidden = [Filters.NoPins, Filters.MaxTags(3), Filters.BotPost];
+
+/** Posts that say nothing about the page: bots, bare pins and tag lists. */
+export const isHiddenPost = (post: AppBskyFeedDefs.PostView): boolean => hidden.some(filter => filter(post));

@@ -19,7 +19,7 @@ export const ErrorMessage = memo(
 			typeof message === "object" && message?.link ? message.link : null;
 
 		return (
-			<div class="px-4 pt-4 text-sm text-[var(--ink-text)]">
+			<div class="px-5 pt-5 text-sm text-[var(--ink-text)]">
 				<span>
 					{messageText}
 					{messageLink && (
@@ -29,7 +29,7 @@ export const ErrorMessage = memo(
 							rel="noopener noreferrer"
 							class="ml-1 underline underline-offset-4"
 						>
-							Link
+							Why
 						</a>
 					)}
 				</span>

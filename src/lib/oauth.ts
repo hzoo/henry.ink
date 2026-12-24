@@ -82,6 +82,7 @@ export interface AtCuteState {
 
 export const atCuteState = signal<AtCuteState | null>(null);
 export const isLoadingSession = signal(true);
+export const loginFailed = signal(false);
 // Hold signed-out reads only while a stored login might still come back.
 export const awaitingStoredLogin = signal(readLocal(DID_KEY) !== null);
 const RESTORE_WAIT_MS = 4_000;
@@ -186,6 +187,7 @@ export const useAtCute = () => {
 					if (isMounted) atCuteState.value = opened;
 				} catch (error) {
 					console.error("OAuth finalization error:", error);
+					loginFailed.value = true;
 				}
 				if (isMounted) {
 					const returnUrl = getReturnUrl();
@@ -215,6 +217,7 @@ export const useAtCute = () => {
 };
 
 export const startLoginProcess = async () => {
+	loginFailed.value = false;
 	try {
 		const runtime = await loadOAuthRuntime();
 
@@ -256,7 +259,7 @@ export const startLoginProcess = async () => {
 		}
 	} catch (error) {
 		console.error("Login error:", error);
-		alert(`Failed to login: ${error instanceof Error ? error.message : String(error)}`);
+		loginFailed.value = true;
 	}
 };
 

@@ -22,7 +22,7 @@ export function ArenaSidebar() {
   const incomplete = [...blocks.values()].filter(block => block.channels.state === 'error' || block.channels.hasMore);
 
   if (!isSearchableUrl.value) return <p class="p-4 text-sm text-[var(--ink-muted)]">Open a web page to find its Are.na saves.</p>;
-  if (query.isLoading) return <LoadingItemList length={3} />;
+  if (query.isLoading) return <LoadingItemList label="Loading saves…" />;
   if (query.isError && !query.data) return <div class="p-4" role="alert">
     <p class="text-sm text-[var(--ink-muted)]">Couldn’t load Are.na saves.</p>
     <button type="button" class={buttonClass} onClick={() => query.refetch()}>Try again</button>

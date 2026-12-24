@@ -1,56 +1,17 @@
 import { CompactPost } from "@/src/components/post/CompactPost";
-import type { Signal } from "@preact/signals";
-import type { PostFilter } from "@/src/lib/postFilters";
-import type { DisplayableItem } from "@/src/components/post/FullPost";
 import type { Thread } from "@/src/lib/threadUtils";
+import { getPost } from "@/src/lib/utils/postUrls";
 
 const MAX_DEPTH = 10;
 
-interface PostRepliesProps {
-	replies: Thread[] | undefined;
-	isExpanded: Signal<boolean>;
-	depth?: number;
-	op?: string;
-	filters?: PostFilter[];
-	displayItems: DisplayableItem[];
-}
-
-export function PostReplies({
-	replies,
-	isExpanded,
-	depth = 0,
-	op,
-	filters,
-	displayItems,
-}: PostRepliesProps) {
-	if (!isExpanded.value || !replies) {
-		return null;
-	}
-
+export function PostReplies({ parent, replies, depth = 0, op }: { parent: string; replies: Thread[]; depth?: number; op?: string }) {
+	if (!replies.length) return null;
 	if (depth >= MAX_DEPTH) {
-		return replies && replies.length > 0 ? (
-			<div className="ml-6 pl-2 text-sm text-[var(--ink-muted)] border-l border-[var(--ink-rule)]">
-				{replies.length} more replies...
-			</div>
-		) : null;
+		return <a href={getPost(parent)} target="_blank" rel="noopener noreferrer" class="ink-action">Continue on Bluesky</a>;
 	}
-
 	return (
-		<>
-			{replies?.map((replyItem) => {
-				return (
-					<CompactPost
-						key={replyItem.post.cid}
-						post={replyItem.post}
-						replies={replyItem.replies}
-						depth={depth}
-						expanded={true}
-						op={op}
-						filters={filters}
-						displayItems={displayItems}
-					/>
-				);
-			})}
-		</>
+		<div class="border-l border-[var(--ink-rule)] pl-3">
+			{replies.map(reply => <CompactPost key={reply.post.cid} post={reply.post} replies={reply.replies} depth={depth} op={op} />)}
+		</div>
 	);
 }
