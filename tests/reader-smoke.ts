@@ -396,7 +396,7 @@ async function readingFlows(width: number) {
   const first = 'https://reader-fixtures.example/long-read';
   const second = 'https://reader-fixtures.example/second-read';
   const line = (i: number) => `Passage number ${i} is a sentence that only appears once in this long article about reading.`;
-  const article = (title: string) => `<h1>${title}</h1><nav><p>Site navigation that Text mode may drop.</p></nav><img src="${api}/api/asset-proxy?url=late" alt="Late figure">`
+  const article = (title: string) => `<h1>${title}</h1><nav><p>Site navigation that Text mode may drop.</p></nav><p><a href="#p50">Skip to passage fifty</a></p><img src="${api}/api/asset-proxy?url=late" alt="Late figure">`
     + Array.from({ length: 60 }, (_, i) => `<p id="p${i}">${line(i)}</p>`).join('')
     + `<p><a href="${title === 'First' ? '/second-read' : '/long-read'}">Continue reading</a></p>`;
   const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -412,6 +412,9 @@ async function readingFlows(width: number) {
     const url = new URL(route.request().url());
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
     if (offline) return route.abort('internetdisconnected');
+    if (url.origin === 'https://www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<p>Video</p>' });
+    if (url.origin === new URL(worker).origin) return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { posts: [] } });
+    if (url.pathname === '/api/annotations/margin') return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { items: [], skipped: 0 } });
     if (url.origin === api && url.pathname === '/api/archive') {
       const target = url.searchParams.get('url')!;
       const title = target === second ? 'Second' : 'First';
@@ -538,6 +541,54 @@ async function readingFlows(width: number) {
     await page.keyboard.press('Escape');
     if (width < 1024) await page.keyboard.press('Escape');
     await mode('Page');
+
+    // Changing one's mind before Text is ready keeps the document and the place in it.
+    await page.frameLocator('iframe[title]').locator('#p20').waitFor();
+    await page.waitForTimeout(300);
+    await scrollToPassage(20);
+    await page.getByRole('group', { name: 'Article appearance' }).evaluate(async group => {
+      const [original, text] = group.querySelectorAll('button');
+      text.click();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      original.click();
+    });
+    await atPassage(20, 'Text and straight back to Page');
+
+    await mode('Text');
+    for (const attempt of ['first', 'second']) {
+      await page.locator('[data-reader-scroll]').evaluate(el => { el.scrollTop = 0; });
+      await page.locator('main').getByRole('link', { name: 'Skip to passage fifty' }).click();
+      await atPassage(50, `In-page link, ${attempt} click`);
+      await page.waitForTimeout(200);
+    }
+
+    // A video has no reading mode, so it must not change the reader's.
+    const visit = (path: string) => page.evaluate(href => {
+      const anchor = Object.assign(document.createElement('a'), { href });
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+    }, path);
+    await visit('/www.youtube.com/watch?v=H4LosXgKX4g');
+    await page.locator('iframe[src^="https://www.youtube-nocookie.com/"]').waitFor();
+    assert.equal(await page.getByRole('group', { name: 'Article appearance' }).count(), 0);
+    await visit('/reader-fixtures.example/second-read');
+    await page.locator('.reader-prose').waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('content-mode')), 'md');
+    await mode('Page');
+
+    const later = await context.newPage();
+    await later.clock.install();
+    await later.goto(`${origin}/${first}`);
+    await later.frameLocator('iframe[title]').locator('#p1').waitFor();
+    await later.clock.fastForward('16:00');
+    offline = true;
+    await later.getByRole('button', { name: 'Text', exact: true }).click();
+    await later.locator('.reader-prose').or(later.getByRole('alert')).first().waitFor();
+    await later.getByRole('button', { name: 'Page', exact: true }).click();
+    await later.frameLocator('iframe[title]').locator('#p1').waitFor();
+    offline = false;
+    await later.close();
 
     offline = true;
     await page.goto(`${origin}/`).catch(() => {});

@@ -1,5 +1,4 @@
 import { effect } from '@preact/signals';
-import type { ContentMode } from '@/henry-ink/signals';
 import { currentUrl } from '@/src/lib/messaging';
 import { parseReaderTarget } from '@/src/lib/reader-url';
 
@@ -7,7 +6,8 @@ import { parseReaderTarget } from '@/src/lib/reader-url';
 interface Passage { text: string; nth: number; offset: number; within: number }
 
 const positions = new Map<string, Passage[]>();
-let mounted: { url: string; mode: ContentMode } | null = null;
+/** The article whose place is kept, until the reader goes to another address. */
+let mountedUrl = '';
 let historyUrl = '';
 
 const addressedUrl = () => parseReaderTarget(window.location.pathname + window.location.search)?.targetUrl;
@@ -19,7 +19,7 @@ if (typeof window !== 'undefined') {
   });
   effect(() => {
     const url = currentUrl.value;
-    if (url !== mounted?.url) mounted = null;
+    if (url !== mountedUrl) mountedUrl = '';
     if (url && url !== historyUrl) historyUrl = '';
   });
 }
@@ -79,12 +79,12 @@ function locate(root: HTMLElement, passages: Passage[]): { rect: DOMRect; passag
 }
 
 /**
- * Remembers where the reader is in this article and, after a mode switch or a history
- * move, puts them back until they scroll for themselves.
+ * Remembers where the reader is in this article and, after a mode switch, a remount or a
+ * history move, puts them back until they scroll for themselves.
  * `scroller` is null when the article is its own scrolling document.
  */
-export function keepReadingPosition({ url, mode, root, scroller }: {
-  url: string; mode: ContentMode; root: HTMLElement; scroller: HTMLElement | null;
+export function keepReadingPosition({ url, root, scroller }: {
+  url: string; root: HTMLElement; scroller: HTMLElement | null;
 }): () => void {
   const doc = root.ownerDocument;
   const view = doc.defaultView!;
@@ -94,9 +94,9 @@ export function keepReadingPosition({ url, mode, root, scroller }: {
   const scrolled = () => scroller ? scroller.scrollTop : view.scrollY;
 
   const params = new URLSearchParams(window.location.search);
-  const jumping = Boolean(window.location.hash || params.get('post') || params.get('channel'));
-  const returning = historyUrl === url || (mounted?.url === url && mounted.mode !== mode);
-  mounted = { url, mode };
+  const jumping = Boolean(window.location.hash || params.get('post'));
+  const returning = historyUrl === url || mountedUrl === url;
+  mountedUrl = url;
   historyUrl = '';
   if (!returning && !jumping) positions.delete(url);
   const passages = returning && !jumping ? positions.get(url) : undefined;

@@ -6,7 +6,7 @@ afterEach(() => { globalThis.window = original; });
 
 function follow(href: string, url = 'https://essay.example/one') {
   const went: string[] = [];
-  globalThis.window = { location: { origin: 'https://henry.ink', set hash(value: string) { went.push(`hash ${value}`); } },
+  globalThis.window = { location: { origin: 'https://henry.ink', get hash() { return ''; }, set hash(value: string) { went.push(`hash ${value}`); } },
     open: (to: string) => { went.push(`tab ${to}`); return null; } } as unknown as typeof window;
   const link = { getAttribute: () => href, target: '' };
   followReaderLink({ target: { closest: () => link }, preventDefault() {} } as unknown as MouseEvent,

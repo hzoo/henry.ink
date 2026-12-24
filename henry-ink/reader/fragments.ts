@@ -9,8 +9,8 @@ export function observeSourceFragment(root: HTMLElement): () => void {
   const jump = (event?: Event) => {
     window.cancelAnimationFrame(frame);
     const params = new URLSearchParams(window.location.search);
-    // A shared discussion or channel owns the initial reader jump.
-    if (params.get('post') || params.get('channel')) return;
+    // A shared discussion owns the initial reader jump.
+    if (params.get('post')) return;
     if (!window.location.hash) {
       if (event && root.ownerDocument !== document) root.ownerDocument.defaultView?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       return;

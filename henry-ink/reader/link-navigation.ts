@@ -32,12 +32,13 @@ export function followReaderLink(event: MouseEvent, { doc, url, resolvedUrl, rou
       const sameSite = !ownSite && destination.origin === new URL(resolvedUrl || url).origin;
       window.open(sameSite ? `${window.location.origin}${readerPath}${destHash}` : destination.href + destHash, '_blank', 'noopener,noreferrer');
     } else if (href.startsWith('#') || (destHash && (sameArticle(destination.href, url) || (!!resolvedUrl && sameArticle(destination.href, resolvedUrl))))) {
+      const before = window.location.hash;
       window.location.hash = destHash;
       if (!destHash) doc.defaultView?.scrollTo(0, 0);
       else if (doc !== document) {
         const id = decodeURIComponent(destHash.slice(1));
         (doc.getElementById(id) || doc.getElementsByName(id)[0])?.scrollIntoView();
-      }
+      } else if (window.location.hash === before) window.dispatchEvent(new Event('hashchange'));
     } else {
       route(destination.origin === window.location.origin ? destination.pathname + destination.search + destHash : `${readerPath}${destHash}`);
     }

@@ -1,7 +1,7 @@
 import { useLocation } from "preact-iso";
 import { useRef } from "preact/hooks";
 
-import { contentStateSignal, contentModeSignal, contentRevision } from "@/henry-ink/signals";
+import { contentStateSignal, contentModeSignal, contentRevision, videoIdSignal } from "@/henry-ink/signals";
 import { useUrlPathSyncer, useContentFetcher } from "@/henry-ink/services";
 import { ReadableDocument } from "@/henry-ink/components/ReadableDocument";
 import { ArchiveDocument } from "@/henry-ink/components/ArchiveDocument";
@@ -11,7 +11,6 @@ import { useReaderNotes } from "@/henry-ink/reader/notes";
 import { parseReaderTarget } from "@/src/lib/reader-url";
 import { currentUrl } from "@/src/lib/messaging";
 import { YouTubePlayer } from "@/henry-ink/components/YouTubePlayer";
-import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
 import { ReaderError, ReaderLoading } from "@/henry-ink/components/ReaderStatus";
 
 const examples = [
@@ -90,8 +89,7 @@ export function MarkdownSite() {
 	const contentState = contentStateSignal.value;
 	const contentMode = contentModeSignal.value;
 	const renderedHtml = useRef<{ source: string; doc: Document; html: string } | null>(null);
-	const videoId = contentMode === "embed" ? extractYouTubeVideoId(currentUrl.value) : null;
-	const embedContent = contentState.type === "success" && contentState.url === currentUrl.value ? contentState.embed : undefined;
+	const videoId = videoIdSignal.value;
 	const prepareReadableHtml = (source: string) => {
 		const cached = renderedHtml.current;
 		if (cached?.source === source && cached.doc === document) return cached.html;
@@ -112,7 +110,7 @@ export function MarkdownSite() {
 			{!videoId && contentState.type === "error" && (
 				<ReaderError message={contentState.message} source={currentUrl.value} onRetry={!contentState.retryable ? undefined : () => contentRevision.value++} />
 			)}
-			{videoId && <YouTubePlayer key={videoId} videoId={videoId} title={embedContent?.title} />}
+			{videoId && <YouTubePlayer key={videoId} videoId={videoId} />}
 
 			{!videoId && contentState.type === "success" && contentState.url === currentUrl.value && contentState.mode === contentMode && (
 				<>
@@ -133,9 +131,7 @@ export function MarkdownSite() {
 						className={
 							contentMode === "archive"
 								? "flex min-h-0 flex-1 flex-col"
-								: contentMode === "md"
-									? "mx-auto w-full min-w-0 max-w-[62ch] [overflow-wrap:anywhere] [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_pre]:max-w-full [&_pre]:overflow-x-auto"
-									: "mx-auto w-full max-w-[62ch]"
+								: "mx-auto w-full min-w-0 max-w-[62ch] [overflow-wrap:anywhere] [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_pre]:max-w-full [&_pre]:overflow-x-auto"
 						}
 					>
 						{contentMode === "archive" && contentState.html ? (

@@ -208,3 +208,14 @@ test('a preload that was turned away waits out Retry-After, then fetches once', 
     if (!hadWindow) delete (globalThis as any).window;
   }
 });
+
+test('the page being read keeps both modes after its copy expires; opening it again fetches', async () => {
+  let now = 0;
+  let loads = 0;
+  const cache = createArchiveCache({ now: () => now, extract: async () => readable,
+    load: async () => { if (++loads > 1) throw new Error('offline'); return archive; } });
+  await cache.read(url, 'archive', signal());
+  now = 60 * 60 * 1000;
+  expect((await cache.read(url, 'md', signal(), undefined, true)).html).toBe(readable.html);
+  await expect(cache.read(url, 'archive', signal())).rejects.toThrow('offline');
+});

@@ -1,11 +1,10 @@
 import { useSignalEffect } from "@preact/signals";
 import { useLocation } from "preact-iso";
-import { contentStateSignal, contentModeSignal, contentRevision, type ContentMode } from "@/henry-ink/signals";
+import { contentStateSignal, contentModeSignal, contentRevision, videoIdSignal, type ArticleMode } from "@/henry-ink/signals";
 import { archiveCache } from "@/henry-ink/reader/archive-cache";
 import { ArchiveLoadError } from "@/henry-ink/reader/archive-request";
 import { currentUrl } from "@/src/lib/messaging";
 import { useEffect } from "preact/hooks";
-import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
 import { parseReaderTarget, withReaderParams } from '@/src/lib/reader-url';
 
 // Synchronously seed currentUrl on initial page load so Render 1 skips the landing page flash.
@@ -16,7 +15,10 @@ if (typeof window !== 'undefined' && window.location.pathname.length > 1) {
 	}
 }
 
-async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signal: AbortSignal) {
+// The page being read keeps its capture until the reader leaves it, so both modes stay available.
+let heldUrl = "";
+
+async function fetchSimplifiedContent(inputUrl: string, mode: ArticleMode, signal: AbortSignal) {
 	const parsed = parseReaderTarget(inputUrl);
 
 	if (!parsed) {
@@ -31,31 +33,16 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 
 	const targetUrl = parsed.targetUrl;
 
-	const videoId = extractYouTubeVideoId(targetUrl);
-	if (videoId) {
-		if (mode !== 'embed') {
-			contentModeSignal.value = 'embed';
-			return;
-		}
+	if (heldUrl !== targetUrl) heldUrl = "";
 
-		if (signal.aborted) return;
-		contentStateSignal.value = {
-			type: 'success',
-			url: targetUrl,
-			content: '',
-			mode: 'embed',
-			embed: { provider: 'youtube', originalUrl: targetUrl, videoId },
-		};
-		return;
-	}
-
-	if (mode === 'embed') {
-		contentModeSignal.value = 'archive';
+	if (videoIdSignal.peek()) {
+		contentStateSignal.value = { type: 'success', url: targetUrl, content: '', mode: 'embed' };
 		return;
 	}
 
 	const existing = contentStateSignal.peek();
 	const samePageSwitch = existing.type === 'success' && existing.url === targetUrl;
+	if (samePageSwitch && existing.mode === mode) return;
 	if (!samePageSwitch) {
 		contentStateSignal.value = { type: "loading", mode };
 	}
@@ -63,8 +50,9 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 	try {
 		const archive = await archiveCache.read(targetUrl, mode, signal, () => {
 			if (!signal.aborted) contentStateSignal.value = { type: 'loading', mode, message: 'Article service is busy. Waiting to retry...' };
-		});
+		}, heldUrl === targetUrl);
 		if (signal.aborted) return;
+		heldUrl = targetUrl;
 		contentStateSignal.value = {
 			type: "success",
 			url: targetUrl,
@@ -86,6 +74,7 @@ async function fetchSimplifiedContent(inputUrl: string, mode: ContentMode, signa
 			message: e instanceof ArchiveLoadError ? e.message : "This page couldn’t be loaded.",
 			mode,
 			retryable: !(e instanceof ArchiveLoadError) || e.retryable,
+			held: heldUrl === targetUrl,
 		};
 	}
 }
@@ -131,6 +120,7 @@ export function useContentFetcher() {
 		if (url && parseReaderTarget(url)) {
 			void fetchSimplifiedContent(url, mode, controller.signal);
 		} else if (!url) {
+			heldUrl = "";
 			contentStateSignal.value = { type: "idle" };
 		}
 		return () => controller.abort();

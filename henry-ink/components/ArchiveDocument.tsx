@@ -28,7 +28,7 @@ export function ArchiveDocument(props: Props) {
   }, [loaded.value, props.article]);
   useEffect(() => {
     if (loaded.value?.article !== props.article) return;
-    return keepReadingPosition({ url: props.article.url, mode: 'archive', root: loaded.value.root, scroller: null });
+    return keepReadingPosition({ url: props.article.url, root: loaded.value.root, scroller: null });
   }, [loaded.value, props.article]);
   useEffect(() => {
     loaded.value = null;

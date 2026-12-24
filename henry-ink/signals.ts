@@ -1,22 +1,10 @@
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
+import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
+import { currentUrl } from "@/src/lib/messaging";
 
 // Content mode types
-export type ContentMode = 'md' | 'archive' | 'embed';
-
-export type EmbedProviderId = 'youtube';
-
-export interface EmbedBase {
-  provider: EmbedProviderId;
-  originalUrl: string;
-  title?: string;
-}
-
-export interface YouTubeEmbed extends EmbedBase {
-  provider: 'youtube';
-  videoId: string;
-}
-
-export type EmbedContent = YouTubeEmbed;
+export type ArticleMode = 'md' | 'archive';
+export type ContentMode = ArticleMode | 'embed';
 
 // Content loading state
 export type ContentState =
@@ -34,17 +22,16 @@ export type ContentState =
       strippedScripts?: boolean;
       htmlAttrs?: any;
       bodyAttrs?: any;
-      embed?: EmbedContent;
     }
-  | { type: 'error'; message: string; mode: ContentMode; retryable: boolean };
+  | { type: 'error'; message: string; mode: ContentMode; retryable: boolean; held?: boolean };
 
 export type ArticleContent = Extract<ContentState, { type: 'success' }>;
 
 export const contentStateSignal = signal<ContentState>({ type: 'idle' });
 export const contentRevision = signal(0);
 
-// Content mode signal with localStorage persistence (only archive/md persist across pages)
-const getInitialContentMode = (): ContentMode => {
+// The reader's choice, with localStorage persistence
+const getInitialContentMode = (): ArticleMode => {
   if (typeof window === 'undefined') return 'archive';
 
   try {
@@ -55,11 +42,10 @@ const getInitialContentMode = (): ContentMode => {
   }
 };
 
-export const contentModeSignal = signal<ContentMode>(getInitialContentMode());
+export const contentModeSignal = signal<ArticleMode>(getInitialContentMode());
 
 if (typeof window !== 'undefined') {
   contentModeSignal.subscribe((value) => {
-    if (value !== 'archive' && value !== 'md') return;
     try {
       localStorage.setItem('content-mode', value);
     } catch (error) {
@@ -67,6 +53,8 @@ if (typeof window !== 'undefined') {
     }
   });
 }
+
+export const videoIdSignal = computed(() => extractYouTubeVideoId(currentUrl.value));
 
 // Tab state for sidebar
 export type TabType = 'bluesky' | 'arena' | 'notes';

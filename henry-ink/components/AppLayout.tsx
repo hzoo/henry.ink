@@ -4,7 +4,7 @@ import { signal, useSignal } from "@preact/signals";
 import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
-import { contentStateSignal, contentModeSignal } from "@/henry-ink/signals";
+import { contentStateSignal, contentModeSignal, videoIdSignal } from "@/henry-ink/signals";
 import { parseReaderTarget } from "@/src/lib/reader-url";
 
 const sidebarWidth = signal(384);
@@ -213,7 +213,8 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const mobileOpen = !hideEmpty && !isDesktop.value && isMobileSidebarOpen.value;
 	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
 	const article = contentStateSignal.value;
-	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts) && contentModeSignal.value !== "embed";
+	const canSwitchMode = article.type === "success" || (article.type === "error" && Boolean(article.held));
+	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts);
 
 	useEffect(() => {
 		try {
@@ -400,7 +401,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 				: "text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 		}`;
 
-	const fullBleed = showHeader && contentModeSignal.value === "archive";
+	const fullBleed = showHeader && !videoIdSignal.value && contentModeSignal.value === "archive";
 
 	return (
 		<div class="flex h-dvh flex-col overflow-hidden bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
@@ -462,12 +463,12 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							aria-label="Reader view"
 							class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1"
 						>
-							{contentModeSignal.value !== "embed" && (
+							{!videoIdSignal.value && (
 								<div class="flex items-center" role="group" aria-label="Article appearance">
 									<button
 										type="button"
 										aria-pressed={contentModeSignal.value === "archive"}
-										disabled={article.type !== "success"}
+										disabled={!canSwitchMode}
 										onClick={() => (contentModeSignal.value = "archive")}
 										class={modeButtonClass(contentModeSignal.value === "archive")}
 									>
@@ -476,7 +477,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 									<button
 										type="button"
 										aria-pressed={contentModeSignal.value === "md"}
-										disabled={article.type !== "success"}
+										disabled={!canSwitchMode}
 										onClick={() => (contentModeSignal.value = "md")}
 										class={modeButtonClass(contentModeSignal.value === "md")}
 									>

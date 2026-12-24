@@ -68,10 +68,10 @@ export function createArchiveCache({
   const entries = new Map<string, Entry>();
   const pending = new Map<string, Pending>();
 
-  async function get(url: string, signal: AbortSignal, onRetry: () => void): Promise<Entry> {
+  async function get(url: string, signal: AbortSignal, onRetry: () => void, held: boolean): Promise<Entry> {
     signal.throwIfAborted();
     const cached = entries.get(url);
-    if (cached && cached.expiresAt > now()) {
+    if (cached && (held || cached.expiresAt > now())) {
       entries.delete(url);
       entries.set(url, cached);
       return cached;
@@ -118,8 +118,8 @@ export function createArchiveCache({
   }
 
   return {
-    async read(url: string, mode: 'archive' | 'md', signal: AbortSignal, onRetry = () => {}): Promise<ArchiveResponse> {
-      const entry = await get(url, signal, onRetry);
+    async read(url: string, mode: 'archive' | 'md', signal: AbortSignal, onRetry = () => {}, held = false): Promise<ArchiveResponse> {
+      const entry = await get(url, signal, onRetry, held);
       signal.throwIfAborted();
       if (mode === 'archive') return entry.archive;
       if (!entry.readable) {

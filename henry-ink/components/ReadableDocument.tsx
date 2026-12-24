@@ -25,7 +25,7 @@ export function ReadableDocument({ htmlContent }: { htmlContent: string }) {
   const rendered = root.value;
   useEffect(() => {
     if (!rendered || !sourceUrl) return;
-    return keepReadingPosition({ url: sourceUrl, mode: 'md', root: rendered, scroller: rendered.closest<HTMLElement>('[data-reader-scroll]') });
+    return keepReadingPosition({ url: sourceUrl, root: rendered, scroller: rendered.closest<HTMLElement>('[data-reader-scroll]') });
   }, [rendered, htmlContent, sourceUrl]);
 
   useEffect(() => {
