@@ -113,6 +113,14 @@ function forgetLogin(did: string): void {
 	removeLocal(`bskyUserAvatar_${did}`);
 }
 
+const APPVIEW = "did:web:api.bsky.app#bsky_appview";
+
+function throughAppView(init: RequestInit): RequestInit {
+	const headers = new Headers(init.headers);
+	headers.set("atproto-proxy", APPVIEW);
+	return { ...init, headers };
+}
+
 /** Every login goes through here: one that its server has ended signs out instead of failing each read. */
 export function openSession(session: Session, runtime: OAuthRuntime): AtCuteState {
 	const agent = new runtime.OAuthUserAgent(session);
@@ -120,7 +128,7 @@ export function openSession(session: Session, runtime: OAuthRuntime): AtCuteStat
 		handler: {
 			async handle(pathname, init) {
 				const token = agent.session.token.access;
-				const response = await agent.handle(pathname, init);
+				const response = await agent.handle(pathname, pathname.startsWith("/xrpc/app.bsky.") ? throughAppView(init) : init);
 				const rejected = response.status === 401 && response.headers.get("www-authenticate")?.includes('error="invalid_token"');
 				if (!rejected || agent.session.token.access !== token) return response;
 				try { await runtime.getSession(session.info.sub, { staleAccessToken: token }); }

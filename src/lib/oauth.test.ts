@@ -75,3 +75,42 @@ test("a login its server ended signs out; other failures do not", async () => {
 		expect(stored.has("atcute-oauth:did")).toBe(false);
 	} finally { atCuteState.value = null; }
 });
+
+test("sign-in asks for exactly what the app does, and nothing the published metadata leaves out", async () => {
+	const { requestedScope } = await import("@/scripts/inject-oauth-plugin");
+	const metadata = await import("@/henry-ink/public/oauth-client-metadata.json");
+	const declared = metadata.default.scope.split(" ");
+	const requested = requestedScope.split(" ");
+	expect(requested).not.toContain("transition:generic");
+	expect(requested[0]).toBe("atproto");
+	expect(requested.every(scope => declared.includes(scope))).toBe(true);
+
+	const source = (await Promise.all([...new Bun.Glob("src/**/*.{ts,tsx}").scanSync(".")]
+		.filter(file => !file.includes(".test.") && !file.endsWith("/worker.ts"))
+		.map(file => Bun.file(file).text()))).join("\n");
+	const reads = new Set([...source.matchAll(/\.get\(\s*"(app\.bsky\.[\w.]+)"/g)].map(match => `rpc:${match[1]}?aud=*`));
+	expect(requested.filter(scope => scope.startsWith("rpc:")).toSorted()).toEqual([...reads].toSorted());
+	const writes = new Map<string, Set<string>>();
+	for (const [, action, collection] of source.matchAll(/"com\.atproto\.repo\.(create|delete)Record"[\s\S]*?collection: "([\w.]+)"/g))
+		writes.set(collection, (writes.get(collection) ?? new Set()).add(action));
+	expect(requested.filter(scope => scope.startsWith("repo:")).toSorted()).toEqual(
+		[...writes].map(([collection, actions]) => `repo:${collection}?${[...actions].toSorted().map(action => `action=${action}`).join("&")}`).toSorted());
+});
+
+test("signed-in reads name Bluesky's app view; writes stay on the reader's own server", async () => {
+	const sent: [string, string | null][] = [];
+	class OAuthUserAgent {
+		session = { info: { sub: DID }, token: { access: "token" } };
+		handle = async (pathname: string, init: RequestInit) => {
+			sent.push([pathname.split("?")[0], new Headers(init.headers).get("atproto-proxy")]);
+			return Response.json({});
+		};
+	}
+	const { rpc } = openSession({ info: { sub: DID }, token: { access: "token" } } as never, { Client, OAuthUserAgent, TokenRefreshError } as never);
+	await rpc.get("app.bsky.actor.getProfile", { params: { actor: DID } });
+	await rpc.post("com.atproto.repo.deleteRecord", { input: { repo: DID, collection: "app.bsky.feed.like", rkey: "like" } });
+	expect(sent).toEqual([
+		["/xrpc/app.bsky.actor.getProfile", "did:web:api.bsky.app#bsky_appview"],
+		["/xrpc/com.atproto.repo.deleteRecord", null],
+	]);
+});

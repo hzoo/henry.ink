@@ -6,6 +6,9 @@ import metadata from "../henry-ink/public/oauth-client-metadata.json" with {
 export const SERVER_HOST = "127.0.0.1";
 export const SERVER_PORT = 3003;
 
+const FORMER_SCOPE = "transition:generic";
+export const requestedScope = metadata.scope.split(" ").filter((scope) => scope !== FORMER_SCOPE).join(" ");
+
 type Target = "web" | "chrome" | "firefox";
 
 function redirectUri(suffix: string): string {
@@ -30,14 +33,14 @@ export function injectOauthEnv(target: Target = "web"): PluginOption {
 			// The web dev server uses atproto's loopback client instead of the published one.
 			if (target === "web" && command !== "build") {
 				redirect = `http://${SERVER_HOST}:${SERVER_PORT}${new URL(redirect).pathname}`;
-				clientId = `http://localhost?redirect_uri=${encodeURIComponent(redirect)}&scope=${encodeURIComponent(metadata.scope)}`;
+				clientId = `http://localhost?redirect_uri=${encodeURIComponent(redirect)}&scope=${encodeURIComponent(requestedScope)}`;
 			}
 
 			return {
 				define: {
 					"import.meta.env.VITE_OAUTH_CLIENT_ID": JSON.stringify(clientId),
 					"import.meta.env.VITE_OAUTH_REDIRECT_URI": JSON.stringify(redirect),
-					"import.meta.env.VITE_OAUTH_SCOPE": JSON.stringify(metadata.scope),
+					"import.meta.env.VITE_OAUTH_SCOPE": JSON.stringify(requestedScope),
 				},
 			};
 		},

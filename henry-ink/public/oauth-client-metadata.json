@@ -16,6 +16,6 @@
     "response_types": [
         "code"
     ],
-    "scope": "atproto transition:generic",
+    "scope": "atproto transition:generic repo:app.bsky.feed.post?action=create repo:app.bsky.feed.like?action=create&action=delete repo:app.bsky.feed.repost?action=create&action=delete rpc:app.bsky.feed.searchPosts?aud=* rpc:app.bsky.feed.getPostThread?aud=* rpc:app.bsky.feed.getAuthorFeed?aud=* rpc:app.bsky.actor.getProfile?aud=*",
     "token_endpoint_auth_method": "none"
 }
