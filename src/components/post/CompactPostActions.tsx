@@ -160,7 +160,7 @@ function PostActions({ post, children }: CompactPostActionsProps) {
 
 	return (
 		<div>
-			<div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">
+			<div className="flex flex-wrap items-center gap-x-3 text-xs text-[var(--ink-muted)]">
 				<Action
 					buttonRef={replyButtonRef}
 					name="Reply"

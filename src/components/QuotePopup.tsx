@@ -314,7 +314,7 @@ function QuoteComposer() {
 					</div>
 				</div>
 
-				<div className="flex min-h-14 shrink-0 items-center gap-4 border-t border-[var(--ink-rule)] px-4 py-2">
+				<div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--ink-rule)] px-4 py-2">
 					{postError.value && <p role="alert" className="min-w-0 text-xs text-[var(--ink-danger)]">{postError.value}</p>}
 					<span className={`ml-auto shrink-0 text-xs tabular-nums ${overLimit ? "text-[var(--ink-danger)]" : "text-[var(--ink-muted)]"}`}>
 						{remainingBytes < 0 ? `${-remainingBytes} bytes over limit` : remainingChars}

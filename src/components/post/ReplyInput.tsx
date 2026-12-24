@@ -72,7 +72,7 @@ export function ReplyInput({ postUri, onCancel, onSubmit, isSubmitting, submitEr
       {submitError && (
           <p role="alert" className="text-[var(--ink-danger)] text-xs mt-1">{submitError}</p>
       )}
-      <div className="flex items-center justify-end gap-4 mt-1">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 mt-1">
         <span id={limitId} className={`mr-auto min-w-0 text-xs ${overLimit ? 'text-[var(--ink-danger)]' : 'text-[var(--ink-muted)]'}`}>
           {remainingBytes.value < 0 ? `${-remainingBytes.value} ${remainingBytes.value === -1 ? 'byte' : 'bytes'} over limit`
             : remainingChars.value < 0 ? `${-remainingChars.value} ${remainingChars.value === -1 ? 'character' : 'characters'} over limit`
