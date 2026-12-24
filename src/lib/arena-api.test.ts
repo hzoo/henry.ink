@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query';
 import { arenaQueryKey, lookupArenaUrl, refreshArenaUrl } from '@/src/lib/arena-api';
 
-test('refreshing a long list asks Are.na for its first page only, and loses nothing when it fails', async () => {
+test('refreshing a long list asks Are.na for its first page only, and loses nothing when it fails or is cancelled', async () => {
   const nativeFetch = globalThis.fetch;
   const requests: string[] = [];
   let offline = false;
@@ -29,6 +29,10 @@ test('refreshing a long list asks Are.na for its first page only, and loses noth
     expect(list.getCurrentResult().isError).toBe(true);
     expect(list.getCurrentResult().data?.pages).toHaveLength(8);
     offline = false;
+    const cancelled = refreshArenaUrl(client, url);
+    await client.cancelQueries({ queryKey: arenaQueryKey(url) });
+    await cancelled;
+    expect(list.getCurrentResult().data?.pages).toHaveLength(8);
     requests.length = 0;
     await refreshArenaUrl(client, url);
     expect(requests).toEqual(['1 refresh']);

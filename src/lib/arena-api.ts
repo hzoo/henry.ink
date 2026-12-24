@@ -27,9 +27,10 @@ export async function refreshArenaUrl(client: QueryClient, url: string): Promise
   client.setQueryData<InfiniteData<ArenaLookupPage>>(queryKey, data => data && {
     pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1),
   });
+  const query = client.getQueryCache().find({ queryKey });
+  const answered = query?.state.dataUpdateCount;
   refreshing.add(url);
   try { await client.invalidateQueries({ queryKey }); }
   finally { refreshing.delete(url); }
-  const query = client.getQueryCache().find({ queryKey });
-  if (query?.state.status === 'error') query.setState({ data: loaded });
+  if (loaded && query?.state.dataUpdateCount === answered) query?.setState({ data: loaded });
 }
