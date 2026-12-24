@@ -14,7 +14,7 @@ import { publishQuotes } from "@/src/lib/highlights/publishQuotes";
 import { searchBskyPosts } from "@/src/lib/bsky";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "preact/hooks";
-import { targetPostRkey } from "@/src/lib/highlights/signals";
+import { linkedPostRkey } from "@/src/lib/highlights/signals";
 import { isHiddenPost } from "@/src/lib/postFilters";
 import { atCuteState, awaitingStoredLogin, useAtCute } from "@/src/lib/oauth";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
@@ -58,8 +58,8 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 		cacheTimeAgo.value = dataUpdatedAt || null;
 	}, [dataUpdatedAt]);
 
-	const target = targetPostRkey.value;
-	const posts = useMemo(() => fetchedPostsData?.filter(post => post.uri.split("/").at(-1) === target || !isHiddenPost(post)), [fetchedPostsData, target]);
+	const linked = linkedPostRkey.value;
+	const posts = useMemo(() => fetchedPostsData?.filter(post => post.uri.split("/").at(-1) === linked || !isHiddenPost(post)), [fetchedPostsData, linked]);
 
 	useEffect(() => {
 		if (posts) publishQuotes(posts, url);

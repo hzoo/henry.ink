@@ -10,7 +10,7 @@ const encoder = new TextEncoder();
 export function postParts(record: AppBskyFeedPost.Main | null): PostParts {
   const text = record?.text ?? '';
   const facets = record?.facets ?? [];
-  const opening = /^(?:[ \t]*>[^\n]*(?:\n\s*|$))+/.exec(text)?.[0];
+  const opening = /^(?:[ \t]*>(?=[\s"'“‘\p{L}])[^\n]*(?:\n\s*|$))+/u.exec(text)?.[0];
   if (!opening) return { quote: '', text, facets };
   const end = opening.length + /^\s*/.exec(text.slice(opening.length))![0].length;
   const offset = encoder.encode(text.slice(0, end)).length;
@@ -18,7 +18,7 @@ export function postParts(record: AppBskyFeedPost.Main | null): PostParts {
   if (!quoted || facets.some(facet => facet.index.byteStart < offset)) return { quote: '', text, facets };
 
   const whole = (record as { _annotation?: { quote?: unknown } })._annotation?.quote;
-  const shortened = quoted.endsWith('...') && typeof whole === 'string' && whole.startsWith(quoted.slice(0, -3));
+  const shortened = quoted.length > 3 && quoted.endsWith('...') && typeof whole === 'string' && whole.startsWith(quoted.slice(0, -3));
   return {
     quote: shortened ? whole : quoted,
     text: text.slice(end),

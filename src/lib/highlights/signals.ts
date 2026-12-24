@@ -19,6 +19,8 @@ export const readerAnchors = signal<{
 	anchors: Map<string, HTMLElement>;
 } | null>(null);
 export const targetPostRkey = signal<string | null>(null);
+/** The post this address links to, shown even when its kind is hidden. */
+export const linkedPostRkey = signal<string | null>(null);
 
 export function showReaderAnchor(id: string): boolean {
 	const host = readerAnchors.peek()?.anchors.get(id);

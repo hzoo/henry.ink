@@ -77,6 +77,15 @@ export function LoginButton({ row = false }: { row?: boolean }) {
 		return () => controller.abort();
 	}, [isDropdownOpen.value]);
 
+	useEffect(() => {
+		if (!loginFailed.value) return;
+		const controller = new AbortController();
+		const dismiss = () => { loginFailed.value = false; };
+		document.addEventListener("pointerdown", dismiss, { signal: controller.signal });
+		document.addEventListener("keydown", event => { if (event.key === "Escape") dismiss(); }, { signal: controller.signal });
+		return () => controller.abort();
+	}, [loginFailed.value]);
+
 	const handleSignIn = () => {
 		void startLoginProcess();
 	};

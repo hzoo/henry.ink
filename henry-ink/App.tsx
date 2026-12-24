@@ -7,7 +7,7 @@ import { currentUrl } from "@/src/lib/messaging";
 import { MarkdownSite } from "@/henry-ink/components/MarkdownSite";
 import { contentStateSignal, activeTabSignal, type ContentMode } from "@/henry-ink/signals";
 import { isDarkMode } from "@/src/lib/settings";
-import { extractedQuotes, quotesUrl, readerAnchors, showReaderAnchor, targetPostRkey } from '@/src/lib/highlights/signals';
+import { extractedQuotes, quotesUrl, readerAnchors, showReaderAnchor, linkedPostRkey, targetPostRkey } from '@/src/lib/highlights/signals';
 
 // Update page title based on content title or current URL
 effect(() => {
@@ -44,6 +44,7 @@ export function App() {
 		const safePath = location.url.startsWith('//') ? '/' : location.url;
 		const reader = new URL(safePath, window.location.origin);
 		const post = reader.searchParams.get('post');
+		linkedPostRkey.value = post;
 		targetPostRkey.value = post;
 		if (post) activeTabSignal.value = 'bluesky';
 	}, [location.url]);

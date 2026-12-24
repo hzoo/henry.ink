@@ -17,7 +17,7 @@ test('a leading passage is separated and links keep their place', () => {
 });
 
 test('nothing an author wrote is lost', () => {
-  for (const text of ['plain', 'a > b', '>', 'said:\n> later quote', '']) expect(postParts(record(text))).toMatchObject({ quote: '', text });
+  for (const text of ['plain', 'a > b', '>', '>= 3 required', '>50% of this is wrong', '>:(', 'said:\n> later quote', '']) expect(postParts(record(text))).toMatchObject({ quote: '', text });
   const linked = record('> see link here\n\nyes', 'link');
   expect(postParts(linked)).toMatchObject({ quote: '', text: linked.text });
   expect(postParts(null)).toMatchObject({ quote: '', text: '' });
@@ -26,5 +26,6 @@ test('nothing an author wrote is lost', () => {
 test('a shortened passage is shown whole only when the post carries the rest of it', () => {
   const _annotation = { quote: 'One long passage that goes on' };
   expect(postParts(record('> One long...\n\nyes', undefined, { _annotation })).quote).toBe(_annotation.quote);
+  expect(postParts(record('> ...\n\nyes', undefined, { _annotation })).quote).toBe('...');
   expect(postParts(record('> Another...\n\nyes', undefined, { _annotation })).quote).toBe('Another...');
 });

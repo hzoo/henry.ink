@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { now as generateRkey } from '@atcute/tid';
 import { quotedSelection, currentUrl, pageUrl, showCommentDialog } from "@/src/lib/messaging";
 import { atCuteState, awaitingStoredLogin } from "@/src/lib/oauth";
-import { findDraft, saveDraft } from "@/src/lib/drafts";
+import { findDraft, saveDraft, sentDraft } from "@/src/lib/drafts";
 import { Avatar } from "@/src/components/Avatar";
 import { contentStateSignal } from '@/henry-ink/signals';
 import { pageMetadata } from '@/src/lib/page-metadata';
@@ -37,6 +37,13 @@ const truncateQuote = (quote: string) => {
 	const truncated = quote.slice(0, end);
 	const lastSpace = truncated.lastIndexOf(' ');
 	return { text: `${truncated.slice(0, lastSpace > 0 ? lastSpace : undefined)}...`, length };
+};
+
+// https://github.com/bluesky-social/social-app/blob/main/src/lib/strings/url-helpers.ts
+const shortLink = (url: string) => {
+	const { host, pathname, search, hash } = new URL(url);
+	const path = (pathname === "/" ? "" : pathname) + search + hash;
+	return host + (path.length > 15 ? `${path.slice(0, 13)}...` : path);
 };
 
 const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : "";
@@ -115,12 +122,15 @@ function QuoteComposer() {
 	}, []);
 
 	// --- State Signals ---
-	const { originalUrl, sourceUrl, initialQuote, draft } = useMemo(() => ({
+	const { originalUrl, sourceUrl, initialQuote: openedQuote, draft } = useMemo(() => ({
 		sourceUrl: currentUrl.peek(),
 		originalUrl: webUrl(currentUrl.peek()),
 		...restoreDraft(currentUrl.peek(), quotedSelection.peek()),
 	}), []);
+	const quoteRemoved = useSignal(false);
+	const initialQuote = quoteRemoved.value ? null : openedQuote;
 	const currentAtCute = atCuteState.value;
+	const restoringLogin = !currentAtCute && awaitingStoredLogin.value;
 	const signedOut = !currentAtCute && !awaitingStoredLogin.value;
 	const quotePreview = useMemo(() => truncateQuote(initialQuote || ''), [initialQuote]);
 	const quoted = initialQuote ? `${quotePreview.text.split("\n").map(line => `> ${line}`).join("\n")}` : "";
@@ -134,10 +144,11 @@ function QuoteComposer() {
 	const postRkey = useMemo(generateRkey, []);
 
 	// --- Computed Values ---
-	const remainingChars = MAX_CHARS - Array.from(graphemes.segment(fullText)).length;
-	const remainingBytes = MAX_BYTES - textEncoder.encode(fullText).length;
+	const shortened = signedOut && link ? fullText.slice(0, -link.length) + shortLink(link) : fullText;
+	const remainingChars = MAX_CHARS - Array.from(graphemes.segment(shortened)).length;
+	const remainingBytes = MAX_BYTES - textEncoder.encode(shortened).length;
 	const overLimit = remainingChars < 0 || remainingBytes < 0;
-	const isPostDisabled = isPosting.value || (!initialQuote && !userText.value.trim()) || overLimit;
+	const isPostDisabled = isPosting.value || restoringLogin || (!initialQuote && !userText.value.trim()) || overLimit;
 
 	// --- Effects ---
 	// Effect to fetch metadata for preview
@@ -224,7 +235,7 @@ function QuoteComposer() {
 			if (!ok) throw new Error(data.message || data.error);
 			showOwnPost(state, data, postRecord, { pageUrl: originalUrl });
 
-			saveDraft(sourceUrl, initialQuote, "");
+			sentDraft(sourceUrl, initialQuote, userText.peek());
 			if (dialogRef.current?.open) handleClose();
 		} catch (err) {
 			console.error("Failed to create post:", err);
@@ -262,7 +273,17 @@ function QuoteComposer() {
 				</div>
 
 				<div className="min-h-0 overflow-y-auto px-4 py-3">
-					{initialQuote && <blockquote className="ink-passage mb-3 max-h-40 overflow-y-auto text-sm">{initialQuote}</blockquote>}
+					{initialQuote && (
+						<div className="mb-1">
+							<blockquote className="ink-passage max-h-40 overflow-y-auto text-sm">{initialQuote}</blockquote>
+							<button type="button" className="ink-action" disabled={isPosting.value} onClick={() => {
+								saveDraft(sourceUrl, initialQuote, "");
+								saveDraft(sourceUrl, null, userText.value);
+								quoteRemoved.value = true;
+								dialogRef.current?.querySelector("textarea")?.focus();
+							}}>Remove quote</button>
+						</div>
+					)}
 					<textarea
 						id="quote-reply-textarea"
 						aria-label={initialQuote ? "Your comment" : "Your thoughts about this page"}

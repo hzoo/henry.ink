@@ -1,3 +1,4 @@
+import { clearDrafts } from "./drafts";
 import { signal } from "@preact/signals";
 import type { Client } from "@atcute/client";
 import type { OAuthUserAgent, Session } from "@atcute/oauth-browser-client";
@@ -82,7 +83,15 @@ export interface AtCuteState {
 
 export const atCuteState = signal<AtCuteState | null>(null);
 export const isLoadingSession = signal(true);
-export const loginFailed = signal(false);
+const LOGIN_FAILED_KEY = "ink:login-failed";
+const takeLoginFailure = () => {
+	try {
+		const failed = sessionStorage.getItem(LOGIN_FAILED_KEY) !== null;
+		if (failed) sessionStorage.removeItem(LOGIN_FAILED_KEY);
+		return failed;
+	} catch { return false; }
+};
+export const loginFailed = signal(takeLoginFailure());
 // Hold signed-out reads only while a stored login might still come back.
 export const awaitingStoredLogin = signal(readLocal(DID_KEY) !== null);
 const RESTORE_WAIT_MS = 4_000;
@@ -192,6 +201,7 @@ export const useAtCute = () => {
 				if (isMounted) {
 					const returnUrl = getReturnUrl();
 					if (returnUrl && returnUrl !== window.location.href) {
+						if (loginFailed.peek()) try { sessionStorage.setItem(LOGIN_FAILED_KEY, "1"); } catch {}
 						window.location.assign(returnUrl);
 						return;
 					}
@@ -267,6 +277,7 @@ export const logout = async () => {
 	const did = atCuteState.value?.session.info.sub;
 
 	if (did) {
+		clearDrafts();
 		forgetLogin(did);
 		try {
 			const runtime = await loadOAuthRuntime();

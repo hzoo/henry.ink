@@ -9,7 +9,7 @@ import { ReaderIcon } from "@/src/components/ReaderIcon";
 
 import { atCuteState, type AtCuteState } from "@/src/lib/oauth";
 import { formatCount } from "@/src/lib/utils/count";
-import { saveDraft } from "@/src/lib/drafts";
+import { sentDraft } from "@/src/lib/drafts";
 import { submitReply } from "@/src/lib/postActions";
 
 import { useLike } from "@/src/hooks/useLike";
@@ -106,8 +106,8 @@ function PostActions({ post, children }: CompactPostActionsProps) {
 			await submitReply(post, variables.text, currentState as AtCuteState);
 			return { success: true };
 		},
-		onSuccess: () => {
-			saveDraft(post.uri, null, "");
+		onSuccess: (_, { text }) => {
+			sentDraft(post.uri, null, text);
 			handleCancelReply();
 		},
 		onError: (err: Error) => {

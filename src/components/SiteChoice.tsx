@@ -7,7 +7,10 @@ export function SiteChoice({ domain }: { domain: string }) {
 		<div class="-ml-[10px] flex shrink-0 items-center" role="group" aria-label={`Automatic search on ${domain}`}>
 			<button type="button" class="ink-choice" aria-pressed={status === "a"} onClick={() => setDomainStatus(domain, "a")}>Allow</button>
 			<button type="button" class="ink-choice" aria-pressed={status === "b"} onClick={() => setDomainStatus(domain, "b")}>Block</button>
-			{status && <button type="button" class="ink-choice" onClick={() => setDomainStatus(domain, null)}>Clear</button>}
+			{status && <button type="button" class="ink-choice" onClick={event => {
+				event.currentTarget.parentElement?.querySelector("button")?.focus();
+				setDomainStatus(domain, null);
+			}}>Clear</button>}
 		</div>
 	);
 }

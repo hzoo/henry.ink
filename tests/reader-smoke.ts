@@ -274,13 +274,15 @@ async function websiteFlows(width: number) {
     await editor.fill('x');
     const ending = (await composed()).slice(1);
     assert.equal(ending, `\n\n${source}`, 'A signed-out post must link the page');
-    const room = 300 - ending.length;
+    const { host, pathname, search } = new URL(source);
+    const counted = `\n\n${host}${(pathname + search).slice(0, 13)}...`.length;
+    const room = 300 - counted;
     await editor.fill('🙂'.repeat(room));
     await composer.getByText('0', { exact: true }).waitFor();
     assert(await postLink.isVisible(), 'A 300-grapheme emoji post must remain valid');
     await editor.fill('a'.repeat(room + 1));
     assert(await postButton.isDisabled(), 'Posts above 300 graphemes must be blocked');
-    const byteRoom = 3000 - ending.length;
+    const byteRoom = 3000 - counted;
     const family = '👨‍👩‍👧‍👦'.repeat(Math.floor(byteRoom / 25)) + 'a'.repeat(byteRoom % 25);
     await editor.fill(family);
     assert.equal(await editor.inputValue(), family, 'The input cap must preserve valid ZWJ emoji');
@@ -332,6 +334,10 @@ async function websiteFlows(width: number) {
     await page.waitForFunction(() => (document.activeElement as HTMLElement)?.dataset.postRkey === 'plain4');
 
     await page.goto(`${origin}/${source}&post=plain5`);
+    await page.locator('[data-post-rkey="plain5"]').waitFor({ state: 'attached' });
+    if (width < 1024 && !await page.getByRole('tab', { name: 'Notes', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+    await page.getByRole('tab', { name: 'Notes', exact: true }).click();
+    await page.getByRole('tab', { name: 'Bluesky', exact: true }).click();
     await page.locator('[data-post-rkey="plain5"]').waitFor({ state: 'attached' });
 
     await page.goto(`${origin}/${source}&post=plain24`);
@@ -554,7 +560,12 @@ async function readingFlows(width: number) {
     const selected = await page.evaluate(() => getSelection()!.toString().trim());
     assert(selected.length > 5, 'The drag must select article text');
     await page.getByRole('button', { name: 'Quote selection', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Quote this page', exact: true }).waitFor();
+    const quoting = page.getByRole('dialog', { name: 'Quote this page', exact: true });
+    await quoting.locator('textarea').fill('Kept without its quote');
+    await quoting.getByRole('button', { name: 'Remove quote', exact: true }).click();
+    const plain = page.getByRole('dialog', { name: 'Comment on this page', exact: true });
+    assert.equal(await plain.locator('textarea').inputValue(), 'Kept without its quote');
+    assert.equal(await plain.locator('blockquote').count(), 0);
     await page.keyboard.press('Escape');
     if (width < 1024) await page.keyboard.press('Escape');
     await mode('Page');
