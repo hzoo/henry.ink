@@ -590,6 +590,16 @@ async function readingFlows(width: number) {
     offline = false;
     await later.close();
 
+    const shared = await context.newPage();
+    await shared.addInitScript(() => {
+      localStorage.setItem('site-annotations-autoFetchEnabled', 'true');
+      localStorage.setItem('site-annotations-domainSettings', JSON.stringify({ 'reader-fixtures.example': 'a' }));
+    });
+    await shared.goto(`${origin}/${first}?post=missing`);
+    await shared.getByRole('tab', { name: 'Bluesky', exact: true, selected: true }).waitFor();
+    await shared.getByText('No Bluesky posts yet', { exact: true }).waitFor();
+    await shared.close();
+
     offline = true;
     await page.goto(`${origin}/`).catch(() => {});
     await page.getByLabel('Web address', { exact: true }).fill('reader-fixtures.example/offline');

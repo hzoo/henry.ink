@@ -3,13 +3,7 @@ import { FullPost } from "./post/FullPost";
 import type { PostFilter } from "@/src/lib/postFilters";
 import { Filters } from "@/src/lib/postFilters";
 import { useEffect } from "preact/hooks";
-import { extractQuotesFromPosts } from "@/src/lib/highlights/extractQuotes";
-import {
-	extractedQuotes,
-	quotesUrl,
-	targetPostRkey,
-	type QuoteHighlight,
-} from "@/src/lib/highlights/signals";
+import { targetPostRkey } from "@/src/lib/highlights/signals";
 import { showCommentDialog, currentUrl } from "@/src/lib/messaging";
 import { Icon } from "@/src/components/Icon";
 import { useSignal } from '@preact/signals';
@@ -31,37 +25,6 @@ export function PostList({ posts }: PostListProps) {
 	const targetIndex = target ? posts.findIndex(post => post.uri.split('/').at(-1) === target) : -1;
 	const shown = Math.max(visibleCount.value, targetIndex + 1);
 	useEffect(() => { visibleCount.value = 20; }, [url]);
-	// Extract quotes from posts when they change (only in website contexts, not extension)
-	useEffect(() => {
-		// Skip quote extraction in extension contexts
-		// Check if we're running inside an extension using WXT's unified browser API
-		const isExtensionContext = !!(
-			typeof browser !== 'undefined' && 
-			browser.runtime && 
-			browser.runtime.id
-		);
-		if (isExtensionContext) {
-			return;
-		}
-
-		const postsWithQuotes = extractQuotesFromPosts(posts);
-		const highlights: QuoteHighlight[] = [];
-
-		postsWithQuotes.forEach(({ post, quotes }) => {
-			quotes.forEach((quote, index) => {
-				highlights.push({
-					id: `${post.uri}-${index}`, // Unique ID for each quote
-					postUri: post.uri,
-					quote,
-					postData: post,
-				});
-			});
-		});
-
-		// Update the signal with extracted quotes
-		extractedQuotes.value = highlights;
-		quotesUrl.value = url;
-	}, [posts, url]);
 
 	return (
 		<>

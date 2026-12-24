@@ -10,6 +10,7 @@ import { EmptyList } from "@/src/components/EmptyList";
 import { cacheTimeAgo, type ErrorState } from "@/src/lib/signals";
 import { autoFetchEnabled } from "@/src/lib/settings";
 import { PostList } from "@/src/components/PostList";
+import { publishQuotes } from "@/src/lib/highlights/publishQuotes";
 import { searchBskyPosts } from "@/src/lib/bsky";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "preact/hooks";
@@ -54,6 +55,10 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 	useEffect(() => {
 		cacheTimeAgo.value = dataUpdatedAt || null;
 	}, [dataUpdatedAt]);
+
+	useEffect(() => {
+		if (fetchedPostsData) publishQuotes(fetchedPostsData, url);
+	}, [fetchedPostsData, url]);
 
 	const handleSearch = () => {
 		if (isSearchableUrl.peek() && !isBlocked.peek()) void refetch();
