@@ -37,6 +37,8 @@ const truncateQuote = (quote: string) => {
 	return { text: `${truncated.slice(0, lastSpace > 0 ? lastSpace : undefined)}...`, length };
 };
 
+const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : "";
+
 // Helper function to create compose-friendly text for Bluesky
 const createComposeText = (text: string, originalUrl: string): string => {
 	// Replace [h↗] with the actual URL for external sharing
@@ -113,13 +115,14 @@ function QuoteComposer() {
 
 	// --- State Signals ---
 	const { originalUrl, initialQuote } = useMemo(() => ({
-		originalUrl: currentUrl.peek(),
+		originalUrl: webUrl(currentUrl.peek()),
 		initialQuote: quotedSelection.peek(),
 	}), []);
 	const quotePreview = useMemo(() => truncateQuote(initialQuote || ''), [initialQuote]);
-	const userText = useSignal(initialQuote
-		? `${quotePreview.text.split("\n").map(line => `> ${line}`).join("\n")}\n\n[h↗]`
-		: "[h↗]");
+	const userText = useSignal([
+		...(initialQuote ? [quotePreview.text.split("\n").map(line => `> ${line}`).join("\n")] : []),
+		originalUrl ? "[h↗]" : "",
+	].join("\n\n"));
 	const isPosting = useSignal(false);
 	const postError = useSignal<string | null>(null);
 	const previewMetadata = useSignal<{title: string, description: string} | null>(null);
@@ -195,7 +198,7 @@ function QuoteComposer() {
 
 		try {
 			// Create facets for [h↗] link with rkey
-			const facets = createHenryInkFacet(fullText, postRkey, originalUrl);
+			const facets = originalUrl ? createHenryInkFacet(fullText, postRkey, originalUrl) : [];
 
 			// Create external embed with metadata
 			const embed = originalUrl ? await createExternalEmbed(originalUrl) : undefined;

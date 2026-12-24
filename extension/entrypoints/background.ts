@@ -58,5 +58,6 @@ async function setupContextMenus() {
 		id: CONTEXT_MENU_ID_SELECTION,
 		title: "Create Bluesky Annotation",
 		contexts: ["selection"],
+		documentUrlPatterns: ["http://*/*", "https://*/*"],
 	});
 }
