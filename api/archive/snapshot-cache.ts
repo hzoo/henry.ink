@@ -4,6 +4,12 @@ import { join } from "node:path";
 import { ArchiveFetchError } from "@/api/archive/public-fetch";
 import { SnapshotPersistence, type SnapshotPersistenceOptions } from "@/api/archive/snapshot-persistence";
 
+export interface Held<T> {
+  value: T;
+  /** How long refreshes have been turned away in its favor. */
+  heldMs: number;
+}
+
 export interface CacheOptions<T> {
   maxEntries: number;
   maxBytes: number;
@@ -11,8 +17,8 @@ export interface CacheOptions<T> {
   concurrency: number;
   maxPending: number;
   size?: (value: T) => number;
-  /** Successful values may be delivered without retaining them in either tier. */
-  shouldCache?: (value: T) => boolean;
+  /** Successful values may be delivered without retaining them in either tier, or without replacing the held one. */
+  shouldCache?: (value: T, held?: Held<T>) => boolean;
   /** Additional time after ttlMs during which stale results may be served. Defaults to 0. */
   staleWhileRevalidateMs?: number;
   /** Delay after a failed background refresh. Defaults to 30 seconds; never extends expiry. */
@@ -40,6 +46,7 @@ interface Entry<T> {
   freshUntil: number;
   expires: number;
   retryAt: number;
+  heldSince?: number;
 }
 
 export class SnapshotCache<T> {
@@ -199,9 +206,10 @@ export class SnapshotCache<T> {
       const freshUntil = this.now() + this.options.ttlMs;
       const entry = { value, freshUntil, expires: freshUntil + this.staleMs, retryAt: 0 };
       let keep = true;
-      try { keep = this.options.shouldCache?.(value) !== false; } catch { keep = false; }
+      try { keep = this.options.shouldCache?.(value, stale && { value: stale.value, heldMs: this.now() - (stale.heldSince ?? this.now()) }) !== false; } catch { keep = false; }
       if (!keep) {
         // An incomplete refresh must not replace the complete copy readers already have.
+        if (stale) stale.heldSince ??= this.now();
         this.deferRefresh(key, stale);
         return value;
       }
@@ -231,15 +239,18 @@ export class SnapshotCache<T> {
   private async run(create: () => Promise<T>, job: Job<T>, dequeue: () => void): Promise<T> {
     if (this.active >= this.options.concurrency) {
       await new Promise<void>((resolve, reject) => {
-        this.waiting.push(resolve);
+        const wake = () => {
+          job.cancel = undefined;
+          resolve();
+        };
+        this.waiting.push(wake);
         job.cancel = () => {
-          this.waiting = this.waiting.filter(waiter => waiter !== resolve);
+          this.waiting = this.waiting.filter(waiter => waiter !== wake);
           dequeue();
           reject(new ArchiveFetchError("Request cancelled", 499));
         };
       });
     } else this.active++;
-    job.cancel = undefined;
     try { return await create(); }
     finally {
       const next = this.waiting.shift();
@@ -249,15 +260,21 @@ export class SnapshotCache<T> {
   }
 }
 
-const CAPTURE_SEMANTIC_FILES = [
+export const CAPTURE_SEMANTIC_FILES = [
+  "../../src/lib/archive-document-mode.ts",
+  "../../src/lib/reader-html-policy.ts",
+  "asset-signature.ts",
+  "asset-validation.ts",
   "browser-capture.ts",
   "captured-css.ts",
   "css-parser.ts",
   "embedded-svg.ts",
   "html-dom.ts",
   "processor.ts",
+  "public-fetch.ts",
   "script-filter.ts",
   "srcset.ts",
+  "trusted-cdns.ts",
 ] as const;
 
 export const ARCHIVE_CACHE_VERSION = (() => {

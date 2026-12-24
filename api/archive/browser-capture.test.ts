@@ -438,3 +438,46 @@ test("pages whose size is mostly inline script data still capture, with script t
   await expect(capturePage("https://source.example/article", serve(`<p>${"x".repeat(MAX_PAGE_BYTES)}</p>`))).rejects.toMatchObject({ status: 413 });
   await expect(capturePage("https://source.example/article", serve(`<script>${"x".repeat(17 * 1024 * 1024)}</script>`))).rejects.toMatchObject({ status: 413 });
 });
+
+test("a refresh that loses a stylesheet for a moment keeps the styled copy for an hour", async () => {
+  let now = 0;
+  let css: () => Response = () => new Response("p{color:blue}", { headers: { "content-type": "text/css" } });
+  let captures = 0;
+  const fetcher: PublicFetcher = async url => {
+    const response = url.endsWith(".css") ? css()
+      : new Response(`<link rel="stylesheet" href="/s.css"><p>Capture ${++captures}</p>`, { headers: { "content-type": "text/html" } });
+    return { url, status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
+  };
+  const service = () => createArchiveService((url, options) => capturePage(url, fetcher, options),
+    { now: () => now, staleWhileRevalidateMs: 1e9, refreshCooldownMs: 0 });
+  const url = "https://source.example/styled";
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  const cached = service();
+  expect((await cached(url)).css).toContain("#00f");
+  const failures = [() => new Response("", { status: 503 }), () => { throw new TypeError("reset"); }];
+  for (const failure of failures) {
+    css = failure;
+    now += 16 * 60_000;
+    await cached(url);
+    await settle();
+    expect((await cached(url)).css).toContain("#00f");
+    await settle();
+  }
+  now += 60 * 60_000;
+  await cached(url);
+  await settle();
+  expect((await cached(url)).css).toBe("");
+
+  const first = service();
+  const before = captures;
+  expect((await first(url)).css).toBe("");
+  await first(url);
+  expect(captures).toBe(before + 1);
+});
+
+test("a small page cannot expand past the size limit", async () => {
+  const html = `<!doctype html><base href="https://source.example/${"a".repeat(8000)}/"><body>${"<a href=b>x</a>".repeat(3000)}`;
+  await expect(createArchiveService((url, options) => capturePage(url, async target => ({
+    url: target, status: 200, headers: new Headers({ "content-type": "text/html" }), body: Buffer.from(html),
+  }), options))("https://source.example/expands")).rejects.toMatchObject({ status: 413 });
+});

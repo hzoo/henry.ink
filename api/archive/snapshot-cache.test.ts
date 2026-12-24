@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVE_CACHE_VERSION, archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
+import { ARCHIVE_CACHE_VERSION, CAPTURE_SEMANTIC_FILES, archiveCacheKey, SnapshotCache, type CacheOptions } from "@/api/archive/snapshot-cache";
 
 const config = { maxEntries: 2, maxBytes: 8, ttlMs: 1000, concurrency: 2, maxPending: 3, size: (value: string) => value.length };
 const directories: string[] = [];
@@ -117,6 +117,46 @@ describe("snapshot cache", () => {
     refresh.resolve('new');
     await new Promise(resolve => setImmediate(resolve));
     expect(held).toBe(0);
+  });
+
+  test('a reader leaving as queued work starts does not release its admission early', async () => {
+    for (let turns = 0; turns < 12; turns++) {
+      let held = 0;
+      let running = 0;
+      const subject = cache({ concurrency: 1 });
+      const [busy, work] = [deferred<string>(), deferred<string>()];
+      const first = subject.getOrCreate('busy', () => busy.promise);
+      const leaving = new AbortController();
+      const queued = subject.getOrCreate('queued', async () => {
+        running++;
+        try { return await work.promise; } finally { running--; }
+      }, () => { held++; return () => { held--; }; }, leaving.signal).catch(error => error.status);
+      busy.resolve('done');
+      for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+      leaving.abort();
+      expect(await queued).toBe(499);
+      await first;
+      await settle();
+      expect(held).toBe(running);
+      work.resolve('late');
+      await new Promise(resolve => setImmediate(resolve));
+      expect(held).toBe(0);
+    }
+  });
+
+  test('the version covers every module that shapes a capture', () => {
+    const root = join(import.meta.dir, '../..');
+    const storageAndTransport = ['api/archive/snapshot-cache.ts', 'api/archive/snapshot-persistence.ts',
+      'api/archive/url-validation.ts', 'api/public-origin.ts'];
+    const reached = new Set<string>();
+    const visit = (path: string) => {
+      if (reached.has(path)) return;
+      reached.add(path);
+      for (const [, imported] of readFileSync(join(root, path), 'utf8').matchAll(/from ["']@\/([^"']+)["']/g)) visit(`${imported}.ts`);
+    };
+    visit('api/archive/processor.ts');
+    expect([...reached].filter(path => !storageAndTransport.includes(path)).sort())
+      .toEqual(CAPTURE_SEMANTIC_FILES.map(file => join('api/archive', file)).sort());
   });
 
   test('hits and coalesced readers do not require a capture admission', async () => {

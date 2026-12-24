@@ -142,6 +142,7 @@ export async function capturePage(
   const minCrawledDepth = new Map<string, number>();
   const importsByUrl = new Map<string, string[]>();
   let requests = 1;
+  let stylesMissing = false;
   let timer: ReturnType<typeof setTimeout>;
   let stylesTimer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
@@ -157,8 +158,10 @@ export async function capturePage(
     if (existing) return existing;
     const job = (async (): Promise<CapturedSheetResource | undefined> => {
       try {
-        if (styles.signal.aborted || ++requests > MAX_REQUESTS) return undefined;
+        styles.signal.throwIfAborted();
+        if (++requests > MAX_REQUESTS) return undefined;
         const resource = await downloadStylesheet(sheetUrl, "stylesheet");
+        if (resource.status >= 500 || resource.status === 429) stylesMissing = true;
         const mime = resource.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
         if (resource.status !== 200 || mime !== "text/css") return undefined;
         const decoded = decodeCssBytes(resource.body, resource.headers.get("content-type"));
@@ -167,7 +170,8 @@ export async function capturePage(
         sheets.set(sheetUrl, normalized);
         sheets.set(normalized.url, normalized);
         return normalized;
-      } catch {
+      } catch (error) {
+        if (!(error instanceof ArchiveFetchError) || error.status >= 500) stylesMissing = true;
         return undefined;
       }
     })();
@@ -286,6 +290,7 @@ export async function capturePage(
     const pageData = {
       baseUrl,
       strippedScripts: hasActiveContent(document),
+      ...(stylesMissing && { stylesMissing }),
       metadata: {
         title: meta("og:title") || document.title,
         url: finalUrl.href,

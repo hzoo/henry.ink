@@ -14,12 +14,15 @@ import {
   type ParsedHtmlDocument,
 } from "@/api/archive/html-dom";
 import { archiveCacheKey, SnapshotCache, type Admit, type CacheOptions } from "@/api/archive/snapshot-cache";
+import { ArchiveFetchError } from "@/api/archive/public-fetch";
 import { rewriteSrcset } from "@/api/archive/srcset";
 import { isTrustedCDN } from "@/api/archive/trusted-cdns";
 import { publicApiOrigin } from "@/api/public-origin";
 
 const INLINE_NON_RASTER = /^\s*data\s*:(?!image\/(?:png|jpeg|gif|webp|avif)[;,])/i;
 const MAX_CSS_BYTES = 2 * 1024 * 1024;
+const KEEP_STYLED_MS = 60 * 60 * 1000;
+export const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const PLACEHOLDER_FILE = /(?:^|[/_-])(?:blank|spacer|placeholder|transparent|lazy(?:load)?|loading|pixel|1x1)[^/?]*\.(?:gif|png|jpe?g|svg|webp)(?:[?#]|$)/i;
 const isPlaceholderImage = (address: string) =>
   /^data:/i.test(address) || (address.length <= 2048 && PLACEHOLDER_FILE.test(address));
@@ -158,6 +161,8 @@ export interface ArchiveResult {
   textContent: string;
   title: string;
   strippedScripts?: boolean;
+  /** A stylesheet failed in a way that may pass, so a complete copy is worth keeping over this one. */
+  stylesMissing?: boolean;
   htmlAttrs: Record<string, string>;
   bodyAttrs: Record<string, string>;
 }
@@ -167,7 +172,7 @@ export function isArchiveResult(value: unknown): value is ArchiveResult {
   const result = value as Record<string, unknown>;
   return ["html", "css", "textContent", "title", "url", "resolvedUrl"]
     .every(key => typeof result[key] === "string")
-    && (result.strippedScripts === undefined || typeof result.strippedScripts === "boolean")
+    && ["strippedScripts", "stylesMissing"].every(key => result[key] === undefined || typeof result[key] === "boolean")
     && ["htmlAttrs", "bodyAttrs"].every(key => {
       const attrs = result[key];
       return attrs !== null && typeof attrs === "object" && !Array.isArray(attrs)
@@ -197,6 +202,7 @@ export function cacheArchives(render: (url: string) => Promise<ArchiveResult>, o
   const cache = new SnapshotCache<ArchiveResult>({
     maxEntries: 50, maxBytes: 32 * 1024 * 1024, ttlMs: 15 * 60 * 1000,
     concurrency: 2, maxPending: 8,
+    shouldCache: (value, held) => !value.stylesMissing || !held || !!held.value.stylesMissing || held.heldMs >= KEEP_STYLED_MS,
     ...options,
   });
   return async (url: string, admitCapture?: Admit, signal?: AbortSignal): Promise<ArchiveResult> => {
@@ -308,6 +314,9 @@ export async function renderArchive(
 
     const textContent = document.body?.textContent || "";
     const cleanHTML = READER_DOCTYPES[readerDocumentMode(doctype)] + document.documentElement.outerHTML;
+    if (Buffer.byteLength(cleanHTML) + Buffer.byteLength(textContent) > MAX_ARCHIVE_BYTES) {
+      throw new ArchiveFetchError("Page is too large", 413);
+    }
     const extractionTime = Date.now() - startTime;
     console.log(`📦 Archive: ${url} | ${extractionTime}ms`);
 
@@ -319,6 +328,7 @@ export async function renderArchive(
       textContent,
       title: pageMetadata.title,
       strippedScripts: Boolean(pageData.strippedScripts),
+      ...(pageData.stylesMissing && { stylesMissing: true }),
       htmlAttrs: extractRootAttributes(document.documentElement),
       bodyAttrs: extractRootAttributes(document.body),
     };
