@@ -1,4 +1,4 @@
-import type { Signal } from "@preact/signals";
+import type { ReadonlySignal, Signal } from "@preact/signals";
 import { effect, signal } from "@preact/signals";
 
 const STORAGE_PREFIX = "site-annotations-";
@@ -10,6 +10,8 @@ export interface Storage {
 }
 
 export type PersistedSignal<T> = Signal<T> & {
+  /** False while this may still be the default rather than the reader's saved choice. */
+  known: ReadonlySignal<boolean>;
   /** Applies `change` to the latest stored value, not to this context's copy. Rejects if that value was not saved. */
   update(change: (value: T) => T): Promise<void>;
 };
@@ -48,6 +50,7 @@ const persistSignal = <T>(
   });
 
   return Object.assign(data, {
+    known: signal(true),
     update: async (change: (value: T) => T) => {
       data.value = change(read() ?? data.peek());
     },
@@ -88,6 +91,7 @@ export const persistBrowserSignal = <T>(
   storage: AsyncStorage<T>
 ): PersistedSignal<T> => {
   const data = signal<T>(initialValue);
+  const known = signal(false);
   let initialized = false;
   let writes = 0;
   let adopting = false;
@@ -110,6 +114,7 @@ export const persistBrowserSignal = <T>(
       const value = (await storage.get(key))?.[key];
       // A read that started before a local write is stale.
       if (writes === writesBefore && value !== undefined) adopt(value);
+      known.value = true;
     } catch (error) {
       console.error("Error loading browser signal:", error);
     }
@@ -136,10 +141,12 @@ export const persistBrowserSignal = <T>(
     }
     if (adopting && Object.is(value, adopted)) return;
     writes++;
+    known.value = true;
     void save(value);
   });
 
   return Object.assign(data, {
+    known,
     update: (change: (value: T) => T) =>
       exclusively(key, async () => {
         let latest: T;
@@ -153,6 +160,7 @@ export const persistBrowserSignal = <T>(
         const next = change(latest);
         writes++;
         adopt(next);
+        known.value = true;
         await storage.set({ [key]: next });
       }),
   });

@@ -31,7 +31,7 @@ export function BlueskyFeed({ autoAllowDomain }: { autoAllowDomain?: string }) {
 			? true
 			: isAllowed.value;
 
-	const wanted = isSearchableUrl.value && autoFetchEnabled.value && isAllowedWithOverride;
+	const wanted = isSearchableUrl.value && autoFetchEnabled.known.value && autoFetchEnabled.value && isAllowedWithOverride;
 	const restoring = awaitingStoredLogin.value;
 
 	const {

@@ -152,3 +152,25 @@ describe("persistBrowserSignal across side panels", () => {
 		expect(storage.writes).toEqual([]);
 	});
 });
+
+test("a saved choice is unknown until storage answers, or the reader makes one", async () => {
+	const settle = () => new Promise(resolve => setImmediate(resolve));
+	let answer!: (value: { auto?: boolean }) => void;
+	const slow = persistBrowserSignal("auto", true, {
+		get: () => new Promise<{ auto?: boolean }>(resolve => { answer = resolve; }) as Promise<{ [key: string]: boolean }>,
+		set: async () => {},
+	});
+	const automatic: boolean[] = [];
+	const dispose = effect(() => { automatic.push(slow.known.value && slow.value); });
+	answer({ auto: false });
+	await settle();
+	expect(slow.known.value).toBe(true);
+	expect(automatic).not.toContain(true);
+	dispose();
+
+	const broken = persistBrowserSignal("auto", true, { get: () => Promise.reject(new Error("offline")), set: async () => {} });
+	await settle();
+	expect(broken.known.value).toBe(false);
+	broken.value = false;
+	expect(broken.known.value).toBe(true);
+});
