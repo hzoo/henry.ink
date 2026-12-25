@@ -115,6 +115,20 @@ export function keepReadingPosition({ url, root, scroller }: {
   };
   doc.addEventListener('scroll', () => { saveTimer ??= setTimeout(save, 100); }, { capture: true, passive: true, signal });
 
+  let width = root.clientWidth;
+  const rewrap = new ResizeObserver(() => {
+    if (root.clientWidth === width) return;
+    width = root.clientWidth;
+    const kept = positions.get(url);
+    if (restoring || !kept) return;
+    const match = locate(root, [...kept.filter(({ offset }) => offset >= 0), ...kept]);
+    if (!match || match.passage.offset < 0) return;
+    const delta = match.rect.top - viewportTop() - match.passage.offset;
+    if (Math.abs(delta) > 1) (scroller ?? view).scrollBy({ top: delta, behavior: 'instant' });
+  });
+  rewrap.observe(root);
+  signal.addEventListener('abort', () => rewrap.disconnect());
+
   if (passages) {
     restoring = true;
     const resize = new ResizeObserver(() => schedule());

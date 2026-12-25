@@ -4,9 +4,9 @@ import { signal, useSignal } from "@preact/signals";
 import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
-import { contentStateSignal, contentModeSignal, videoIdSignal } from "@/henry-ink/signals";
+import { contentStateSignal, contentModeSignal, openResponses, videoIdSignal } from "@/henry-ink/signals";
 import { parseReaderTarget } from "@/src/lib/reader-url";
-import { articleEnd } from "@/src/lib/highlights/signals";
+import { pageResponses } from "@/src/lib/highlights/signals";
 
 const sidebarWidth = signal(384);
 const isResizing = signal(false);
@@ -214,7 +214,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
 	const article = contentStateSignal.value;
 	const canSwitchMode = article.type === "success" || (article.type === "error" && Boolean(article.held));
-	const end = articleEnd.value;
+	const responses = pageResponses.value;
 	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts);
 
 	useEffect(() => {
@@ -489,20 +489,15 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							)}
 							<span aria-hidden="true" class="mx-0.5 hidden h-4 w-px bg-[var(--ink-rule)] sm:inline-block" />
 							<LoginButton />
-							{end && end.people > 0 && (
+							{responses && responses.count > 0 && responses.url === currentUrl.value && (
 								<button
 									type="button"
-									aria-pressed={end.away}
-									aria-label={`${end.people} ${end.people === 1 ? "response" : "responses"} after the article`}
-									title={end.away ? "Back to where you were" : "Go to the responses after the article"}
-									onClick={() => {
-										window.dispatchEvent(new Event("henry:show-article"));
-										end.visit();
-									}}
-									class="relative inline-flex min-h-10 min-w-8 items-center justify-center gap-1 rounded px-1.5 text-xs font-medium tabular-nums text-[var(--ink-accent)] transition-colors hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+									aria-label={`${responses.count} ${responses.count === 1 ? "response" : "responses"} to this page`}
+									title="Open what people said about this page"
+									onClick={openResponses}
+									class="inline-flex min-h-10 min-w-8 items-center justify-center rounded px-1.5 text-xs font-medium tabular-nums text-[var(--ink-accent)] transition-colors hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 								>
-									<svg aria-hidden="true" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" class={end.away ? "rotate-180" : ""}><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" /></svg>
-									{end.people}
+									{responses.count}
 								</button>
 							)}
 							<button

@@ -1,29 +1,21 @@
-import { createVoices, dress, luminance, scrollerOf, voiceCss, type Reply, type Voice } from '@/henry-ink/reader/voices';
+import { createProviderLogo } from '@/src/components/ProviderLogo';
+import { dress, luminance, scrollerOf } from '@/henry-ink/reader/voices';
 
 interface Options {
   root: HTMLElement;
-  loadReplies: (id: string) => Promise<Reply[]>;
   owned: WeakSet<Node>;
-  report: (state: { people: number; away: boolean; visit: () => void }) => void;
+  open: () => void;
 }
 
-const FIRST_COMMENTS = 12;
-const FIRST_NAMES = 30;
 const SHARE = 0.6;
 const APART = 'nav, footer, aside, form, button, figure, dialog, [role="contentinfo"], [role="complementary"], [role="navigation"], [id^="comment" i], [class^="comment" i], .comments, .comment-list, #disqus_thread, .related, .sidebar';
 const NOT_HOLDERS = 'p, h1, h2, h3, h4, h5, h6, a, b, i, em, strong, span, small, u, s, code, pre, blockquote, ul, ol, li, dl, dt, dd, table, tbody, thead, tfoot, tr, figure';
 
-const css = `${voiceCss}
-.voices{padding-top:26px;font-size:15px}
-.voices:focus{outline:0}
-.voices::before{content:"";display:block;width:56px;height:2px;margin-bottom:16px;background:var(--accent);opacity:.9}
-.voice+.voice{margin-top:18px}
-.replies .voice+.voice{margin-top:8px}
-.shared{margin-top:26px;font-size:13px;line-height:1.5}
-.shared>span:first-child{opacity:.65}
-.shared a{display:inline-block;padding:6px 0;margin-right:14px;color:var(--accent);text-decoration:none}
-.shared>span:first-child{margin-right:14px}
-.shared a:hover{text-decoration:underline;text-underline-offset:3px}
+const css = `
+button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--accent);font:500 14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button:hover span{text-decoration:underline;text-underline-offset:3px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+svg{flex:none;opacity:.7}
 `;
 
 interface Ending { holder: HTMLElement; last: ChildNode; column: HTMLElement; tone: string }
@@ -95,48 +87,26 @@ const elementAfter = (node: Node): Element | null => {
   return null;
 };
 
-export function createArticleEnd({ root, loadReplies, owned, report }: Options) {
+export function createArticleEnd({ root, owned, open }: Options) {
   const doc = root.ownerDocument;
   const view = doc.defaultView as Window & typeof globalThis;
   const controller = new AbortController();
-  const { signal } = controller;
   const scroller = scrollerOf(root);
-  const { make, nameOf, fullVoice } = createVoices({ doc, signal, loadReplies, changed: () => {} });
-  const host = make('section');
+  const host = doc.createElement('div');
   owned.add(host);
-  host.setAttribute('aria-label', 'Responses to this page');
-  const style = make('style');
+  const style = doc.createElement('style');
   style.textContent = css;
-  const body = make('div', 'voices');
-  body.tabIndex = -1;
-  host.attachShadow({ mode: 'open' }).append(style, body);
-  host.addEventListener('click', event => event.stopPropagation(), { signal });
+  const button = doc.createElement('button');
+  button.type = 'button';
+  host.attachShadow({ mode: 'open' }).append(style, button);
+  host.addEventListener('click', event => {
+    event.stopPropagation();
+    if (event.composedPath().includes(button)) open();
+  }, { signal: controller.signal });
 
   let ending: Ending | null = null;
-  let shown = '';
-  let people = 0;
-  let returnTo: number | null = null;
-
   let frame = 0;
   const sizes = view.ResizeObserver ? new view.ResizeObserver(() => { view.cancelAnimationFrame(frame); frame = view.requestAnimationFrame(fit); }) : undefined;
-
-  const top = () => host.getBoundingClientRect().top - (doc === document ? scroller?.getBoundingClientRect().top ?? 0 : 0);
-  const scrollTo = (at: number) => scroller?.scrollTo({ top: at, behavior: 'instant' });
-  const tell = () => report({ people, away: returnTo !== null, visit });
-
-  function visit() {
-    if (!scroller) return;
-    if (returnTo !== null) {
-      const back = returnTo;
-      returnTo = null;
-      scrollTo(back);
-    } else {
-      returnTo = scroller.scrollTop;
-      scrollTo(scroller.scrollTop + top() - 72);
-      body.focus({ preventScroll: true });
-    }
-    tell();
-  }
 
   function fit() {
     if (!ending || !host.isConnected) return;
@@ -149,80 +119,30 @@ export function createArticleEnd({ root, loadReplies, owned, report }: Options) 
     const left = block.left + parseFloat(box.paddingLeft || '0') + parseFloat(box.borderLeftWidth || '0');
     const width = block.width - parseFloat(box.paddingLeft || '0') - parseFloat(box.paddingRight || '0') - parseFloat(box.borderLeftWidth || '0') - parseFloat(box.borderRightWidth || '0');
     base.width = `${Math.max(200, width)}px`;
-    const place = (shift: number) => { base.margin = `0 0 40px ${shift}px`; dress(host, base); };
+    const place = (shift: number) => { base.margin = `16px 0 24px ${shift}px`; dress(host, base); };
     if (!host.style.length) place(0);
     place(left - host.getBoundingClientRect().left + parseFloat(host.style.marginLeft));
   }
 
-  function fill(comments: Voice[], sharers: Voice[]) {
-    body.replaceChildren(...comments.slice(0, FIRST_COMMENTS).map(fullVoice));
-    const rest = comments.slice(FIRST_COMMENTS);
-    if (rest.length) {
-      const more = make('button', 'more', `Show ${rest.length} more`);
-      more.addEventListener('click', () => {
-        const items = rest.map(fullVoice);
-        more.replaceWith(...items);
-        items[0].focus({ preventScroll: true });
-      }, { signal });
-      body.append(more);
-    }
-    if (!sharers.length) return;
-    const shared = make('div', 'shared');
-    const links = (list: Voice[]) => list.map(({ author, source, href }) => {
-      const link = nameOf(author, source, href);
-      link.className = '';
-      link.querySelector('svg')?.remove();
-      return link;
-    });
-    shared.append(make('span', '', 'Shared by'), ...links(sharers.slice(0, FIRST_NAMES)));
-    const others = sharers.slice(FIRST_NAMES);
-    if (others.length) {
-      const more = make('button', 'more', `${others.length} more`);
-      more.addEventListener('click', () => {
-        const items = links(others);
-        more.replaceWith(...items);
-        items[0].focus({ preventScroll: true });
-      }, { signal });
-      shared.append(more);
-    }
-    body.append(shared);
-  }
-
-  function update(comments: Voice[], sharers: Voice[]) {
-    people = comments.length + sharers.length;
-    const key = JSON.stringify([comments, sharers]);
-    if (key === shown && (host.isConnected || !people)) { fit(); return; }
-    const following = host.isConnected ? elementAfter(host) : null;
+  function update(count: number, source: string) {
+    if (!count) { host.remove(); sizes?.disconnect(); return; }
+    const label = doc.createElement('span');
+    label.textContent = `${count} ${count === 1 ? 'response' : 'responses'} on ${source}`;
+    button.replaceChildren(label, ...[createProviderLogo(doc, source, 12)].filter(logo => !!logo));
+    if (host.isConnected) { fit(); return; }
+    ending = findEnding(root);
+    if (!ending) return;
+    const { last } = ending;
+    const following = elementAfter(last);
     const before = following?.getBoundingClientRect().top;
-    if (key !== shown) fill(comments, sharers);
-    shown = key;
-    if (!people) { host.remove(); sizes?.disconnect(); }
-    else if (!host.isConnected) {
-      ending = findEnding(root);
-      if (!ending) { people = 0; tell(); return; }
-      const probe = elementAfter(ending.last);
-      const from = probe?.getBoundingClientRect().top;
-      host.removeAttribute('style');
-      const { last } = ending;
-      last.after(host);
-      fit();
-      hold(probe, from);
-      sizes?.observe(root);
-    } else { fit(); hold(following, before); }
-    tell();
+    host.removeAttribute('style');
+    last.after(host);
+    fit();
+    sizes?.observe(root);
+    if (!following || before === undefined || !scroller || before > 0) return;
+    const moved = following.getBoundingClientRect().top - before;
+    if (Math.abs(moved) >= 1) scroller.scrollTo({ top: scroller.scrollTop + moved, behavior: 'instant' });
   }
-
-  function hold(element: Element | null, before: number | undefined) {
-    if (!element || before === undefined || !scroller || before > 0) return;
-    const moved = element.getBoundingClientRect().top - before;
-    if (Math.abs(moved) >= 1) scrollTo(scroller.scrollTop + moved);
-  }
-
-  doc.addEventListener('scroll', () => {
-    if (returnTo === null || top() < view.innerHeight) return;
-    returnTo = null;
-    tell();
-  }, { capture: true, passive: true, signal });
 
   return {
     update,

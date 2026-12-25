@@ -1,5 +1,6 @@
 import { computed, signal } from "@preact/signals";
 import { extractYouTubeVideoId } from "@/henry-ink/embed/youtube";
+import { pageResponses } from "@/src/lib/highlights/signals";
 import { currentUrl } from "@/src/lib/messaging";
 
 // Content mode types
@@ -59,3 +60,8 @@ export const videoIdSignal = computed(() => extractYouTubeVideoId(currentUrl.val
 // Tab state for sidebar
 export type TabType = 'bluesky' | 'arena' | 'notes';
 export const activeTabSignal = signal<TabType>('notes');
+
+export function openResponses() {
+  activeTabSignal.value = pageResponses.peek()?.tab ?? 'notes';
+  window.dispatchEvent(new Event('henry:show-notes'));
+}

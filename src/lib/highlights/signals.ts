@@ -11,7 +11,7 @@ export const readerAnchors = signal<{
 	posts: AppBskyFeedDefs.PostView[] | null;
 	anchors: Map<string, () => HTMLElement | null>;
 } | null>(null);
-export const articleEnd = signal<{ people: number; away: boolean; visit: () => void } | null>(null);
+export const pageResponses = signal<{ url: string; quoting: Set<string>; bare: Set<string>; count: number; tab: 'bluesky' | 'notes' } | null>(null);
 export const targetPostRkey = signal<string | null>(null);
 /** The post this address links to, shown even when its kind is hidden. */
 export const linkedPostRkey = signal<string | null>(null);
@@ -23,8 +23,9 @@ export function showReaderAnchor(id: string): boolean {
 	note.scrollIntoView({ block: 'center' });
 	window.requestAnimationFrame(() => {
 		// Mobile Notes closes during the same render. Focus after article inertness
-		// has cleared, and only while this exact target remains in the document.
-		if (note.isConnected) note.focus({ preventScroll: true });
+		// has cleared; a redraw in between replaces the note.
+		const current = note.isConnected ? note : readerAnchors.peek()?.anchors.get(id)?.();
+		if (current?.isConnected) current.focus({ preventScroll: true });
 	});
 	return true;
 }

@@ -4,15 +4,15 @@ import { type ArticleIndex, indexArticle, matchesArticleTarget } from '@/src/lib
 import { indexPassages, ownWords, pageWords } from '@/src/lib/annotations/passages';
 import { postText, quotingPost } from '@/src/lib/highlights/extractQuotes';
 import { readerNotes, noteSource, noteText } from '@/henry-ink/reader/notes';
-import { articleEnd, pagePosts, pagePostsUrl, readerAnchors } from '@/src/lib/highlights/signals';
-import type { ArticleContent } from '@/henry-ink/signals';
+import { pagePosts, pageResponses, pagePostsUrl, readerAnchors } from '@/src/lib/highlights/signals';
+import { openResponses, type ArticleContent } from '@/henry-ink/signals';
 import { createArticleEnd } from '@/henry-ink/reader/article-end';
 import { drawPageNotes, type PassageVoice, type Reopen } from '@/henry-ink/reader/page-notes';
 import type { Reply, Voice } from '@/henry-ink/reader/voices';
 import { fetchProcessedThread, type Thread } from '@/src/lib/threadUtils';
 import { getPost } from '@/src/lib/utils/postUrls';
 
-type Draft = Voice & { person: string; find: () => Range[]; whole: () => string };
+type Draft = Voice & { find: () => Range[] };
 
 const toReplies = (threads: Thread[] = []): Reply[] => threads.map(({ post, replies }) => ({
   author: post.author.displayName || post.author.handle, words: postText(post), href: getPost(post.uri), replies: toReplies(replies),
@@ -73,16 +73,11 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
   }, [root, article]);
 
   useLayoutEffect(() => {
-    const controller = new AbortController();
-    ending.current = createArticleEnd({ root, owned: ownedHosts.current,
-      loadReplies: async id => toReplies((await fetchProcessedThread(id, controller.signal)).replies),
-      report: state => { articleEnd.value = state; } });
+    ending.current = createArticleEnd({ root, owned: ownedHosts.current, open: openResponses });
     revision.value++;
     return () => {
-      controller.abort();
       ending.current?.destroy();
       ending.current = null;
-      articleEnd.value = null;
     };
   }, [root, article]);
 
@@ -93,12 +88,8 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     const drafts: Draft[] = notes.status === 'ready' && notes.url === url ? notes.items
       .filter(note => !note.labels.length && matchesArticleTarget(note.target, url, resolvedUrl))
       .map(note => ({
-        id: note.uri, person: note.author.did,
+        id: note.uri,
         find: () => ranges([note.anchor.kind === 'quote' ? index.current!.article.find(note.anchor) : null]),
-        whole: () => {
-          const said = note.body?.kind === 'text' && note.body.text.trim() || note.description || '';
-          return said.includes('at://') ? '' : pageWords(said, { titles: [...index.current!.titles, ...note.title ? [note.title] : []], blurbs: [] }, url);
-        },
         author: note.author.name || note.author.handle || note.author.did,
         words: note.body?.kind === 'text' ? note.body.text.trim() || note.description?.trim() || ''
           : note.body ? noteText(note) : note.description?.trim() || '',
@@ -108,10 +99,9 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     const posts = pagePostsUrl.value === url ? pagePosts.value : null;
     for (const post of posts ?? []) {
       const record = post.record as { createdAt?: unknown };
-      const draft: Draft = { id: post.uri, person: post.author.did, author: post.author.displayName || post.author.handle, words: '', source: 'Bluesky',
+      const draft: Draft = { id: post.uri, author: post.author.displayName || post.author.handle, words: '', source: 'Bluesky',
         likes: post.likeCount ?? 0, replies: post.replyCount ?? 0, href: getPost(post.uri),
         createdAt: typeof record.createdAt === 'string' ? record.createdAt : undefined,
-        whole: () => pageWords(postText(post), quotingPost(post, index.current!.titles), url),
         find: () => {
           const passages = index.current!.passages(quotingPost(post, index.current!.titles));
           draft.words = ownWords(postText(post), passages, url);
@@ -122,7 +112,7 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     if (sourceChanged(observer.current?.takeRecords() ?? [])) index.current = null;
     const placement = { article, root, posts, anchors: new Map<string, () => HTMLElement | null>() };
     const clearPlacement = () => { if (readerAnchors.peek() === placement) readerAnchors.value = null; };
-    if (!drafts.length) { ending.current?.update([], []); readerAnchors.value = placement; return clearPlacement; }
+    if (!drafts.length) { ending.current?.update(0, ''); pageResponses.value = null; readerAnchors.value = placement; return clearPlacement; }
     if (index.current?.root !== root) {
       const indexed = indexArticle(root);
       const titles = [article.title, ...Array.from(root.querySelectorAll('h1'), heading => heading.textContent)].filter(title => !!title?.trim()) as string[];
@@ -131,13 +121,14 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
     const distinct = [...new Map(drafts.map(draft => [draft.id, draft])).values()];
     const voices = distinct.flatMap(draft => draft.find().map((range): PassageVoice => ({ ...draft, range })))
       .sort((a, b) => Number(!!b.words) - Number(!!a.words)).slice(0, 100);
-    const placed = new Set(voices.map(({ id }) => id));
-    const whole = distinct.filter(({ id }) => !placed.has(id)).map(({ find, whole: read, ...voice }) => ({ ...voice, words: read() }))
-      .sort((a, b) => b.likes - a.likes);
-    const comments = whole.filter(({ words }) => words);
-    const heard = new Set([...voices, ...comments].map(voice => (voice as Voice & { person?: string }).person));
-    const sharers = whole.filter(({ words, person }) => !words && !heard.has(person) && heard.add(person));
-    ending.current?.update(comments, sharers);
+    const quoting = new Set(voices.map(({ id }) => id));
+    const whole = (posts ?? []).filter(({ uri }) => !quoting.has(uri));
+    const bare = whole.filter(post => !post.replyCount && (!post.embed || post.embed.$type === 'app.bsky.embed.external#view')
+      && !pageWords(postText(post), quotingPost(post, index.current!.titles), url));
+    const count = whole.length - bare.length + new Set(bare.map(({ author }) => author.did)).size;
+    const kept = drafts.filter(({ id, source }) => source !== 'Bluesky' && !quoting.has(id)).length;
+    pageResponses.value = { url, quoting, bare: new Set(bare.map(({ uri }) => uri)), count: count || kept, tab: count ? 'bluesky' : 'notes' };
+    ending.current?.update(count || kept, count ? 'Bluesky' : 'Margin');
     const controller = new AbortController();
     const drawn = drawPageNotes({ root, voices, owned: ownedHosts.current, reopen: reopen.current,
       loadReplies: async id => toReplies((await fetchProcessedThread(id, controller.signal)).replies) });

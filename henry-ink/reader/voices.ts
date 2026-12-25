@@ -75,9 +75,9 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
       (name as HTMLAnchorElement).href = href;
       name.setAttribute('aria-label', `${author}, open on ${source} (new tab)`);
       name.addEventListener('click', event => openLink(event, href), { signal });
-      const logo = createProviderLogo(doc, source, 11);
-      if (logo) name.append(logo);
     }
+    const logo = createProviderLogo(doc, source, 11);
+    if (logo) name.append(logo);
     return name;
   }
 
