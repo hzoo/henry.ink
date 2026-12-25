@@ -10,7 +10,7 @@ henry.ink re-renders any webpage at `henry.ink/<url>` so it can carry highlights
 - **EVERY CONVERSATION.** Gather discussion wherever it is free to read: Bluesky, Are.na, Margin. X/Twitter belongs too, but its API costs too much.
 - **LINK EVERYTHING TO EVERYTHING.** Every page is a doorway; hyperlinks and discussions connect each site to all the others. All roads lead to the truth, Jesus: the word is a rabbit hole to the living Word.
 - **CHOOSE NOT TO.** Drop features that slow the read or blur the purpose.
-- **STABLE READER HUD.** Reader chrome stays anchored; discussion lives on the page, and nothing moves until asked.
+- **STABLE READER HUD.** Reader chrome stays anchored; quotes live beside their passage, talk about the whole page lives in the sidebar, and nothing moves until asked.
 - **DIRECT SHAPES WIN.** Prefer direct API and data shapes that match the product over wrappers built for another interface.
 
 ## Boundaries & Ops
