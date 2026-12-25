@@ -8,15 +8,42 @@
   <link rel="preconnect" href="https://api.henry.ink" crossorigin />
   <title>henry.ink</title>
   <script>
+    if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
     try { if (localStorage.getItem('content-mode') === 'md') document.documentElement.classList.add('text-mode'); } catch (e) {}
   </script>
   <style>
-    html { background: #faf8f4; }
-    @media (prefers-color-scheme: dark) { html { background: #161615; } }
+    :root { --ink-paper: #faf8f4; --ink-text: #1c1917; --ink-muted: #6c675f; --ink-rule: rgb(28 25 23 / 0.10); }
+    .dark { --ink-paper: #161615; --ink-text: #ece8df; --ink-muted: #9c968c; --ink-rule: rgb(236 232 223 / 0.11); }
+    html { background: var(--ink-paper); }
     #first-look { position: fixed; inset: 44px 0 0; z-index: 20; display: flex; flex-direction: column; background: #fff; }
     #first-look iframe { flex: 1; width: 100%; border: 0; }
-    #first-look nav { display: flex; gap: 16px; padding: 12px 16px; font: 13px system-ui; }
-    .text-mode #first-look { display: none; }
+    .text-mode #first-look iframe { display: none; }
+    html:not(.text-mode) .drawn .opening { opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s; }
+
+    .opening { position: absolute; inset: 0; z-index: 1; padding: clamp(32px, 9vh, 88px) 24px 0; background: var(--ink-paper); pointer-events: none; }
+    .opening p { max-width: 640px; margin: 0 auto; opacity: 0; animation: opening-in .4s .35s forwards; }
+    .opening .opening-name { font: 400 clamp(26px, 4vw, 36px)/1.2 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif; overflow-wrap: anywhere; color: transparent;
+      background: linear-gradient(100deg, var(--ink-muted) 40%, var(--ink-text) 50%, var(--ink-muted) 60%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text;
+      animation: opening-in .4s .35s forwards, opening-light 2.2s .35s linear infinite; }
+    .opening .opening-site { margin-top: 12px; font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--ink-muted); }
+    .opening.continued p { animation-delay: -1s; }
+    @keyframes opening-in { to { opacity: 1; } }
+    @keyframes opening-light { to { background-position: 0 0; } }
+    @media (prefers-reduced-motion: reduce) { .opening .opening-name { animation: opening-in .01s .35s forwards; } }
+
+    #first-bar { position: fixed; inset: 0 0 auto; z-index: 21; display: flex; align-items: center; gap: 4px; box-sizing: border-box; height: 45px; padding: 0 12px; border-bottom: 1px solid var(--ink-rule); background: var(--ink-paper);
+      font: 12px/16px ui-sans-serif, system-ui, sans-serif; color: var(--ink-muted); -webkit-font-smoothing: antialiased; }
+    #app:not(:empty) ~ #first-bar { display: none; }
+    #first-bar a { color: inherit; text-decoration: none; }
+    #first-bar .home { flex-shrink: 0; font: 500 15px/22.5px ui-serif, Georgia, Cambria, "Times New Roman", Times, serif; letter-spacing: -.025em; color: var(--ink-text); }
+    #first-bar .slash { color: var(--ink-rule); }
+    #first-bar .address { flex: 1; min-width: 0; max-width: 448px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    #first-bar .address span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #first-bar .original { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; min-height: 40px; padding: 0 6px; }
+    #first-bar svg { display: block; width: 12px; height: 12px; }
+    @media (max-width: 639.98px) { #first-bar .slash, #first-bar .address span:first-child { display: none; } }
+    @media (min-width: 640px) { #first-bar { gap: 8px; padding: 0 16px; } #first-bar .address { box-sizing: border-box; padding: 0 8px; } #first-bar .address span:last-child { display: none; } }
+    @media (max-width: 899.98px) { #first-bar .original { display: none; } }
   </style>
 </head>
 
@@ -35,6 +62,14 @@
             || page.performance.getEntriesByName('first-contentful-paint').length > 0);
         } catch (e) { return true; }
       }
+      (function reveal() {
+        var look = document.getElementById('first-look');
+        if (!look) return;
+        var refused = false;
+        try { refused = !!look.querySelector('iframe').contentDocument.querySelector('meta[name="henry-failure"]'); } catch (e) {}
+        if (articleDrawn() && !refused) look.classList.add('drawn');
+        else requestAnimationFrame(reveal);
+      })();
       function add(source) {
         var file = document.createElement(source.localName);
         Array.prototype.forEach.call(source.attributes, function (attribute) { file.setAttribute(attribute.name, attribute.value); });

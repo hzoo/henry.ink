@@ -26,3 +26,15 @@ test("build files are cached for good and henry.ink insists on HTTPS", async () 
 	expect(headers).toMatch(/^\/assets\/\*\n[ \t]+Cache-Control: public, max-age=31536000, immutable$/m);
 	expect(headers).toMatch(/^\/\*\n(?:[ \t]+.*\n)*?[ \t]+Strict-Transport-Security: max-age=31536000$/m);
 });
+
+test("the colours drawn before the stylesheet arrives are the stylesheet's own", async () => {
+	const html = await Bun.file(`${root}/index.html`).text();
+	const css = await Bun.file(`${root}/styles.css`).text();
+	const tokens = (text: string, theme: string) =>
+		new Map([...(text.split(`${theme} {`)[1]?.split("}")[0] ?? "").matchAll(/(--ink-[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]));
+	for (const theme of [":root", ".dark"]) {
+		const early = tokens(html, theme);
+		expect(early.size).toBeGreaterThan(0);
+		for (const [name, value] of early) expect([theme, name, value]).toEqual([theme, name, tokens(css, theme).get(name)!]);
+	}
+});

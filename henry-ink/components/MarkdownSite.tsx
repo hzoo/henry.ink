@@ -13,7 +13,8 @@ import { useReaderNotes } from "@/henry-ink/reader/notes";
 import { parseReaderTarget } from "@/src/lib/reader-url";
 import { currentUrl } from "@/src/lib/messaging";
 import { YouTubePlayer } from "@/henry-ink/components/YouTubePlayer";
-import { ReaderError, ReaderLoading } from "@/henry-ink/components/ReaderStatus";
+import { ReaderError } from "@/henry-ink/components/ReaderStatus";
+import { ReaderLoading } from "@/henry-ink/components/ReaderLoading";
 
 const openedUrl = currentUrl.peek();
 
@@ -113,7 +114,7 @@ export function MarkdownSite() {
 	return (
 		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
 			{!videoId && (contentState.type === "loading" || (contentState.type === "success" && contentState.url === currentUrl.value && contentState.mode !== contentMode)) && (
-				<ReaderLoading key={`${currentUrl.value}:${contentMode}:${contentRevision.value}`} label={contentState.type === "loading" ? contentState.message : undefined} />
+				<ReaderLoading key={`${currentUrl.value}:${contentMode}:${contentRevision.value}`} url={currentUrl.value} message={contentState.type === "loading" ? contentState.message : undefined} />
 			)}
 			{!videoId && contentState.type === "error" && (
 				<ReaderError message={contentState.message} source={currentUrl.value} onRetry={!contentState.retryable ? undefined : () => contentRevision.value++} />

@@ -63,8 +63,10 @@ async function firstLookFlows(width: number) {
   let status = 200;
   let css = '';
   let hold = Promise.resolve();
+  let arrival = Promise.resolve();
   const upstream = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch() {
     pages++;
+    await arrival;
     if (status !== 200) return new Response('{}', { status });
     return new Response(page.replace('</style>', () => `${css}</style>`), { headers: articlePageHeaders(api) });
   } });
@@ -106,8 +108,15 @@ async function firstLookFlows(width: number) {
 
     let release = () => {};
     hold = new Promise(done => { release = done; });
+    let arrive = () => {};
+    arrival = new Promise(done => { arrive = done; });
     const live = await open();
     await live.tab.goto(reader, { waitUntil: 'commit' });
+    await live.tab.waitForFunction(() => getComputedStyle(document.querySelector('.opening-name')!).opacity === '1');
+    assert.equal(await live.tab.locator('.opening-name').textContent(), 'First look', 'A page that takes a moment must be named, not announced as loading');
+    const early = await live.tab.locator('#first-bar .home').boundingBox();
+    arrive();
+    await live.tab.locator('.opening').waitFor({ state: 'hidden' });
     await live.tab.frameLocator(first).locator('#p20').waitFor();
     assert.equal(await live.tab.locator('header').count(), 0, 'The article must be readable before the app arrives');
     const at = await live.tab.locator(first).evaluate(el => {
@@ -117,6 +126,9 @@ async function firstLookFlows(width: number) {
     });
     release();
     await live.tab.locator('#first-look').waitFor({ state: 'detached' });
+    assert(await live.tab.locator('#first-bar').isHidden(), 'The early bar must give way to the real one');
+    const home = await live.tab.locator('header a').first().boundingBox();
+    assert(early && home && Math.abs(early.x - home.x) < 1 && Math.abs(early.y - home.y) < 1, 'The bar must not move when the app takes it over');
     assert.deepEqual(await live.tab.locator('iframe[title="First look"]').evaluate(el => {
       const view = (el as HTMLIFrameElement).contentWindow!;
       return { y: view.scrollY, top: view.document.getElementById('p20')!.getBoundingClientRect().top, width: view.innerWidth };
@@ -129,7 +141,7 @@ async function firstLookFlows(width: number) {
 
     const text = await open({ text: true });
     await text.tab.goto(reader);
-    assert.equal(await text.tab.locator('#first-look').isVisible(), false, 'Text mode must not flash the page first');
+    assert.equal(await text.tab.locator(first).isVisible(), false, 'Text mode must not flash the page first');
     await text.tab.locator('.reader-prose').getByText('Passage 1:').waitFor();
     assert.equal(archives, 0);
     await text.close();

@@ -5,6 +5,7 @@ import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
 import { contentStateSignal, contentModeSignal, openResponses, videoIdSignal } from "@/henry-ink/signals";
+import { displaySite, displayUrl } from "@/src/lib/opening";
 import { parseReaderTarget } from "@/src/lib/reader-url";
 import { dropFirstLook } from "@/henry-ink/reader/first-look";
 import { pageResponses } from "@/src/lib/highlights/signals";
@@ -29,16 +30,6 @@ const saveSidebarWidth = () => {
 		// Resizing still works when browser storage is unavailable.
 	}
 };
-
-function displayUrl(url: string): string {
-	try {
-		const parsed = new URL(url);
-		const path = parsed.pathname === "/" && !parsed.search ? "" : `${parsed.pathname}${parsed.search}`;
-		return `${parsed.hostname}${path}`;
-	} catch {
-		return url;
-	}
-}
 
 function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path: string) => void }) {
 	const editing = useSignal(false);
@@ -69,7 +60,7 @@ function InlineAddressBar({ url, onNavigate }: { url: string; onNavigate?: (path
 				title={`Edit URL: ${url}`}
 				class="inline-flex min-h-10 min-w-0 flex-1 items-center rounded text-left font-mono text-xs text-[var(--ink-muted)] transition-colors hover:bg-[var(--ink-surface)] hover:text-[var(--ink-text)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)] sm:min-h-0 sm:px-2 sm:py-1"
 			>
-				<span class="truncate sm:hidden">{displayUrl(url).split("/")[0].replace(/^www\./, "")}</span>
+				<span class="truncate sm:hidden">{displaySite(url)}</span>
 				<span class="truncate max-sm:hidden">{displayUrl(url)}</span>
 			</button>
 		) : (

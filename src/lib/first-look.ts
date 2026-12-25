@@ -1,4 +1,5 @@
 import type { ReaderDocumentMode } from './archive-document-mode';
+import { displaySite, displayUrl, openingName } from './opening';
 
 export const FIRST_LOOK_ID = 'first-look';
 export const FIRST_LOOK_PATH = '/page';
@@ -37,6 +38,7 @@ export function failurePage(status: number, source: string, retryAfter?: string 
     escapeHtml(source)}" target="_top" rel="noreferrer">Open original</a></p></noscript></body></html>`;
 }
 
+const ORIGINAL_ICON = '<svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-5"/></svg>';
 const APP_FILES = /<script type="module"[^>]*><\/script>|<link rel="stylesheet"[^>]*>/g;
 
 /**
@@ -44,9 +46,14 @@ const APP_FILES = /<script type="module"[^>]*><\/script>|<link rel="stylesheet"[
  * the app, and sets the app's files aside until index.html sees the article drawn.
  */
 export function withFirstLook(shell: string, source: string): string {
-  const frame = `<div id="${FIRST_LOOK_ID}"><noscript><nav><a href="/">henry.ink</a> <a href="${escapeHtml(source)}" rel="noreferrer">Open original</a></nav></noscript>`
+  const { name, site } = openingName(source);
+  const bar = `<div id="first-bar"><a class="home" href="/">henry.ink</a><span class="slash" aria-hidden="true">/</span>`
+    + `<span class="address"><span>${escapeHtml(displayUrl(source))}</span><span>${escapeHtml(displaySite(source))}</span></span>`
+    + `<a class="original" href="${escapeHtml(source)}" target="_blank" rel="noopener noreferrer" aria-label="Open original (new tab)"><span>Original</span>${ORIGINAL_ICON}</a></div>`;
+  const frame = `<div id="${FIRST_LOOK_ID}"><noscript><style>#first-look .opening { display: none; } #first-bar .original { display: inline-flex !important; }</style></noscript>`
+    + `<div class="opening" role="status"><p class="opening-name">${escapeHtml(name)}</p><p class="opening-site">${escapeHtml(site)}</p></div>`
     + `<iframe title="Article" sandbox="${SANDBOX}" referrerpolicy="no-referrer" src="${FIRST_LOOK_PATH}?url=${encodeURIComponent(source)}"></iframe></div>`;
   const files = (shell.match(APP_FILES) ?? []).join('');
   return shell.replace(APP_FILES, '')
-    .replace('<div id="app">', () => `${frame}<template id="${APP_FILES_ID}">${files}</template><div id="app">`);
+    .replace('<div id="app"></div>', () => `${frame}<template id="${APP_FILES_ID}">${files}</template><div id="app"></div>${bar}`);
 }
