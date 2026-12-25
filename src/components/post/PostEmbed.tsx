@@ -1,166 +1,35 @@
-import {
-	type AppBskyFeedDefs,
+import type { ComponentChildren } from "preact";
+import type {
+	AppBskyFeedDefs,
 	AppBskyEmbedImages,
 	AppBskyEmbedRecord,
 	AppBskyEmbedExternal,
-	AppBskyEmbedRecordWithMedia,
-	AppBskyEmbedVideo,
 } from "@atcute/bluesky";
-import { is } from "@atcute/lexicons";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
-import { useSignal } from "@preact/signals-react/runtime";
+import { sameArticle } from "@/src/lib/annotations/anchors";
+import { webUrl } from "@/src/lib/utils/webUrl";
 
 import { EmbeddedRecordView } from "@/src/components/post/EmbeddedRecordView";
 
 // Helper component for informational messages (can be moved to a separate file later)
-function Info({ children }: { children: React.ReactNode }) {
-	return (
-		<div className="w-full rounded-xl border py-2 px-2.5 flex-row flex gap-2 bg-neutral-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 my-1">
-			{/* Placeholder for an icon, if desired */}
-			{/* <img src={infoIcon} className="w-4 h-4 shrink-0 mt-0.5" /> */}
-			<p className="text-sm text-slate-600 dark:text-slate-300">{children}</p>
-		</div>
-	);
+function Info({ children }: { children: ComponentChildren }) {
+	return <p className="mt-2 text-xs text-[var(--ink-muted)]">{children}</p>;
 }
 
-// Add normalizeUrl function (similar to PostText.tsx)
-function normalizeUrl(url: string): string {
-	try {
-		const parsed = new URL(url);
-		// Remove www.
-		const hostname = parsed.hostname.replace(/^www\./, "");
-		// Reconstruct without www and trailing slash
-		return `${parsed.protocol}//${hostname}${parsed.pathname.replace(/\/$/, "")}${parsed.search}${parsed.hash}`.toLowerCase();
-	} catch {
-		return url.toLowerCase();
-	}
-}
-
-// Image Embed Component (adapted from example)
 function ImageEmbed({ content }: { content: AppBskyEmbedImages.View }) {
-	const imageCount = content.images.length;
-	const lightboxOpen = useSignal(false);
-	const lightboxImage = useSignal<string | null>(null);
-
-	const openLightbox = (imageUrl: string) => {
-		// Prefer thumb for lightbox if available
-		const imageToOpen = content.images.find((img) => img.thumb === imageUrl);
-		lightboxImage.value = imageToOpen?.thumb || imageUrl; // Fallback to passed URL if thumb not found
-		lightboxOpen.value = true;
-	};
-
-	const closeLightbox = () => {
-		lightboxOpen.value = false;
-		lightboxImage.value = null;
-	};
-
-	const renderLightbox = () => {
-		if (lightboxOpen.value && lightboxImage.value) {
-			return (
-				<div
-					className="fixed inset-0 bg-white dark:bg-black flex items-center justify-center z-50 p-4"
-					onClick={closeLightbox}
-				>
-					<img
-						src={lightboxImage.value}
-						alt="Enlarged view"
-						className="max-w-full max-h-full object-contain rounded-md shadow-lg"
-						onClick={(e) => e.stopPropagation()} // Prevent closing when clicking the image itself
-					/>
-				</div>
-			);
-		}
-		return null;
-	};
-
-	if (imageCount === 1) {
-		const img = content.images[0];
-		return (
-			<>
-				<div className="mt-2 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
-					<img
-						src={img.thumb} // Use thumb for preview
-						alt={img.alt}
-						className="w-full h-auto object-cover max-h-[500px] cursor-pointer"
-						onClick={() => openLightbox(img.thumb)}
-					/>
-				</div>
-				{renderLightbox()}
-			</>
-		);
-	}
-	if (imageCount === 2) {
-		return (
-			<>
-				<div className="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
-					{content.images.map((image, i) => (
-						<img
-							key={image.thumb || i}
-							src={image.thumb}
-							alt={image.alt}
-							className="aspect-[1/1] w-full h-full object-cover cursor-pointer"
-							onClick={() => openLightbox(image.thumb)}
-						/>
-					))}
-				</div>
-				{renderLightbox()}
-			</>
-		);
-	}
-	if (imageCount === 3) {
-		// Reverting to a structure that works well for 3 images with specific spans
-		return (
-			<>
-				<div className="mt-2 grid grid-cols-2 grid-rows-2 gap-1 rounded-lg overflow-hidden aspect-[4/3] border border-slate-200 dark:border-slate-700">
-					<div className="col-span-1 row-span-2">
-						<img
-							src={content.images[0].thumb}
-							alt={content.images[0].alt}
-							className="w-full h-full object-cover cursor-pointer"
-							onClick={() => openLightbox(content.images[0].thumb)}
-						/>
-					</div>
-					<div className="col-span-1 row-span-1">
-						<img
-							src={content.images[1].thumb}
-							alt={content.images[1].alt}
-							className="w-full h-full object-cover cursor-pointer"
-							onClick={() => openLightbox(content.images[1].thumb)}
-						/>
-					</div>
-					<div className="col-span-1 row-span-1">
-						<img
-							src={content.images[2].thumb}
-							alt={content.images[2].alt}
-							className="w-full h-full object-cover cursor-pointer"
-							onClick={() => openLightbox(content.images[2].thumb)}
-						/>
-					</div>
-				</div>
-				{renderLightbox()}
-			</>
-		);
-	}
-	if (imageCount >= 4) {
-		return (
-			<>
-				<div className="mt-2 grid grid-cols-2 grid-rows-2 gap-1 rounded-lg overflow-hidden aspect-square border border-slate-200 dark:border-slate-700">
-					{content.images.slice(0, 4).map((image, i) => (
-						<img
-							key={image.thumb || i}
-							src={image.thumb}
-							alt={image.alt}
-							className="w-full h-full object-cover cursor-pointer"
-							onClick={() => openLightbox(image.fullsize || image.thumb)}
-						/>
-					))}
-				</div>
-				{renderLightbox()}
-			</>
-		);
-	}
-	return null;
+	const images = content.images.slice(0, 4);
+	const count = images.length;
+	if (!count) return null;
+	return <div className={`mt-2 overflow-hidden rounded-md border border-[var(--ink-rule)] ${count > 1 ? 'grid grid-cols-2 gap-1' : ''} ${count === 3 ? 'grid-rows-2 aspect-[4/3]' : count === 4 ? 'grid-rows-2 aspect-square' : ''}`}>
+		{images.map((image, index) => <a key={image.thumb || index} href={webUrl(image.fullsize) ?? webUrl(image.thumb)}
+			target="_blank" rel="noopener noreferrer" title="Open full-size image (new tab)"
+			aria-label={image.alt || `Open image ${index + 1}`}
+			className={`block min-h-0 min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink-accent)] ${count === 3 && index === 0 ? 'row-span-2' : ''}`}>
+			<img src={image.thumb} alt={image.alt} loading="lazy"
+				className={`w-full object-cover ${count === 1 ? 'h-auto max-h-[500px]' : count === 2 ? 'aspect-square' : 'h-full'}`} />
+		</a>)}
+	</div>;
 }
 
 // Helper function to get a nice domain from a URL
@@ -168,7 +37,7 @@ function toNiceDomain(url: string): string {
 	try {
 		const urlp = new URL(url);
 		return urlp.host ? urlp.host.replace(/^www\./, "") : url;
-	} catch (e) {
+	} catch {
 		return url; // Return original URL if parsing fails
 	}
 }
@@ -181,173 +50,104 @@ function ExternalEmbed({
 
 	if (
 		content.external.uri &&
-		normalizeUrl(content.external.uri) === normalizeUrl(currentUrl.value)
+		sameArticle(content.external.uri, currentUrl.value)
 	) {
 		return null; // Don't render if the link is the same as the current URL
 	}
+	const href = webUrl(content.external.uri);
+	if (!href) return null;
 
 	return (
 		<a
-			href={content.external.uri}
+			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="block w-full rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+			className="mt-2 flex min-h-14 items-stretch overflow-hidden rounded-md border border-[var(--ink-rule)] hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
 		>
 			{content.external.thumb && (
-				<img
-					src={content.external.thumb}
-					alt={`Thumbnail for ${content.external.title}`}
-					className="w-full aspect-[1.91/1] object-cover border-b border-slate-200 dark:border-slate-700"
-				/>
+				<img src={content.external.thumb} loading="lazy" alt="" className="w-20 shrink-0 border-r border-[var(--ink-rule)] object-cover" />
 			)}
-			<div className="p-2">
-				<p className="font-semibold text-sm text-slate-800 dark:text-slate-100 line-clamp-2 mb-0.5">
-					{content.external.title}
-				</p>
+			<div className="min-w-0 flex-1 px-3 py-2">
+				<p className="line-clamp-2 text-xs font-medium text-[var(--ink-text)]">{content.external.title || toNiceDomain(content.external.uri)}</p>
 				{content.external.description && (
-					<p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-						{content.external.description}
-					</p>
+					<p className="mt-0.5 line-clamp-2 text-xs text-[var(--ink-muted)]">{content.external.description}</p>
 				)}
-				<div className="mt-1 pt-1 border-t border-slate-200 dark:border-slate-700">
-					<p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-						🌐 {toNiceDomain(content.external.uri)}
-					</p>
-				</div>
+				<p className="mt-1 truncate font-mono text-[11px] text-[var(--ink-muted)]">{toNiceDomain(content.external.uri)}</p>
 			</div>
 		</a>
 	);
 }
 
-// Helper function to clamp a number between a min and max value
-function clamp(num: number, min: number, max: number): number {
-	return Math.max(min, Math.min(num, max));
-}
-
-// Video Embed Component
-function VideoEmbed({
-	content,
-}: { content: import("@atcute/bluesky").AppBskyEmbedVideo.View }) {
-	let aspectRatio = 1; // Default to 1:1 (square)
-
-	if (content.aspectRatio) {
-		const { width, height } = content.aspectRatio;
-		if (height !== 0) {
-			// Avoid division by zero
-			aspectRatio = clamp(width / height, 1 / 1, 3 / 1); // Clamp between 1:1 and 3:1
-		} else {
-			aspectRatio = 16 / 9; // Default to 16:9 if height is 0, or handle as an error
-		}
-	} else {
-		aspectRatio = 16 / 9; // Default aspect ratio if not provided
-	}
-
-	return (
-		<div
-			className="mt-2 w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 relative bg-black"
-			style={{ aspectRatio: `${aspectRatio}` }} // CSS aspect-ratio property
-		>
-			{content.thumbnail && (
-				<img
-					src={content.thumbnail}
-					alt={content.alt || "Video thumbnail"}
-					className="w-full h-full object-cover"
-				/>
-			)}
-			{/* Play icon overlay */}
-			<div className="absolute inset-0 flex items-center justify-center bg-black/30">
-				<div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-black/60 flex items-center justify-center text-white text-3xl md:text-4xl select-none">
-					▶
-				</div>
-			</div>
-			{/* Normally, clicking this would open a video player or navigate. For now, it's just visual. */}
-		</div>
-	);
-}
-
 export function PostEmbed({ post }: { post: AppBskyFeedDefs.PostView }) {
-	const { embed } = post; // Destructure for convenience
-	if (!embed) return null;
+	const { embed } = post;
+	if (!embed || typeof embed !== "object") return null;
+	const raw = embed as Record<string, unknown>;
+	const type = typeof raw.$type === "string" ? raw.$type : undefined;
 
-	// Case 1: Image Embed
-	if (is(AppBskyEmbedImages.viewSchema, embed)) {
-		return <ImageEmbed content={embed} />;
+	if (type === "app.bsky.embed.images#view") {
+		if (!Array.isArray(raw.images)) return null;
+		return <ImageEmbed content={embed as AppBskyEmbedImages.View} />;
 	}
 
-	// Case 2: External link Embed
-	if (is(AppBskyEmbedExternal.viewSchema, embed)) {
-		return <ExternalEmbed content={embed} />;
-		// return <div>External Link: {embed.external.uri}</div>; // Old placeholder
+	if (type === "app.bsky.embed.external#view") {
+		const ext = raw.external as Record<string, unknown> | undefined;
+		if (!ext || typeof ext.uri !== "string") return null;
+		return <ExternalEmbed content={embed as AppBskyEmbedExternal.View} />;
 	}
 
-	// Case 3: Record Embed (Quote post, etc.)
-	if (is(AppBskyEmbedRecord.viewSchema, embed)) {
-		const { record } = embed;
+	if (type === "app.bsky.embed.record#view") {
+		const record = raw.record as Record<string, unknown> | undefined;
+		if (!record || typeof record !== "object") return null;
+		const recordType = typeof record.$type === "string" ? record.$type : undefined;
 
-		// Sub-case: Standard Record (e.g. a post)
-		if (is(AppBskyEmbedRecord.viewRecordSchema, record)) {
-			// Use the new EmbeddedRecordView component to render the quoted post
-			return <EmbeddedRecordView record={record} />;
+		if (recordType === "app.bsky.embed.record#viewRecord") {
+			if (typeof record.uri !== "string" || !record.author || typeof record.author !== "object") return null;
+			return <EmbeddedRecordView record={record as unknown as AppBskyEmbedRecord.ViewRecord} />;
 		}
-		// Sub-case: Record Not Found
-		if (is(AppBskyEmbedRecord.viewNotFoundSchema, record)) {
-			return <Info>Quoted post not found, it may have been deleted.</Info>;
+		if (recordType === "app.bsky.embed.record#viewNotFound") {
+			return <Info>This quoted post isn’t available here.</Info>;
 		}
-		// Sub-case: Record Blocked
-		if (is(AppBskyEmbedRecord.viewBlockedSchema, record)) {
+		if (recordType === "app.bsky.embed.record#viewBlocked") {
 			return <Info>The quoted post is blocked.</Info>;
 		}
-		// Sub-case: Record Detached (rare, typically for migration/system reasons)
-		// if (AppBskyEmbedRecord.isViewDetached(record)) {
-		//   return <Info>This quoted content is currently detached.</Info>;
-		// }
+		if (typeof record.uri !== "string") return null;
 
-		// Fallback for other record types (lists, feeds, etc.) until implemented
 		return (
 			<a
-				href={getPost(record.uri)} // Assuming all records have a URI we can link to
+				href={getPost(record.uri)}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="mt-2 block text-sm text-blue-500 hover:underline p-2 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
+				className="ink-action"
 			>
-				View Record
+				Open on Bluesky
 			</a>
 		);
 	}
 
-	// Case 4: Record with Media Embed (To be implemented)
-	if (is(AppBskyEmbedRecordWithMedia.viewSchema, embed)) {
-		// return (
-		//   <div className="flex flex-col gap-2">
-		//     <PostEmbed content={embed.media} labels={post.labels} hideRecord />
-		//     <PostEmbed content={{ $type: 'app.bsky.embed.record#view', record: embed.record.record }} labels={embed.record.record.labels} hideRecord />
-		//   </div>
-		// );
+	if (type === "app.bsky.embed.recordWithMedia#view") {
+		const media = raw.media;
+		const record = raw.record as Record<string, unknown> | undefined;
+		return <>
+			{media && typeof media === "object" && (
+				<PostEmbed post={{ ...post, embed: media as AppBskyFeedDefs.PostView["embed"] }} />
+			)}
+			{record && typeof record === "object" && (
+				<PostEmbed post={{ ...post, embed: { ...record, $type: 'app.bsky.embed.record#view' } as unknown as AppBskyFeedDefs.PostView["embed"] }} />
+			)}
+		</>;
+	}
+
+	if (type === "app.bsky.embed.video#view") {
 		return (
-			<div className="text-sm text-gray-500 dark:text-gray-400">
-				[Record with Media]
-			</div>
+			<a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer"
+				className="ink-action">
+				Watch video on Bluesky
+			</a>
 		);
 	}
 
-	// Case 5: Video Embed
-	if (is(AppBskyEmbedVideo.viewSchema, embed)) {
-		// return <VideoEmbed content={embed} />;
-		return (
-			<div className="text-sm text-gray-500 dark:text-gray-400">
-				[Video Embed]
-			</div>
-		);
-	}
-
-	// Fallback for any other unknown embed type
-	// If we've reached here, it's an embed type we haven't explicitly handled.
-	// We know `embed` is not undefined (checked at the start) and should be one of the
-	// valid embed view objects from the union, all of which have a $type property.
-	const unknownEmbed = embed as { $type: string; [k: string]: unknown };
-	// It's possible $type might not exist if the object is malformed, though unlikely for valid views.
-	if (unknownEmbed?.$type) {
-		return <Info>Unsupported embed type: {unknownEmbed.$type}</Info>;
+	if (type) {
+		return <a href={getPost(post.uri)} target="_blank" rel="noopener noreferrer" className="ink-action">See the attachment on Bluesky</a>;
 	}
 
 	return null;

@@ -1,40 +1,25 @@
 import { Fragment, type JSX } from "preact";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
-import {
-	segmentize,
-	type FacetFeature,
-} from "@atcute/bluesky-richtext-segmenter";
+import { segmentize } from "@atcute/bluesky-richtext-segmenter";
 
 import { isRecord } from "@/src/lib/postActions";
 import { getPost } from "@/src/lib/utils/postUrls";
 import { currentUrl } from "@/src/lib/messaging";
-
-function normalizeUrl(url: string): string {
-	try {
-		const parsed = new URL(url);
-		// Remove www.
-		const hostname = parsed.hostname.replace(/^www\./, "");
-		// Reconstruct without www and trailing slash
-		return `${parsed.protocol}//${hostname}${parsed.pathname.replace(/\/$/, "")}${parsed.search}${parsed.hash}`.toLowerCase();
-	} catch {
-		return url.toLowerCase();
-	}
-}
+import { sameArticle } from "@/src/lib/annotations/anchors";
+import { postParts } from "@/src/lib/post-quote";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
+import { webUrl } from "@/src/lib/utils/webUrl";
 
 interface Props {
 	post: AppBskyFeedDefs.PostView;
-}
-
-function getHandle(mention: string) {
-	return mention.slice(1);
+	quoteShown?: boolean;
 }
 
 export function PostText(props: Props) {
 	const { post } = props;
 	const { record } = post;
 	const postRecord = isRecord(record) ? record : null;
-	const text = postRecord?.text ?? "";
-	const facets = postRecord?.facets ?? [];
+	const { quote, text, facets } = postParts(postRecord);
 	const tags = postRecord?.tags ?? [];
 
 	const segments = segmentize(text, facets);
@@ -42,7 +27,7 @@ export function PostText(props: Props) {
 	const content: { text: string; component: JSX.Element }[] = [];
 
 	for (const segment of segments) {
-		const feature = segment.features?.[0] as FacetFeature | undefined; // Assuming one feature per segment for simplicity based on context
+		const feature = segment.features?.[0]; // One feature per segment in practice
 
 		if (feature && feature.$type === "app.bsky.richtext.facet#mention") {
 			content.push({
@@ -51,10 +36,10 @@ export function PostText(props: Props) {
 					<>
 						{feature.did && (
 							<a
-								className="text-blue-500 hover:text-blue-500 hover:underline break-after-auto"
+								className="text-[var(--ink-accent)] hover:underline break-after-auto"
 								target="_blank"
 								rel="noopener noreferrer"
-								href={`https://bsky.app/profile/${getHandle(segment.text)}`}
+								href={`https://bsky.app/profile/${encodeURIComponent(feature.did)}`}
 								onClick={(e: MouseEvent) => e.stopPropagation()}
 							>
 								{segment.text}
@@ -65,7 +50,7 @@ export function PostText(props: Props) {
 			});
 		} else if (feature && feature.$type === "app.bsky.richtext.facet#link") {
 			const url = feature.uri;
-			if (url && normalizeUrl(url) === normalizeUrl(currentUrl.value)) {
+			if (url && sameArticle(url, currentUrl.value)) {
 				const postUrl = getPost(post.uri);
 				content.push({
 					text: "",
@@ -74,12 +59,22 @@ export function PostText(props: Props) {
 							href={postUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="text-blue-400 hover:text-blue-500 hover:underline text-xs"
+							aria-label="Open post on Bluesky"
+							title="Open post on Bluesky"
+							className="inline-block align-[-3px] text-[var(--ink-muted)] hover:text-[var(--ink-text)]"
 							onClick={(e: MouseEvent) => e.stopPropagation()}
 						>
-							[↗]
+							<ReaderIcon name="external" />
 						</a>
 					),
+				});
+				continue;
+			}
+			const href = webUrl(url);
+			if (!href) {
+				content.push({
+					text: segment.text,
+					component: <span>{segment.text}</span>,
 				});
 				continue;
 			}
@@ -87,8 +82,8 @@ export function PostText(props: Props) {
 				text: segment.text,
 				component: (
 					<a
-						className="text-blue-500 hover:text-blue-500 hover:underline break-all"
-						href={feature.uri}
+						className="text-[var(--ink-accent)] hover:underline break-all"
+						href={href}
 						target="_blank"
 						rel="noopener noreferrer"
 						onClick={(e: MouseEvent) => e.stopPropagation()}
@@ -106,7 +101,7 @@ export function PostText(props: Props) {
 						href={`https://bsky.app/hashtag/${encodedTag}`}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="text-blue-500 hover:text-blue-500 hover:underline"
+						className="text-[var(--ink-accent)] hover:underline"
 						onClick={(e: MouseEvent) => e.stopPropagation()}
 					>
 						{segment.text}
@@ -114,16 +109,6 @@ export function PostText(props: Props) {
 				),
 			});
 		} else {
-			if (
-				currentUrl.value &&
-				segment.text.includes(normalizeUrl(currentUrl.value))
-			) {
-				segment.text = segment.text.replace(
-					normalizeUrl(currentUrl.value),
-					"↗",
-				);
-			}
-
 			content.push({
 				text: segment.text,
 				component: <span>{segment.text}</span>,
@@ -131,10 +116,11 @@ export function PostText(props: Props) {
 		}
 	}
 
-	return (
-		<div
+	return (<>
+		{quote && !props.quoteShown && <blockquote className="ink-passage mb-2 text-sm">{quote}</blockquote>}
+		{(text || tags.length > 0) && <div
 			dir="auto"
-			className="text-gray-900 dark:text-gray-100 whitespace-pre-wrap [overflow-wrap:break-word] flex-1 text-sm"
+			className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--ink-text)] [overflow-wrap:anywhere]"
 		>
 			{content.map((segment, i) => (
 				<Fragment key={`${segment.text}-${i}`}>{segment.component}</Fragment>
@@ -144,13 +130,13 @@ export function PostText(props: Props) {
 					{tags.map((tag: string) => (
 						<span
 							key={tag}
-							className="text-blue-500 hover:text-blue-500 hover:underline text-sm"
+							className="text-[var(--ink-accent)] text-sm"
 						>
 							#{tag}
 						</span>
 					))}
 				</div>
 			)}
-		</div>
-	);
+		</div>}
+	</>);
 }

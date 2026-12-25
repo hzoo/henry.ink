@@ -1,20 +1,24 @@
-import { useComputed, useSignal } from "@preact/signals-react";
+import { useSignal } from "@preact/signals";
+import { useRef } from "preact/hooks";
+import type { ComponentChildren, ComponentProps, JSX, Ref } from "preact";
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { ReplyInput } from "@/src/components/post/ReplyInput";
-import { Icon } from "@/src/components/Icon";
+import { ReaderIcon } from "@/src/components/ReaderIcon";
 
-import { atCuteState, type AtCuteState } from "@/demo/lib/oauth";
+import { atCuteState, type AtCuteState } from "@/src/lib/oauth";
 import { formatCount } from "@/src/lib/utils/count";
+import { sentDraft } from "@/src/lib/drafts";
 import { submitReply } from "@/src/lib/postActions";
-import { getRootPostUri } from "@/src/lib/threadUtils";
 
 import { useLike } from "@/src/hooks/useLike";
 import { useRepost } from "@/src/hooks/useRepost";
+import { getPost } from "@/src/lib/utils/postUrls";
 
 interface CompactPostActionsProps {
 	post: AppBskyFeedDefs.PostView;
+	children?: ComponentChildren;
 }
 
 interface ReplyMutationVariables {
@@ -25,15 +29,45 @@ interface ReplyMutationResult {
 	success: boolean;
 }
 
-export function CompactPostActions({ post }: CompactPostActionsProps) {
-	const queryClient = useQueryClient();
+export function CompactPostActions({ post, children }: CompactPostActionsProps) {
+	const did = atCuteState.value?.session.info.sub ?? null;
+	return <PostActions key={`${did}:${post.uri}`} post={post}>{children}</PostActions>;
+}
+
+interface ActionProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "name" | "icon"> {
+	name: string;
+	icon: ComponentProps<typeof ReaderIcon>["name"];
+	count: number;
+	on?: boolean;
+	signedOutHref?: string;
+	buttonRef?: Ref<HTMLButtonElement>;
+	className: string;
+}
+
+function Action({ name, icon, count, on, signedOutHref, buttonRef, className, ...button }: ActionProps) {
+	const content = <>
+		<ReaderIcon name={icon} class={on ? "[&_path]:fill-current" : ""} />
+		{count > 0 && <span className="tabular-nums">{formatCount(count)}</span>}
+	</>;
+	const layout = `flex min-h-10 min-w-10 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink-accent)] ${className}`;
+	if (signedOutHref) {
+		const label = `${name} on Bluesky${count ? `, ${formatCount(count)}` : ""}`;
+		return <a href={signedOutHref} target="_blank" rel="noopener noreferrer" aria-label={label} title={`${name} on Bluesky`}
+			onClick={event => event.stopPropagation()} className={layout}>{content}</a>;
+	}
+	return <button {...button} ref={buttonRef} type="button" aria-label={name} title={name}
+		className={`${layout} disabled:opacity-50 disabled:cursor-not-allowed`}>{content}</button>;
+}
+
+function PostActions({ post, children }: CompactPostActionsProps) {
 	const isReplying = useSignal(false);
 	const actionError = useSignal<string | null>(null);
+	const replyButtonRef = useRef<HTMLButtonElement>(null);
 
 	const state = atCuteState.value;
 	const isLoggedIn = !!state?.session;
 
-	const displayedReplyCount = useComputed(() => post.replyCount ?? 0);
+	const displayedReplyCount = post.replyCount ?? 0;
 
 	const onErrorCallback = (error: Error) => {
 		actionError.value = error.message;
@@ -72,22 +106,16 @@ export function CompactPostActions({ post }: CompactPostActionsProps) {
 			await submitReply(post, variables.text, currentState as AtCuteState);
 			return { success: true };
 		},
-		onSuccess: () => {
+		onSuccess: (_, { text }) => {
+			sentDraft(post.uri, null, text);
 			handleCancelReply();
-			const rootUriToInvalidate = getRootPostUri(post);
-			queryClient.invalidateQueries({
-				queryKey: ["thread", rootUriToInvalidate],
-			});
 		},
 		onError: (err: Error) => {
 			actionError.value = err.message;
 		},
 	});
 
-	const computedIsSubmitting = useComputed(() => replyMutation.isPending);
-	const computedSubmitError = useComputed(
-		() => replyMutation.error?.message || null,
-	);
+	const submitError = replyMutation.error ? "Your reply couldn’t be sent. Try again." : null;
 
 	const handleReplyClick = (e: MouseEvent) => {
 		e.stopPropagation();
@@ -100,26 +128,27 @@ export function CompactPostActions({ post }: CompactPostActionsProps) {
 		isReplying.value = false;
 		if (replyMutation.error) replyMutation.reset();
 		actionError.value = null;
+		window.requestAnimationFrame(() => replyButtonRef.current?.focus({ preventScroll: true }));
 	};
 
 	const handleSubmitReply = async (text: string) => {
 		try {
 			await replyMutation.mutateAsync({ text });
-		} catch (error) {
+		} catch {
 			// error is handled by replyMutation.error and displayed in ReplyInput
 		}
 	};
 
 	const handleLikeClick = (e: MouseEvent) => {
 		e.stopPropagation();
-		if (!isLoggedIn || isLikePending) return;
+		if (isLikePending) return;
 		actionError.value = null;
 		toggleLike();
 	};
 
 	const handleRepostClick = (e: MouseEvent) => {
 		e.stopPropagation();
-		if (!isLoggedIn || isRepostPending) return;
+		if (isRepostPending) return;
 		actionError.value = null;
 		toggleRepost();
 	};
@@ -130,73 +159,54 @@ export function CompactPostActions({ post }: CompactPostActionsProps) {
 	};
 
 	return (
-		<div className="mt-1">
-			<div className="flex justify-between gap-4 text-gray-500 text-sm">
-				<button
+		<div>
+			<div className="flex flex-wrap items-center gap-x-3 text-xs text-[var(--ink-muted)]">
+				<Action
+					buttonRef={replyButtonRef}
+					name="Reply"
+					icon="comment"
+					count={displayedReplyCount}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleReplyClick}
-					className="flex items-center gap-1 hover:text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-					aria-label="Reply"
-					title="Reply"
-					disabled={!isLoggedIn}
-				>
-					<Icon name="comment" className="w-3.5 h-3.5" />
-					<span
-						style={{
-							visibility:
-								displayedReplyCount.value === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(displayedReplyCount.value)}
-					</span>
-				</button>
-				<button
+					className="hover:text-[var(--ink-text)]"
+					aria-expanded={isReplying.value}
+					disabled={replyMutation.isPending}
+				/>
+				<Action
+					name="Repost"
+					icon="repost"
+					count={repostCount ?? 0}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleRepostClick}
-					className={`flex items-center gap-1 ${reposted ? "text-green-500" : "hover:text-green-500"} ${isRepostPending ? "opacity-75" : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
-					aria-label="Repost"
-					title="Repost"
-					disabled={!isLoggedIn || isRepostPending}
-				>
-					<Icon name="arrowPath" className="w-3.5 h-3.5" />
-					<span
-						style={{
-							visibility: (repostCount ?? 0) === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(repostCount ?? 0)}
-					</span>
-				</button>
-				<button
+					className={`${reposted ? "text-[var(--ink-accent)]" : "hover:text-[var(--ink-text)]"} ${isRepostPending ? "opacity-75" : ""}`}
+					aria-pressed={reposted}
+					disabled={isRepostPending}
+				/>
+				<Action
+					name="Like"
+					icon="heart"
+					on={liked}
+					count={likeCount ?? 0}
+					signedOutHref={isLoggedIn ? undefined : getPost(post.uri)}
 					onClick={handleLikeClick}
-					className={`flex items-center gap-1 ${liked ? "text-[#ec4899]" : "hover:text-[#ec4899]"} ${isLikePending ? "opacity-75" : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
-					aria-label="Like"
-					title="Like"
-					disabled={!isLoggedIn || isLikePending}
-				>
-					<Icon
-						name={liked ? "heartFilled" : "heart"}
-						className={"w-3.5 h-3.5"}
-					/>
-					<span
-						style={{
-							visibility: (likeCount ?? 0) === 0 ? "hidden" : "visible",
-						}}
-					>
-						{formatCount(likeCount ?? 0)}
-					</span>
-				</button>
-				<div />
+					className={`${liked ? "text-[var(--ink-accent)]" : "hover:text-[var(--ink-text)]"} ${isLikePending ? "opacity-75" : ""}`}
+					aria-pressed={liked}
+					disabled={isLikePending}
+				/>
+				{children}
 			</div>
 			{isLoggedIn && isReplying.value && (
 				<ReplyInput
+					postUri={post.uri}
 					onCancel={handleCancelReply}
 					onSubmit={handleSubmitReply}
-					isSubmitting={computedIsSubmitting}
-					submitError={computedSubmitError}
+					isSubmitting={replyMutation.isPending}
+					submitError={submitError}
 					onClearError={handleClearSubmitError}
 				/>
 			)}
-			{actionError.value && !computedSubmitError.value && (
-				<p className="text-red-500 text-xs mt-1">{actionError.value}</p>
+			{actionError.value && !submitError && (
+				<p role="alert" className="text-[var(--ink-danger)] text-xs mt-1">That didn’t go through. Try again.</p>
 			)}
 		</div>
 	);

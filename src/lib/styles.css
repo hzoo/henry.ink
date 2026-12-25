@@ -1,13 +1,11 @@
 @import "tailwindcss";
+@import "./ink.css";
+@import "./controls.css";
 @source "../";
 
-/* Hide scrollbar for Chrome, Safari and Opera */
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
+:root { color-scheme: light dark; }
 
-/* Hide scrollbar for IE, Edge and Firefox */
-.scrollbar-hide {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+html, body {
+  background-color: var(--ink-paper);
+  color: var(--ink-text);
 }

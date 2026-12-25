@@ -1,25 +1,10 @@
-// Shared configuration for trusted CDN domains
-// These domains can be loaded directly without proxying for performance and security
+// Font hosts the reader loads directly instead of through the asset proxy.
+// Only hosts whose operator alone decides what is served belong here.
 
 export const TRUSTED_CDNS = [
-  // Google services
-  'fonts.googleapis.com',
   'fonts.gstatic.com',
-  'ajax.googleapis.com',
-  
-  // Major CDNs
-  'cdn.jsdelivr.net',
-  'cdnjs.cloudflare.com',
-  'unpkg.com',
-  
-  // Font services
   'use.typekit.net',
   'fonts.bunny.net',
-  
-  // Cloud providers (generic patterns)
-  'cloudfront.net',
-  'github.githubassets.com',
-  'assets.vercel.com',
 ] as const;
 
 /**
@@ -40,7 +25,7 @@ export function isTrustedCDN(urlOrHostname: string): boolean {
  * Check if a hostname is from a trusted CDN domain
  * Prevents spoofing like "evil-cdnjs.cloudflare.com" or "cloudflare.com.malicious.com"
  */
-export function isTrustedCDNDomain(hostname: string): boolean {
+function isTrustedCDNDomain(hostname: string): boolean {
   const normalizedHostname = hostname.replace(/^www\./, '').toLowerCase();
   
   return TRUSTED_CDNS.some(trustedDomain => {

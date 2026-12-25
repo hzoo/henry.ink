@@ -1,0 +1,13 @@
+[lint]
+ignorePatterns = ["worker-configuration.d.ts"]
+
+[lint.rules]
+"@typescript-eslint/no-floating-promises" = "error"
+"react-hooks/rules-of-hooks" = "error"
+"no-empty" = ["error", { allowEmptyCatch = true }]
+"@typescript-eslint/no-explicit-any" = "off"
+"@typescript-eslint/no-unused-expressions" = "off"
+"@typescript-eslint/ban-ts-comment" = "off"
+"no-control-regex" = "off"
+"no-useless-assignment" = "off"
+"preserve-caught-error" = "off"

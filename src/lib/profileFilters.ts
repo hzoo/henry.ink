@@ -6,7 +6,7 @@ import { extractQuotes } from "@/src/lib/highlights/extractQuotes";
 /**
  * Check if a post contains external links
  */
-export function hasLinks(post: AppBskyFeedDefs.PostView): boolean {
+function hasLinks(post: AppBskyFeedDefs.PostView): boolean {
 	const { record } = post;
 	const postRecord = isRecord(record) ? record : null;
 	
@@ -44,7 +44,7 @@ export function hasLinks(post: AppBskyFeedDefs.PostView): boolean {
 /**
  * Check if a post contains quotes (starts with quote patterns)
  */
-export function hasQuotes(post: AppBskyFeedDefs.PostView): boolean {
+function hasQuotes(post: AppBskyFeedDefs.PostView): boolean {
 	const quotes = extractQuotes(post);
 	return quotes.length > 0;
 }
@@ -54,11 +54,4 @@ export function hasQuotes(post: AppBskyFeedDefs.PostView): boolean {
  */
 export function filterProfilePosts(posts: AppBskyFeedDefs.PostView[]): AppBskyFeedDefs.PostView[] {
 	return posts.filter(post => hasLinks(post) && hasQuotes(post));
-}
-
-/**
- * Check if a post is suitable for annotation (has both links and quotes)
- */
-export function isAnnotationWorthy(post: AppBskyFeedDefs.PostView): boolean {
-	return hasLinks(post) && hasQuotes(post);
 }

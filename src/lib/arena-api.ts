@@ -1,108 +1,36 @@
-/**
- * Shared Arena API functions
- */
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import { apiBase } from '@/src/lib/api-url';
+import type { ArenaLookupPage } from '@/src/lib/arena-types';
 
-import type { ArenaApiResponse, ArenaMatch, ArenaChannelWithBlocks } from './arena-types';
+export const arenaQueryKey = (url: string) => ['arena-url', url] as const;
 
-/**
- * Fetch Arena matches from the API
- */
-export async function fetchArenaMatches(content: string): Promise<ArenaMatch[]> {
-  const apiUrl = import.meta.env.VITE_ARENA_API_URL || 'http://localhost:3000';
-  
-  const response = await fetch(`${apiUrl}/api/arena/enhance`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      content,
-      options: { maxLinksPerChannel: 1 }
-    }),
+// The API shares one copy of each lookup with every reader. An explicit refresh
+// asks it to look again instead of returning that copy.
+const refreshing = new Set<string>();
+
+export async function lookupArenaUrl(url: string, page: number, signal?: AbortSignal): Promise<ArenaLookupPage> {
+  const target = new URL('/api/arena/lookup', apiBase);
+  target.searchParams.set('url', url);
+  target.searchParams.set('page', String(page));
+  if (refreshing.has(url)) target.searchParams.set('refresh', '1');
+  // Longer than the API's own Are.na deadline, so its answer arrives first.
+  const timeout = AbortSignal.timeout(20_000);
+  const response = await fetch(target, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  if (!response.ok) throw new Error('Couldn’t load Are.na saves.');
+  return response.json();
+}
+
+export async function refreshArenaUrl(client: QueryClient, url: string): Promise<void> {
+  // Each page asks Are.na again, so start over from the first instead of spending the whole allowance.
+  const queryKey = arenaQueryKey(url);
+  const loaded = client.getQueryData<InfiniteData<ArenaLookupPage>>(queryKey);
+  client.setQueryData<InfiniteData<ArenaLookupPage>>(queryKey, data => data && {
+    pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1),
   });
-
-  if (!response.ok) {
-    throw new Error(`Arena service returned ${response.status}`);
-  }
-
-  const result: ArenaApiResponse = await response.json();
-  
-  return result.matches
-    .filter(match => match.contents_count > 1) // Filter out channels with only 1 block
-    .map((match) => {
-      const contextStart = Math.max(0, match.bestMatch.position - 50);
-      const contextEnd = Math.min(content.length, match.bestMatch.endPosition + 50);
-      const context = content.substring(contextStart, contextEnd);
-      
-      return {
-        slug: match.slug,
-        title: match.title,
-        matchedText: match.bestMatch.matchedText,
-        context: context.trim(),
-        url: `https://are.na/channels/${match.slug}`,
-        author_name: match.author_name,
-        author_slug: match.author_slug,
-        contents_count: match.contents_count,
-        updated_at: match.updated_at
-      };
-    });
+  const query = client.getQueryCache().find({ queryKey });
+  const answered = query?.state.dataUpdateCount;
+  refreshing.add(url);
+  try { await client.invalidateQueries({ queryKey }); }
+  finally { refreshing.delete(url); }
+  if (loaded && query?.state.dataUpdateCount === answered) query?.setState({ data: loaded });
 }
-
-/**
- * Fetch blocks for a specific Arena channel
- */
-export async function fetchChannelBlocks(slug: string, per: number = 24, page: number = 1): Promise<ArenaChannelWithBlocks | null> {
-  const apiUrl = import.meta.env.VITE_ARENA_API_URL || 'http://localhost:3000';
-  
-  const response = await fetch(`${apiUrl}/api/arena/channel-blocks`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ slug, per, page }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Arena service returned ${response.status}`);
-  }
-
-  const result: ArenaChannelWithBlocks | null = await response.json();
-  return result;
-}
-
-/**
- * Format relative time for Arena channels
- */
-export function formatRelativeTime(dateString?: string): string {
-  if (!dateString) return '';
-  
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffSecs = Math.floor(diffMs / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-  const diffWeeks = Math.floor(diffDays / 7);
-  const diffMonths = Math.floor(diffDays / 30);
-  
-  if (diffMonths > 0) return `~${diffMonths}mo`;
-  if (diffWeeks > 0) return `~${diffWeeks}w`;
-  if (diffDays > 0) return `~${diffDays}d`;
-  if (diffHours > 0) return `~${diffHours}h`;
-  if (diffMins > 0) return `~${diffMins}m`;
-  return 'now';
-}
-
-/**
- * Query key factory for Arena matches
- */
-export const arenaQueryKeys = {
-  matches: (url: string | null) => ['arenaMatches', url || 'unknown'] as const,
-  blocks: (slug: string, per?: number, page?: number) => {
-    if (per && page) {
-      return ['arenaBlocks', slug, 'pagination', per, page] as const;
-    }
-    return ['arenaBlocks', slug] as const;
-  },
-};

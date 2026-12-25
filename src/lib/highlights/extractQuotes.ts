@@ -1,4 +1,21 @@
 import type { AppBskyFeedDefs } from "@atcute/bluesky";
+import type { QuotingPost } from "@/src/lib/annotations/passages";
+
+export function postText(post: AppBskyFeedDefs.PostView): string {
+	const { text } = post.record as { text?: unknown };
+	return typeof text === "string" ? text : "";
+}
+
+export function quotingPost(post: AppBskyFeedDefs.PostView, titles: string[]): QuotingPost {
+	const view = post.embed?.$type === "app.bsky.embed.recordWithMedia#view" ? post.embed.media : post.embed;
+	const card = view?.$type === "app.bsky.embed.external#view" ? view.external : undefined;
+	return {
+		text: postText(post),
+		marked: extractQuotes(post),
+		titles: card?.title ? [...titles, card.title] : titles,
+		blurbs: card?.description ? [card.description] : [],
+	};
+}
 
 /**
  * Extract quoted text from a Bluesky post
@@ -6,12 +23,15 @@ import type { AppBskyFeedDefs } from "@atcute/bluesky";
  * Also supports "Name: 'quote'" format
  */
 export function extractQuotes(post: AppBskyFeedDefs.PostView): string[] {
-	const record = post.record as any;
-	const text = record?.text || "";
+	const record = post.record;
+	if (!record || typeof record !== 'object') return [];
+	const text = 'text' in record && typeof record.text === 'string' ? record.text : '';
+	const annotation = '_annotation' in record ? record._annotation : undefined;
+	const annotatedQuote = annotation && typeof annotation === 'object' && 'quote' in annotation ? annotation.quote : undefined;
 	
 	// First check if we have the original quote stored in _annotation
-	if (record?._annotation?.quote) {
-		return [record._annotation.quote];
+	if (typeof annotatedQuote === 'string' && annotatedQuote) {
+		return [annotatedQuote];
 	}
 	
 	if (!text) {
@@ -97,21 +117,4 @@ function extractNameColonQuotes(text: string): string[] {
 	}
 
 	return quotes;
-}
-
-/**
- * Process an array of posts and extract all quotes
- */
-export function extractQuotesFromPosts(
-	posts: AppBskyFeedDefs.PostView[],
-): Array<{
-	post: AppBskyFeedDefs.PostView;
-	quotes: string[];
-}> {
-	return posts
-		.map((post) => ({
-			post,
-			quotes: extractQuotes(post),
-		}))
-		.filter((item) => item.quotes.length > 0);
 }

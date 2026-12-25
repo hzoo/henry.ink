@@ -10,14 +10,18 @@ export const autoFetchEnabled = signalBrowserSync<boolean>('autoFetchEnabled', t
 export const domainSettings = signalBrowserLocal<{[domain: string]: DomainStatus}>('domainSettings', {});
 export const showQuotePopupOnSelection = signalBrowserSync<boolean>('showQuotePopupOnSelection', true);
 
-export async function setDomainStatus(domain: string, status: DomainStatus | null) {
-  const currentSettings = { ...domainSettings.value }; // Clone the object
-  if (status === null) {
-    delete currentSettings[domain];
-  } else {
-    currentSettings[domain] = status;
-  }
-  domainSettings.value = currentSettings;
+export function setDomainStatus(domain: string, status: DomainStatus | null): void {
+  void domainSettings.update((latest) => {
+    const next = { ...latest };
+    if (status === null) {
+      delete next[domain];
+    } else {
+      next[domain] = status;
+    }
+    return next;
+  }).catch((error) => {
+    console.error("Error saving site setting:", error);
+  });
 }
 
 // --- Migration Logic ---
@@ -27,30 +31,18 @@ async function migrateSettings() {
   }
 
   const oldKey = 'whitelistedDomains';
-  const newKey = 'domainSettings';
 
   try {
-    const data = await browser.storage.local.get([oldKey, newKey]);
+    const data = await browser.storage.local.get(oldKey);
     const oldDomains = data[oldKey] as string[] | undefined;
-    const newSettings = data[newKey] as {[domain: string]: DomainStatus} | undefined;
 
     if (oldDomains && Array.isArray(oldDomains)) {
-      let migratedSettings: {[domain: string]: DomainStatus} = {};
-
-      if (newSettings) {
-        migratedSettings = { ...newSettings };
-      }
-
-      oldDomains.forEach(domain => {
-        if (!(domain in migratedSettings)) {
-          migratedSettings[domain] = 'a';
-        }
+      await domainSettings.update((latest) => {
+        const migrated = { ...latest };
+        for (const domain of oldDomains) migrated[domain] ??= 'a';
+        return migrated;
       });
-
-      await browser.storage.local.set({ [newKey]: migratedSettings });
       await browser.storage.local.remove(oldKey);
-      domainSettings.value = migratedSettings;
-
     }
   } catch (error) {
     console.error("Error during settings migration:", error);
@@ -58,4 +50,4 @@ async function migrateSettings() {
 }
 
 // Run the migration function on load
-migrateSettings();
+void migrateSettings();

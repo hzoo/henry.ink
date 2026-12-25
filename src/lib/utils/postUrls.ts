@@ -2,8 +2,8 @@ export function getPostId(uri: string) {
   return uri.split('/').pop();
 }
 
-// at://did:plc:fpruhuo22xkm5o7ttr2ktxdo/app.bsky.feed.post/3lnfmd74g2k2j
-// https://bsky.app/did:plc:fpruhuo22xkm5o7ttr2ktxdo/post/3lnfmd74g2k2j
+// at://did:plc:example/app.bsky.feed.post/postid
+// https://bsky.app/did:plc:example/post/postid
 export function getPost(uri: string) {
   // replace at:// with https://bsky.app/profile/
   // replace app.bsky.feed.post with post

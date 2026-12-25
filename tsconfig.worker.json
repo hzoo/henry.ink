@@ -1,0 +1,14 @@
+{
+  // The Bluesky search Worker runs on Cloudflare, not in a browser or Bun.
+  // Runtime types come from `bunx wrangler types` (worker-configuration.d.ts).
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext"],
+    "types": ["@atcute/atproto", "@atcute/bluesky", "bun"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "files": ["src/lib/reader-url.ts", "src/lib/worker.ts", "src/lib/worker.test.ts", "worker-configuration.d.ts"]
+}

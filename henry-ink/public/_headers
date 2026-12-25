@@ -1,0 +1,16 @@
+# Reader pages (henry.ink/<url>) show someone else's writing: search engines
+# should index the original, not this copy. Every static response is marked
+# "do not index", and henry.ink's own pages are then unmarked by path. This
+# file is applied by the static asset server and costs nothing per request.
+/*
+  X-Robots-Tag: noindex
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Ouw3r0ABInl8/yYlP+OjnJPjHf5JoaVe6O59SmeALNQ=' 'sha256-lOcRN6UHrwd+iQAoEfTWOGWd8vL1sTWCPdJ7dRh36cw=' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https: https://cloudflareinsights.com; frame-src 'self' blob: https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/
+  ! X-Robots-Tag
+/profile/*
+  ! X-Robots-Tag

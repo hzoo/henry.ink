@@ -5,11 +5,55 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/favicon.ico?v=1" />
-  <title>Henry's Note</title>
+  <link rel="preconnect" href="https://api.henry.ink" crossorigin />
+  <title>henry.ink</title>
+  <script>
+    try { if (localStorage.getItem('content-mode') === 'md') document.documentElement.classList.add('text-mode'); } catch (e) {}
+  </script>
+  <style>
+    html { background: #faf8f4; }
+    @media (prefers-color-scheme: dark) { html { background: #161615; } }
+    #first-look { position: fixed; inset: 44px 0 0; z-index: 20; display: flex; flex-direction: column; background: #fff; }
+    #first-look iframe { flex: 1; width: 100%; border: 0; }
+    #first-look nav { display: flex; gap: 16px; padding: 12px 16px; font: 13px system-ui; }
+    .text-mode #first-look { display: none; }
+  </style>
 </head>
 
-<body class="dark:bg-gray-900">
+<body class="bg-[var(--ink-paper)] text-[var(--ink-text)] antialiased">
   <div id="app"></div>
+  <script>
+    (function () {
+      var files = document.getElementById('app-files');
+      if (!files) return;
+      var started = Date.now();
+      function articleDrawn() {
+        if (document.documentElement.classList.contains('text-mode')) return true;
+        try {
+          var page = document.querySelector('#first-look iframe').contentWindow;
+          return page.location.pathname === '/page' && (page.document.readyState !== 'loading'
+            || page.performance.getEntriesByName('first-contentful-paint').length > 0);
+        } catch (e) { return true; }
+      }
+      function add(source) {
+        var file = document.createElement(source.localName);
+        Array.prototype.forEach.call(source.attributes, function (attribute) { file.setAttribute(attribute.name, attribute.value); });
+        document.head.appendChild(file);
+        return file;
+      }
+      (function start() {
+        if (!articleDrawn() && Date.now() - started < 2500) return setTimeout(start, 50);
+        var script = files.content.querySelector('script');
+        var preload = document.createElement('link');
+        preload.rel = 'modulepreload';
+        preload.crossOrigin = '';
+        preload.href = script.getAttribute('src');
+        document.head.appendChild(preload);
+        var style = add(files.content.querySelector('link'));
+        style.onload = style.onerror = function () { add(script); };
+      })();
+    })();
+  </script>
   <script type="module" src="main.tsx"></script>
 </body>
 

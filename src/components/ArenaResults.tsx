@@ -1,0 +1,93 @@
+import { useSignal } from '@preact/signals';
+import type { ArenaChannel, ArenaPerson, ArenaUrlBlock } from '@/src/lib/arena-types';
+
+export const arenaBlockUrl = (id: number) => `https://www.are.na/block/${id}`;
+const external = { target: '_blank', rel: 'noopener noreferrer' };
+const sectionLabel = 'px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]';
+const rowClass = 'relative px-4 py-2.5 transition-colors hover:bg-[var(--ink-surface)]/60 has-[a:focus-visible]:bg-[var(--ink-surface)]/60';
+const rowLink = 'after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--ink-accent)]';
+const innerLink = 'relative z-10 hover:text-[var(--ink-text)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-accent)]';
+const dot = <span aria-hidden="true" class="px-1.5 text-[var(--ink-rule)]">·</span>;
+
+function PersonLink({ person, label }: { person: ArenaPerson; label: string }) {
+  return <a {...external} href={`https://www.are.na/${encodeURIComponent(person.slug)}`}
+    class={`${innerLink} min-w-0 truncate`} aria-label={`${label}: ${person.name}`}>{person.name}</a>;
+}
+
+function ChannelRow({ channel }: { channel: ArenaChannel }) {
+  const title = channel.title || 'Untitled channel';
+  return <li class={rowClass}>
+    <a {...external} href={`https://www.are.na/channel/${encodeURIComponent(channel.slug)}`}
+      title={channel.visibility === 'public' ? 'Open channel — anyone can add' : 'Closed channel — collaborators can add'}
+      class={`${rowLink} flex items-start gap-2 text-sm font-medium leading-snug text-[var(--ink-text)]`}>
+      <span aria-hidden="true" class={`mt-1.5 size-2 shrink-0 rounded-[2px] border ${channel.visibility === 'public'
+        ? 'border-green-600 bg-green-600/20' : 'border-[var(--ink-muted)]'}`} />
+      <span class="min-w-0 break-words">{title}</span>
+    </a>
+    {(channel.owner || channel.blockCount !== undefined) && <p class="mt-0.5 flex min-w-0 items-center pl-4 text-xs text-[var(--ink-muted)]">
+      {channel.owner && <PersonLink person={channel.owner} label="Channel owner" />}
+      {channel.owner && channel.blockCount !== undefined && dot}
+      {channel.blockCount !== undefined && <span class="shrink-0 tabular-nums">{channel.blockCount.toLocaleString()} {channel.blockCount === 1 ? 'block' : 'blocks'}</span>}
+    </p>}
+    {channel.description && <p class="mt-1 line-clamp-2 whitespace-pre-line break-words pl-4 text-xs leading-relaxed text-[var(--ink-muted)]">{channel.description}</p>}
+  </li>;
+}
+
+function BlockPreview({ block }: { block: ArenaUrlBlock }) {
+  const failed = useSignal(false);
+  return <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-[var(--ink-surface)] text-[9px] text-[var(--ink-muted)] ring-1 ring-inset ring-[var(--ink-rule)]">
+    {block.previewUrl && !failed.value
+      ? <img src={block.previewUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          class="size-full object-cover" onError={() => { failed.value = true; }} />
+      : block.kind === 'Attachment' ? 'File' : block.kind}
+  </span>;
+}
+
+function SaveRow({ block, pageTitle }: { block: ArenaUrlBlock; pageTitle: string }) {
+  const date = block.createdAt ? new Date(block.createdAt) : null;
+  const kind = block.kind === 'Attachment' ? 'File' : block.kind;
+  // Most saves repeat the page's own title; show one only when the saver renamed it.
+  const renamed = block.title !== 'Saved page' && !block.title.toLowerCase().includes(pageTitle.toLowerCase()) ? block.title : null;
+  const creator = block.creator && <PersonLink person={block.creator} label="Block creator" />;
+  return <li class={`${rowClass} flex gap-3`}>
+    <a {...external} href={arenaBlockUrl(block.id)} aria-label={`Open saved block ${block.id} on Are.na`} class={`${rowLink} shrink-0`}>
+      <BlockPreview block={block} />
+    </a>
+    <div class="min-w-0 flex-1">
+      <p class="flex min-w-0 break-words text-sm leading-snug text-[var(--ink-text)]">{renamed ?? creator ?? `${kind} block`}</p>
+      <p class="mt-0.5 flex min-w-0 items-center text-xs text-[var(--ink-muted)]">
+        {renamed && creator && <>{creator}{dot}</>}
+        <span class="shrink-0">{kind}</span>
+        {date && <>{dot}<time dateTime={block.createdAt} title={date.toLocaleString()} class="shrink-0 tabular-nums">
+          {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</time></>}
+      </p>
+      {block.excerpt && <p class={`mt-1.5 line-clamp-4 whitespace-pre-line break-words text-sm leading-relaxed text-[var(--ink-muted)] ${block.kind === 'Text' ? 'border-l-2 border-[var(--ink-rule)] pl-3 font-serif' : ''}`}>{block.excerpt}</p>}
+    </div>
+  </li>;
+}
+
+const count = (n: number, more: boolean, one: string, many: string) =>
+  <><span class="tabular-nums text-[var(--ink-text)]">{n}{more ? '+' : ''}</span> {n === 1 && !more ? one : many}</>;
+
+export function ArenaResults({ blocks, hasMore }: { blocks: ArenaUrlBlock[]; hasMore: boolean }) {
+  const channels = new Map<string, ArenaChannel>();
+  for (const block of blocks) {
+    if (block.channels.state !== 'ready') continue;
+    for (const channel of block.channels.items) if (!channels.has(channel.slug)) channels.set(channel.slug, channel);
+  }
+  const pageTitle = blocks.find(block => block.sourceTitle)?.sourceTitle || blocks[0].title;
+  const incomplete = hasMore || blocks.some(block => block.channels.state === 'error' || block.channels.hasMore);
+  return <div class="pb-2">
+    <p class="px-4 pt-3 text-xs text-[var(--ink-muted)]">
+      Saved {count(blocks.length, hasMore, 'time', 'times')} into {count(channels.size, incomplete, 'channel', 'channels')} on Are.na
+    </p>
+    {!!channels.size && <section aria-label="Channels collecting this page">
+      <h3 class={sectionLabel}>Channels</h3>
+      <ul>{[...channels.values()].map(channel => <ChannelRow key={channel.slug} channel={channel} />)}</ul>
+    </section>}
+    <section aria-label="Saved versions">
+      <h3 class={`${sectionLabel} mt-2 border-t border-[var(--ink-rule)]`}>Saves</h3>
+      <ul>{blocks.map(block => <SaveRow key={block.id} block={block} pageTitle={pageTitle} />)}</ul>
+    </section>
+  </div>;
+}
