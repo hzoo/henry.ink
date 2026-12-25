@@ -11,6 +11,7 @@ export const readerAnchors = signal<{
 	posts: AppBskyFeedDefs.PostView[] | null;
 	anchors: Map<string, () => HTMLElement | null>;
 } | null>(null);
+export const articleEnd = signal<{ people: number; away: boolean; visit: () => void } | null>(null);
 export const targetPostRkey = signal<string | null>(null);
 /** The post this address links to, shown even when its kind is hidden. */
 export const linkedPostRkey = signal<string | null>(null);

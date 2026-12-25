@@ -1,24 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { computed, signal, useSignal } from "@preact/signals";
+import { signal, useSignal } from "@preact/signals";
 import { LoginButton } from "@/src/components/LoginButton";
 import { ReaderIcon } from "@/src/components/ReaderIcon";
 import { quotedSelection, showCommentDialog, currentUrl } from "@/src/lib/messaging";
 import { contentStateSignal, contentModeSignal, videoIdSignal } from "@/henry-ink/signals";
 import { parseReaderTarget } from "@/src/lib/reader-url";
-import { pagePosts, pagePostsUrl } from "@/src/lib/highlights/signals";
-import { readerNotes } from "@/henry-ink/reader/notes";
+import { articleEnd } from "@/src/lib/highlights/signals";
 
 const sidebarWidth = signal(384);
 const isResizing = signal(false);
 const isMobileSidebarOpen = signal(false);
-const responseCount = computed(() => {
-	const url = currentUrl.value;
-	const notes = readerNotes.value;
-	return (pagePostsUrl.value === url ? pagePosts.value.length : 0)
-		+ (notes.status === "ready" && notes.url === url ? notes.items.filter(note => !note.labels.length).length : 0);
-});
-
 interface AppLayoutProps {
 	children: ComponentChildren;
 	sidebar: ComponentChildren;
@@ -222,7 +214,7 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 	const sidebarClosed = hideEmpty || (isDesktop.value ? !desktopSidebarOpen.value : !mobileOpen);
 	const article = contentStateSignal.value;
 	const canSwitchMode = article.type === "success" || (article.type === "error" && Boolean(article.held));
-	const responses = responseCount.value;
+	const end = articleEnd.value;
 	const showNoJsCue = article.type === "success" && Boolean(article.strippedScripts);
 
 	useEffect(() => {
@@ -497,13 +489,28 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							)}
 							<span aria-hidden="true" class="mx-0.5 hidden h-4 w-px bg-[var(--ink-rule)] sm:inline-block" />
 							<LoginButton />
+							{end && end.people > 0 && (
+								<button
+									type="button"
+									aria-pressed={end.away}
+									aria-label={`${end.people} ${end.people === 1 ? "response" : "responses"} after the article`}
+									title={end.away ? "Back to where you were" : "Go to the responses after the article"}
+									onClick={() => {
+										window.dispatchEvent(new Event("henry:show-article"));
+										end.visit();
+									}}
+									class="relative inline-flex min-h-10 min-w-8 items-center justify-center gap-1 rounded px-1.5 text-xs font-medium tabular-nums text-[var(--ink-accent)] transition-colors hover:bg-[var(--ink-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ink-accent)]"
+								>
+									<svg aria-hidden="true" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" class={end.away ? "rotate-180" : ""}><path d="M6 1v9M2.5 6.5 6 10l3.5-3.5" /></svg>
+									{end.people}
+								</button>
+							)}
 							<button
 								ref={toggleRef}
 								type="button"
 								aria-controls={sidebarId}
 								aria-expanded={!sidebarClosed}
 								aria-label={sidebarClosed ? "Open notes" : "Close notes"}
-								aria-description={sidebarClosed && responses ? `${responses} from Bluesky and Margin` : undefined}
 								title={sidebarClosed ? "Open notes" : "Close notes"}
 								onClick={() =>
 									isDesktop.value
@@ -518,7 +525,6 @@ export function AppLayout({ children, sidebar, hideEmptySidebar = false, onNavig
 							>
 								<ReaderIcon name="panel" />
 								<span class="hidden sm:inline">Notes</span>
-								{sidebarClosed && responses > 0 && <span class="tabular-nums text-[var(--ink-accent)]">{responses}</span>}
 							</button>
 						</nav>
 					</div>

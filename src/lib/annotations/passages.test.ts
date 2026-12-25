@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { indexPassages, ownWords, type QuotingPost } from "@/src/lib/annotations/passages";
+import { indexPassages, ownWords, pageWords, type QuotingPost } from "@/src/lib/annotations/passages";
 
 const find = (article: string, post: string, more: Partial<QuotingPost> = {}) =>
 	indexPassages(article)({ text: post, marked: [], titles: [], blurbs: [], ...more }).map(({ start, end }) => article.slice(start, end));
@@ -61,4 +61,13 @@ test("shows what a post adds, without the passage or the page's own address", ()
 	expect(own(`“${sentence} & control.” Yes.`)).toBe("Yes.");
 	expect(own(`<<${sentence} and so on>>`)).toBe("");
 	expect(own("Nothing quoted here - at all")).toBe("Nothing quoted here - at all");
+});
+
+test("tells a comment about the page from a bare share of it", () => {
+	const said = (text: string) => pageWords(text, { titles: ["A Shelf for Shared Tools | Workshop"], blurbs: ["How one cupboard became a commons.", "word ".repeat(5000)] }, "https://www.example.com/essay");
+	for (const share of ["A shelf for shared tools", "“A Shelf for Shared Tools” by Mira Vale", "A Shelf for Shared Tools - Workshop\nhttps://example.com/essay #tools", "How one cupboard became a commons.", "via @mira.test", "example.com/essay..."])
+		expect(said(share)).toBe("");
+	expect(said("A Shelf for Shared Tools\n\nThis changed our street.")).toBe("This changed our street.");
+	expect(said("I love “A Shelf for Shared Tools” by Mira")).toBe("I love “A Shelf for Shared Tools” by Mira");
+	expect(said("良い")).toBe("良い");
 });

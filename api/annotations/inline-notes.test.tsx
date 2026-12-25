@@ -21,7 +21,7 @@ test('reuses the article index and invalidates it for source, visibility, viewpo
   const originalWalker = doc.createTreeWalker.bind(doc);
   let walks = 0;
   doc.createTreeWalker = ((...args: Parameters<Document['createTreeWalker']>) => {
-    walks++;
+    if (args[1] === 5) walks++;
     return originalWalker(...args);
   }) as Document['createTreeWalker'];
   const quote = (exact: string) => ({

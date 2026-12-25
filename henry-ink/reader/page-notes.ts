@@ -1,30 +1,20 @@
-import { createProviderLogo } from '@/src/components/ProviderLogo';
+import { createVoices, dress, luminance, scrollerOf, voiceCss, type Reply, type Voice } from '@/henry-ink/reader/voices';
 
-export interface Voice {
-  id: string;
-  range: Range;
-  author: string;
-  words: string;
-  source: string;
-  href: string;
-  createdAt?: string;
-  likes: number;
-  replies: number;
-}
-
-export interface Reply { author: string; words: string; href: string; replies: Reply[] }
+export interface PassageVoice extends Voice { range: Range }
 
 interface Options {
   root: HTMLElement;
-  voices: Voice[];
+  voices: PassageVoice[];
   loadReplies: (id: string) => Promise<Reply[]>;
   owned: WeakSet<Node>;
-  openId?: string;
+  reopen?: Reopen;
 }
+
+export interface Reopen { id: string; focused?: string }
 
 interface Spot {
   range: Range;
-  voices: Voice[];
+  voices: PassageVoice[];
   host: HTMLElement;
   mark: HTMLButtonElement;
   note: HTMLElement;
@@ -47,45 +37,23 @@ const MARGIN_GAP = 40;
 const REST_VOICES = 2;
 const FIRST_VOICES = 7;
 const MAX_NUDGE = 72;
+const AFLOAT = { position: 'absolute', width: '0', height: '0' };
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const olderDateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-
-const css = `
-*{box-sizing:border-box}
-button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}
-button:focus-visible,a:focus-visible,.voice:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+const css = `${voiceCss}
 .mark{position:absolute;z-index:1}
 .mark::before{content:"";position:absolute;top:var(--pad);bottom:var(--pad);left:var(--rule);width:1px;background:var(--accent);opacity:.55}
 .mark.spoken::before{width:2px;opacity:.9}
 .mark:hover::before,.mark.near::before{width:3px;opacity:1}
 .mark[aria-expanded=true]::before{opacity:0}
 svg.strokes{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
-.note{position:relative;color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;text-align:left;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+.note{position:relative}
 .note.margin{position:absolute}
 .note.rest{cursor:pointer;font-size:13px}
 .note.rest .words{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .note.rest .voice+.voice{margin-top:10px}
 .note.under{margin:10px 0 18px;padding:12px 16px 14px;background:var(--band);border-radius:4px}
-.who{display:inline-flex;align-items:center;gap:8px;max-width:100%;color:var(--accent);font-size:12.5px;font-weight:500;text-decoration:none}
-a.who{min-height:40px;margin:-6px 0}
-a.who:hover span{text-decoration:underline;text-underline-offset:3px}
-.who svg{flex:none;opacity:.7}
-time{margin-left:10px;font-size:11.5px;opacity:.65;white-space:nowrap}
-.words{display:block;white-space:pre-line}
-.voice+.voice{margin-top:12px}
-.more{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);font-size:12.5px}
-.more:hover{text-decoration:underline;text-underline-offset:3px}
 .rest .more{min-height:0;margin-top:6px}
-.replies{margin:2px 0 4px;padding-left:14px;border-left:1px solid var(--accent)}
-.replies .voice+.voice{margin-top:8px}
-.replies .replies .replies .replies{margin-left:0;padding-left:0;border-left:0}
 `;
-
-const luminance = (color: string) => {
-  const [r = 0, g = 0, b = 0] = color.match(/[\d.]+/g)?.map(Number) ?? [];
-  return (r * 0.3 + g * 0.59 + b * 0.11) / 255;
-};
 
 const CONTAINERS = 'p, li, blockquote, pre, h1, h2, h3, h4, h5, h6, td, th, caption';
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'br', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd',
@@ -131,9 +99,9 @@ function lineRects(range: Range): DOMRect[] {
   return lines;
 }
 
-function gather(voices: Voice[]): { range: Range; voices: Voice[] }[] {
+function gather(voices: PassageVoice[]): { range: Range; voices: PassageVoice[] }[] {
   const sorted = [...voices].sort((a, b) => a.range.compareBoundaryPoints(0, b.range) || b.range.compareBoundaryPoints(2, a.range));
-  const groups: { range: Range; voices: Voice[] }[] = [];
+  const groups: { range: Range; voices: PassageVoice[] }[] = [];
   for (const voice of sorted) {
     const last = groups.at(-1);
     if (last && voice.range.compareBoundaryPoints(3, last.range) < 0) {
@@ -145,7 +113,7 @@ function gather(voices: Voice[]): { range: Range; voices: Voice[] }[] {
   return groups;
 }
 
-export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Options) {
+export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Options) {
   const doc = root.ownerDocument;
   const view = doc.defaultView as (Window & typeof globalThis) | null;
   const controller = new AbortController();
@@ -153,95 +121,12 @@ export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Opti
   const anchors = new Map<string, () => HTMLElement | null>();
   const highlights = view?.Highlight ? view.CSS?.highlights : undefined;
   const styleOf = (element: Element) => doc.defaultView!.getComputedStyle(element);
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
-    const element = doc.createElement(tag);
-    if (className) element.className = className;
-    if (text) element.textContent = text;
-    return element;
-  };
-
   let opened: { spot: Spot; from: number; to: number } | null = null;
   let near: Spot | null = null;
-  const scroller = doc === document ? root.closest<HTMLElement>('[data-reader-scroll]')
-    : doc.body.scrollHeight > doc.body.clientHeight + 2 && /auto|scroll/.test(styleOf(doc.body).overflowY) && styleOf(doc.documentElement).overflowY !== 'visible'
-      ? doc.body : doc.scrollingElement as HTMLElement | null;
-
+  const scroller = scrollerOf(root);
   const rightEdge = () => doc === document && scroller ? scroller.getBoundingClientRect().left + scroller.clientWidth : doc.documentElement.clientWidth;
 
-  const openLink = (event: Event, href: string) => {
-    event.preventDefault();
-    event.stopPropagation();
-    window.open(href, '_blank', 'noopener,noreferrer');
-  };
-
-  function nameOf(author: string, source: string, href?: string) {
-    const name = make(href ? 'a' : 'span', 'who');
-    name.append(make('span', '', author));
-    if (href) {
-      (name as HTMLAnchorElement).href = href;
-      name.setAttribute('aria-label', `${author}, open on ${source} (new tab)`);
-      name.addEventListener('click', event => openLink(event, href), { signal });
-      const logo = createProviderLogo(doc, source, 11);
-      if (logo) name.append(logo);
-    }
-    return name;
-  }
-
-  function wordsOf(text: string) {
-    const words = make('span', 'words', text);
-    words.dir = 'auto';
-    return words;
-  }
-
-  function replyList(replies: Reply[]): HTMLElement {
-    const list = make('div', 'replies');
-    for (const reply of replies) {
-      const item = make('div', 'voice');
-      item.append(nameOf(reply.author, 'Bluesky', reply.href), wordsOf(reply.words));
-      if (reply.replies.length) item.append(replyList(reply.replies));
-      list.append(item);
-    }
-    return list;
-  }
-
-  function fullVoice(voice: Voice): HTMLElement {
-    const item = make('div', 'voice');
-    item.dataset.noteId = voice.id;
-    item.tabIndex = -1;
-    item.append(nameOf(voice.author, voice.source, voice.href));
-    const date = new Date(voice.createdAt || '');
-    if (Number.isFinite(date.getTime())) {
-      const time = make('time', '', (date.getFullYear() === new Date().getFullYear() ? dateFormat : olderDateFormat).format(date));
-      time.dateTime = voice.createdAt!;
-      time.title = date.toLocaleString();
-      item.append(time);
-    }
-    if (voice.words) item.append(wordsOf(voice.words));
-    if (voice.replies) {
-      const label = voice.replies === 1 ? '1 reply' : `${voice.replies} replies`;
-      const button = make('button', 'more', label);
-      button.addEventListener('click', () => {
-        if (button.getAttribute('aria-busy')) return;
-        button.setAttribute('aria-busy', 'true');
-        button.textContent = 'Loading replies…';
-        loadReplies(voice.id).then(replies => {
-          if (signal.aborted) return;
-          const list = replies.length ? replyList(replies) : make('span', 'words', 'No replies to show.');
-          const focused = (button.getRootNode() as ShadowRoot).activeElement === button;
-          button.replaceWith(list);
-          if (focused) { list.tabIndex = -1; list.focus({ preventScroll: true }); }
-          paint();
-        }, () => {
-          if (signal.aborted) return;
-          button.removeAttribute('aria-busy');
-          button.textContent = 'Replies could not be loaded. Try again';
-          paint();
-        });
-      }, { signal });
-      item.append(button);
-    }
-    return item;
-  }
+  const { make, nameOf, wordsOf, fullVoice } = createVoices({ doc, signal, loadReplies, changed: () => paint() });
 
   function fill(spot: Spot, open: boolean, voiceId?: string) {
     spot.note.replaceChildren();
@@ -275,6 +160,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Opti
   const spots = gather(voices).map(({ range, voices: people }): Spot => {
     const host = make('aside');
     owned.add(host);
+    dress(host, AFLOAT);
     host.setAttribute('aria-label', people.length === 1 ? `${people[0].source} note by ${people[0].author}` : `${people.length} notes on this passage`);
     const shadow = host.attachShadow({ mode: 'open' });
     const style = make('style');
@@ -287,7 +173,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Opti
     const strokes = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
     strokes.classList.add('strokes');
     strokes.setAttribute('aria-hidden', 'true');
-    const note = make('div', 'note');
+    const note = make('div', 'note voices');
     shadow.append(style, mark, strokes, note);
     const spot: Spot = { range, voices: people, host, mark, note, strokes };
     host.addEventListener('click', event => {
@@ -341,9 +227,9 @@ export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Opti
       const under = isOpen && !!place && !place.margin;
       const tone = styleOf(spot.host.parentElement ?? root).color;
       const dark = luminance(tone) > 0.5;
-      spot.host.style.cssText = `all:initial;${under ? 'display:block;position:relative;clear:both;' : 'display:block;position:absolute;width:0;height:0;'}`
-        + `--text:${tone};--accent:${dark ? '#e3b25e' : '#9a5b13'};--band:${dark ? 'rgb(255 255 255 / .07)' : 'rgb(0 0 0 / .04)'}`;
-      spot.note.className = `note${isOpen ? '' : ' rest'}${place?.margin ? ' margin' : ''}${under ? ' under' : ''}`;
+      dress(spot.host, { ...(under ? { position: 'relative', clear: 'both' } : AFLOAT),
+        '--text': tone, '--accent': dark ? '#e3b25e' : '#9a5b13', '--band': dark ? 'rgb(255 255 255 / .07)' : 'rgb(0 0 0 / .04)' });
+      spot.note.className = `note voices${isOpen ? '' : ' rest'}${place?.margin ? ' margin' : ''}${under ? ' under' : ''}`;
       spot.note.hidden = !place || (!isOpen && (!place.margin || !spot.note.childElementCount));
       spot.note.style.cssText = spot.note.hidden ? 'display:none' : '';
       spot.mark.hidden = !place;
@@ -481,12 +367,19 @@ export function drawPageNotes({ root, voices, loadReplies, owned, openId }: Opti
 
   paint();
   tint();
-  const reopened = openId ? spots.find(spot => spot.voices.some(({ id }) => id === openId)) : undefined;
-  if (reopened) open(reopened, openId);
+  const reopened = reopen && spots.find(spot => spot.voices.some(({ id }) => id === reopen.id));
+  if (reopened) {
+    open(reopened, reopen.focused || reopen.id);
+    if (reopen.focused !== undefined) (Array.from(reopened.note.querySelectorAll<HTMLElement>('[data-note-id]')).find(({ dataset }) => dataset.noteId === reopen.focused) ?? reopened.mark).focus({ preventScroll: true });
+  }
 
   return {
     anchors,
-    openId: () => opened?.spot.voices[0].id,
+    reopen(): Reopen | undefined {
+      if (!opened) return;
+      const active = opened.spot.host.shadowRoot!.activeElement;
+      return { id: opened.spot.voices[0].id, focused: active ? active.closest<HTMLElement>('[data-note-id]')?.dataset.noteId ?? '' : undefined };
+    },
     destroy() {
       controller.abort();
       sizes?.disconnect();

@@ -149,3 +149,17 @@ export function ownWords(text: string, passages: Passage[], pageUrl: string): st
     .filter(line => /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(line))
     .join('\n');
 }
+
+const CREDIT = /^[^\p{L}\p{N}]*(?:by|via|from|de|von|par|por|di)\b(?:[^\p{L}\p{N}]+[\p{L}\p{N}.'’-]+){0,8}[^\p{L}\p{N}]*$/iu;
+
+export function pageWords(text: string, { titles, blurbs }: Pick<QuotingPost, 'titles' | 'blurbs'>, pageUrl: string): string {
+  const names = [...titles, ...titles.flatMap(title => title.split(/\s[|–—·»-]\s/)), ...blurbs]
+    .map(name => Array.from(name.matchAll(/[\p{L}\p{N}]+/gu), ([word]) => word))
+    .filter(words => words.length && words.length <= 60)
+    .sort((a, b) => b.length - a.length)
+    .map(words => new RegExp(`(?<![\\p{L}\\p{N}])${words.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, 'giu'));
+  return ownWords(text, [], pageUrl).split('\n').filter(line => {
+    const rest = names.reduce((left, name) => left.replace(name, ' '), line).replace(/[#@][\p{L}\p{N}_.-]+/gu, ' ');
+    return /\p{L}{2}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(rest) && !CREDIT.test(rest);
+  }).join('\n');
+}
