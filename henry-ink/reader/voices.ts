@@ -55,8 +55,8 @@ export function scrollerOf(root: HTMLElement): HTMLElement | null {
     ? doc.body : doc.scrollingElement as HTMLElement | null;
 }
 
-export function createVoices({ doc, signal, loadReplies, changed }: {
-  doc: Document; signal: AbortSignal; loadReplies: (id: string) => Promise<Reply[]>; changed: () => void;
+export function createVoices({ doc, signal, replies: loaded, loadReplies, changed }: {
+  doc: Document; signal: AbortSignal; replies: Map<string, Reply[]>; loadReplies: (id: string) => Promise<Reply[]>; changed: () => void;
 }) {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
     const element = doc.createElement(tag);
@@ -101,6 +101,8 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
     return list;
   }
 
+  const answers = (replies: Reply[]) => replies.length ? replyList(replies) : make('span', 'words', 'No replies to show.');
+
   function fullVoice(voice: Voice): HTMLElement {
     const item = make('div', 'voice');
     item.dataset.noteId = voice.id;
@@ -114,7 +116,9 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
       item.append(time);
     }
     if (voice.words) item.append(wordsOf(voice.words));
-    if (voice.replies) {
+    const known = loaded.get(voice.id);
+    if (known) item.append(answers(known));
+    else if (voice.replies) {
       const label = voice.replies === 1 ? '1 reply' : `${voice.replies} replies`;
       const button = make('button', 'more', label);
       button.addEventListener('click', () => {
@@ -123,7 +127,8 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
         button.textContent = 'Loading replies…';
         loadReplies(voice.id).then(replies => {
           if (signal.aborted) return;
-          const list = replies.length ? replyList(replies) : make('span', 'words', 'No replies to show.');
+          loaded.set(voice.id, replies);
+          const list = answers(replies);
           const focused = (button.getRootNode() as ShadowRoot).activeElement === button;
           button.replaceWith(list);
           if (focused) { list.tabIndex = -1; list.focus({ preventScroll: true }); }

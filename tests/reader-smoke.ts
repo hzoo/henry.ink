@@ -424,6 +424,20 @@ async function websiteFlows(width: number) {
     assert.equal(threadRequests, 2, 'Retry must fetch once; reopening and nested toggles must reuse the thread');
     await discussion.getByRole('button', { name: 'Show quote in article', exact: true }).click();
     await page.waitForFunction(() => !!(document.querySelector('iframe') as HTMLIFrameElement)?.contentDocument?.querySelector('aside')?.shadowRoot?.activeElement);
+    const pageNote = page.frameLocator('iframe[title]').first();
+    await pageNote.getByRole('button', { name: '1 reply', exact: true }).click();
+    await pageNote.getByText('A reply to the shared passage.', { exact: true }).waitFor();
+    const redrawn = await page.locator('iframe[title]').first().evaluate(async el => {
+      const view = (el as HTMLIFrameElement).contentWindow!;
+      const note = () => view.document.querySelector('aside[aria-label]')!.shadowRoot!;
+      view.scrollBy(0, 60);
+      const before = note();
+      const scroll = view.scrollY;
+      view.dispatchEvent(new Event('resize'));
+      for (let turn = 0; turn < 40 && note() === before; turn++) await new Promise(resolve => setTimeout(resolve, 25));
+      return { redrawn: note() !== before, words: note().textContent!.includes('A reply to the shared passage.'), moved: view.scrollY - scroll };
+    });
+    assert.deepEqual(redrawn, { redrawn: true, words: true, moved: 0 }, 'Redrawing the notes must keep opened replies in place');
     await openNotes(page);
     const commentButton = page.getByRole('button', { name: 'Add a comment', exact: true });
     await commentButton.click();

@@ -10,6 +10,7 @@ import { createArticleEnd } from '@/henry-ink/reader/article-end';
 import { drawPageNotes, type PassageVoice, type Reopen } from '@/henry-ink/reader/page-notes';
 import type { Reply, Voice } from '@/henry-ink/reader/voices';
 import { fetchProcessedThread, type Thread } from '@/src/lib/threadUtils';
+import { atCuteState } from '@/src/lib/oauth';
 import { getPost } from '@/src/lib/utils/postUrls';
 
 type Draft = Voice & { find: () => Range[] };
@@ -25,6 +26,7 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
   const observer = useRef<MutationObserver | null>(null);
   const ownedHosts = useRef(new WeakSet<Node>());
   const reopen = useRef<Reopen>();
+  const reader = useRef<string>();
   const ending = useRef<ReturnType<typeof createArticleEnd> | null>(null);
   const sourceChanged = (records: MutationRecord[]) => records.some(record => {
     // Mobile Notes changes ancestor inertness without changing article text or
@@ -83,6 +85,9 @@ export function InlineNotes({ root, article }: { root: HTMLElement; article: Art
 
   useSignalEffect(() => {
     revision.value;
+    const did = atCuteState.value?.session.info.sub;
+    if (did !== reader.current) reopen.current?.replies.clear();
+    reader.current = did;
     const notes = readerNotes.value;
     const ranges = (found: (Range | null)[]) => found.filter(range => range !== null);
     const drafts: Draft[] = notes.status === 'ready' && notes.url === url ? notes.items

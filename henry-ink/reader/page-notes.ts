@@ -10,7 +10,7 @@ interface Options {
   reopen?: Reopen;
 }
 
-export interface Reopen { id: string; focused?: string }
+export interface Reopen { id: string; last?: string; focused?: string; replies: Map<string, Reply[]> }
 
 interface Spot {
   range: Range;
@@ -124,7 +124,8 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
   const scroller = scrollerOf(root);
   const rightEdge = () => doc === document && scroller ? scroller.getBoundingClientRect().left + scroller.clientWidth : doc.documentElement.clientWidth;
 
-  const { make, nameOf, wordsOf, fullVoice } = createVoices({ doc, signal, loadReplies, changed: () => paint() });
+  const replies = reopen?.replies ?? new Map<string, Reply[]>();
+  const { make, nameOf, wordsOf, fullVoice } = createVoices({ doc, signal, replies, loadReplies, changed: () => paint() });
 
   function fill(spot: Spot, open: boolean, voiceId?: string) {
     spot.note.replaceChildren();
@@ -289,6 +290,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     const height = scroller ? scroller.scrollHeight : 0;
     opened = null;
     pointed = undefined;
+    replies.clear();
     fill(spot, false);
     paint();
     tint();
@@ -299,7 +301,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     if (hadFocus && refocus) spot.mark.focus({ preventScroll: true });
   }
 
-  function open(spot: Spot, voiceId?: string) {
+  function open(spot: Spot, voiceId?: string, still = false) {
     if (opened?.spot === spot && (!voiceId || Array.from(spot.note.querySelectorAll<HTMLElement>('[data-note-id]')).some(({ dataset }) => dataset.noteId === voiceId))) return;
     close();
     const from = scroller?.scrollTop ?? 0;
@@ -307,7 +309,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     fill(spot, true, voiceId);
     paint();
     tint();
-    if (!scroller || !view) return;
+    if (still || !scroller || !view) return;
     const top = topOf(spot);
     const bottom = spot.note.getBoundingClientRect().bottom;
     const push = Math.min(bottom + 24 - view.innerHeight, top - 72);
@@ -354,7 +356,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
   tint();
   const reopened = reopen && spots.find(spot => spot.voices.some(({ id }) => id === reopen.id));
   if (reopened) {
-    open(reopened, reopen.focused || reopen.id);
+    open(reopened, reopen.last, true);
     if (reopen.focused !== undefined) (Array.from(reopened.note.querySelectorAll<HTMLElement>('[data-note-id]')).find(({ dataset }) => dataset.noteId === reopen.focused) ?? reopened.mark).focus({ preventScroll: true });
   }
 
@@ -363,7 +365,8 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     reopen(): Reopen | undefined {
       if (!opened) return;
       const active = opened.spot.host.shadowRoot!.activeElement;
-      return { id: opened.spot.voices[0].id, focused: active ? active.closest<HTMLElement>('[data-note-id]')?.dataset.noteId ?? '' : undefined };
+      const shown = opened.spot.note.querySelectorAll<HTMLElement>('[data-note-id]');
+      return { id: opened.spot.voices[0].id, last: shown[shown.length - 1]?.dataset.noteId, replies, focused: active ? active.closest<HTMLElement>('[data-note-id]')?.dataset.noteId ?? '' : undefined };
     },
     destroy() {
       controller.abort();
