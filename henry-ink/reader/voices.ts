@@ -29,9 +29,12 @@ time{font-size:11.5px;opacity:.65;white-space:nowrap}
 .voice+.voice{margin-top:12px}
 .more{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);font-size:12.5px}
 .more:hover{text-decoration:underline;text-underline-offset:3px}
-.replies{margin:2px 0 4px;padding-left:14px;border-left:1px solid var(--accent)}
+.replies{margin-top:8px;padding-left:16px;font-size:13px;outline:0}
 .replies .voice+.voice{margin-top:8px}
-.replies .replies .replies .replies{margin-left:0;padding-left:0;border-left:0}
+.replies .replies{margin-top:8px}
+.replies .replies.straight,.replies .replies .replies .replies{padding-left:0}
+.replies .who{min-height:0;margin:-11px 0;padding:11px 0;color:inherit;font-size:12px;opacity:.7}
+.replies .who:hover{opacity:1}
 .voices{color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;text-align:left;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
 `;
 
@@ -68,7 +71,7 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
     window.open(href, '_blank', 'noopener,noreferrer');
   };
 
-  function nameOf(author: string, source: string, href?: string) {
+  function nameOf(author: string, source: string, href?: string, branded = true) {
     const name = make(href ? 'a' : 'span', 'who');
     name.append(make('span', '', author));
     if (href) {
@@ -76,7 +79,7 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
       name.setAttribute('aria-label', `${author}, open on ${source} (new tab)`);
       name.addEventListener('click', event => openLink(event, href), { signal });
     }
-    const logo = createProviderLogo(doc, source, 11);
+    const logo = branded && createProviderLogo(doc, source, 11);
     if (logo) name.append(logo);
     return name;
   }
@@ -88,10 +91,10 @@ export function createVoices({ doc, signal, loadReplies, changed }: {
   }
 
   function replyList(replies: Reply[]): HTMLElement {
-    const list = make('div', 'replies');
+    const list = make('div', replies.length === 1 ? 'replies straight' : 'replies');
     for (const reply of replies) {
       const item = make('div', 'voice');
-      item.append(nameOf(reply.author, 'Bluesky', reply.href), wordsOf(reply.words));
+      item.append(nameOf(reply.author, 'Bluesky', reply.href, false), wordsOf(reply.words));
       if (reply.replies.length) item.append(replyList(reply.replies));
       list.append(item);
     }

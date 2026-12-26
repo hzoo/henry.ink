@@ -18,19 +18,16 @@ interface Spot {
   host: HTMLElement;
   mark: HTMLButtonElement;
   note: HTMLElement;
-  strokes: SVGSVGElement;
 }
 
 interface Place {
   lines: DOMRect[];
-  starts: number[];
   left: number;
   right: number;
   margin: boolean;
 }
 
 const RULE_GAP = 12;
-const PITCH = 3;
 const NOTE_WIDTH = 300;
 const NOTE_MIN = 210;
 const MARGIN_GAP = 40;
@@ -44,8 +41,7 @@ const css = `${voiceCss}
 .mark::before{content:"";position:absolute;top:var(--pad);bottom:var(--pad);left:var(--rule);width:1px;background:var(--accent);opacity:.55}
 .mark.spoken::before{width:2px;opacity:.9}
 .mark:hover::before,.mark.near::before{width:3px;opacity:1}
-.mark[aria-expanded=true]::before{opacity:0}
-svg.strokes{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.mark[aria-expanded=true]::before{width:3px;opacity:1}
 .note{position:relative}
 .note.margin{position:absolute}
 .note.rest{cursor:pointer;font-size:13px}
@@ -120,9 +116,11 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
   const { signal } = controller;
   const anchors = new Map<string, () => HTMLElement | null>();
   const highlights = view?.Highlight ? view.CSS?.highlights : undefined;
+  const hovers = view?.matchMedia?.('(hover: hover)').matches;
   const styleOf = (element: Element) => doc.defaultView!.getComputedStyle(element);
   let opened: { spot: Spot; from: number; to: number } | null = null;
   let near: Spot | null = null;
+  let pointed: PassageVoice | undefined;
   const scroller = scrollerOf(root);
   const rightEdge = () => doc === document && scroller ? scroller.getBoundingClientRect().left + scroller.clientWidth : doc.documentElement.clientWidth;
 
@@ -170,16 +168,20 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     mark.setAttribute('aria-expanded', 'false');
     const names = people.slice(0, 3).map(({ author }) => author).join(', ');
     mark.setAttribute('aria-label', people.length > 3 ? `Notes from ${names} and ${people.length - 3} more` : `${people.length === 1 ? 'Note' : 'Notes'} from ${names}`);
-    const strokes = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    strokes.classList.add('strokes');
-    strokes.setAttribute('aria-hidden', 'true');
     const note = make('div', 'note voices');
-    shadow.append(style, mark, strokes, note);
-    const spot: Spot = { range, voices: people, host, mark, note, strokes };
+    shadow.append(style, mark, note);
+    const spot: Spot = { range, voices: people, host, mark, note };
     host.addEventListener('click', event => {
       event.stopPropagation();
       const path = event.composedPath();
       if (path.includes(mark) || (path.includes(note) && opened?.spot !== spot)) toggle(spot);
+    }, { signal });
+    if (hovers) for (const type of ['mouseover', 'mouseleave']) note.addEventListener(type, event => {
+      const id = type === 'mouseover' && opened?.spot === spot ? (event.target as Element).closest<HTMLElement>('[data-note-id]')?.dataset.noteId : undefined;
+      const next = people.find(voice => voice.id === id);
+      if (next === pointed) return;
+      pointed = next;
+      tint();
     }, { signal });
     fill(spot, false);
     for (const { id } of people) if (!anchors.has(id)) anchors.set(id, () => {
@@ -212,7 +214,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
         const far = Math.min(width, right + MARGIN_GAP + NOTE_WIDTH);
         margin = !obstacles.some(({ element, rect }) => rect.right > right + 8 && rect.left < far && rect.bottom > top && rect.top < bottom && !element.contains(block));
       }
-      places.set(spot, { lines, starts: spot.voices.map(voice => lineRects(voice.range)[0]?.top ?? lines[0].top), left, right, margin });
+      places.set(spot, { lines, left, right, margin });
     }
     return places;
   }
@@ -234,7 +236,6 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
       spot.note.style.cssText = spot.note.hidden ? 'display:none' : '';
       spot.mark.hidden = !place;
       spot.mark.setAttribute('aria-expanded', String(isOpen));
-      spot.strokes.replaceChildren();
     }
     const settled = opened && !places.get(opened.spot)?.margin ? measure() : places;
     let floor = -Infinity;
@@ -262,29 +263,12 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
         if (blocked) spot.note.style.display = 'none';
         else floor = top + nudge + height;
       }
-      if (!isOpen) continue;
-      const items = Array.from(spot.note.children).filter(child => (child as HTMLElement).dataset.noteId) as HTMLElement[];
-      const reach = place.margin ? noteLeft - 6 : place.left - 2;
-      const room = Math.max(1, Math.floor((place.margin ? MARGIN_GAP - 12 : rule - 2) / PITCH));
-      items.forEach((item, index) => {
-        const lane = Math.min(index, room - 1);
-        const x = (place.margin ? noteLeft - 12 : rule) - lane * PITCH + 0.5 - origin.left;
-        const y = item.getBoundingClientRect().top + 14 - origin.top;
-        const start = Math.min((place.starts[index] ?? top) + 2 - origin.top, y - 4);
-        const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', index < room ? `M${x} ${start}V${y - 4}q0 4 4 4H${reach - origin.left}` : `M${x} ${y}H${reach - origin.left}`);
-        path.setAttribute('fill', 'none');
-        path.setAttribute('stroke', 'var(--accent)');
-        path.setAttribute('stroke-width', spot.voices[index].words ? '1.5' : '1');
-        path.setAttribute('stroke-opacity', spot.voices[index].words ? '.9' : '.55');
-        spot.strokes.append(path);
-      });
     }
   }
 
   function tint() {
     if (!highlights || !view) return;
-    const strong = [opened?.spot, near].filter(spot => !!spot).map(spot => spot.range);
+    const strong = [pointed ?? opened?.spot, near === opened?.spot ? null : near].filter(spot => !!spot).map(spot => spot.range);
     highlights.set('henry-notes', new view.Highlight(...spots.filter(spot => spot.voices.some(({ words }) => words)).map(spot => spot.range)));
     const open = new view.Highlight(...strong);
     open.priority = 1;
@@ -304,6 +288,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     const following = next && above ? topOf(next) : 0;
     const height = scroller ? scroller.scrollHeight : 0;
     opened = null;
+    pointed = undefined;
     fill(spot, false);
     paint();
     tint();
@@ -349,7 +334,7 @@ export function drawPageNotes({ root, voices, loadReplies, owned, reopen }: Opti
     event.preventDefault();
     close(true);
   }, { signal });
-  if (view?.matchMedia?.('(hover: hover)').matches) root.addEventListener('mousemove', event => {
+  if (hovers) root.addEventListener('mousemove', event => {
     const spot = owned.has(event.target as Node) ? spots.find(({ host }) => host === event.target) ?? null : spotAt(event.clientX, event.clientY) ?? null;
     if (spot === near) return;
     near?.mark.classList.remove('near');
